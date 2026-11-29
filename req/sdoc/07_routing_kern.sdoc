@@ -606,7 +606,7 @@ Freerouting: ``rules/DifferentialPairDetector.java``.
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 
 [REQUIREMENT]
 MID: 14627e2304be4227b4a977a637e8ba38
@@ -622,7 +622,7 @@ Freerouting: ``rules/DifferentialPair.java`` (``coupledSpacing``, ``maxSkew``). 
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 
 [REQUIREMENT]
 MID: 9e00365269c9457480cf3c25b5977834
@@ -638,7 +638,7 @@ Freerouting: ``rules/NetLengthConstraint.java``, ``drc/NetIncompletes.java``.
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 - TYPE: Parent
   VALUE: UR-011
 
@@ -656,7 +656,7 @@ Freerouting: ``rules/NetMeanderConstraint.java``, Einstellungen ``meander_min_am
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 
 [REQUIREMENT]
 MID: 5ddd47bf9fa94d2b9eaaa7b369041ddb
@@ -672,7 +672,7 @@ Freerouting: ``autoroute/decoupling/DecouplingIdentifier.java``. Freerouting erk
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 
 [[/SECTION]]
 
@@ -990,7 +990,7 @@ Wunsch des Nutzers vom 27.11.2026. Der Feldname und die Schreibweise sind ein Vo
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 
 [REQUIREMENT]
 MID: 060a9790d21448f38bb3ad0b20cf3115
@@ -1009,7 +1009,7 @@ Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht a
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 
 [REQUIREMENT]
 MID: 2dd7a3ac8fc440c8b9fb7510a131fdc4
@@ -1028,7 +1028,7 @@ Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht a
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 
 [REQUIREMENT]
 MID: 179648f74c724e7f993a885a71f1cff7
@@ -1047,7 +1047,7 @@ Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht a
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 
 [REQUIREMENT]
 MID: 880edac6dcd9437e889c164b1cc41cd1
@@ -1066,7 +1066,7 @@ Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht a
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 
 [REQUIREMENT]
 MID: efd525692e8f48839280238e9beaed87
@@ -1082,7 +1082,7 @@ Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht a
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 
 [REQUIREMENT]
 MID: b88c05c87d0e4a12b3db00be9a95f8a6
@@ -1098,7 +1098,7 @@ Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht a
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 
 [REQUIREMENT]
 MID: dec15aeb69cc4764b62125ad2e453942
@@ -1117,7 +1117,7 @@ Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht a
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 
 [REQUIREMENT]
 MID: 964afbcf262e4c9181c8a85ee96f966b
@@ -1133,7 +1133,7 @@ Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht a
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 
 [[/SECTION]]
 

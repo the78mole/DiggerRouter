@@ -128,7 +128,7 @@ COMMENT: >>>
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 - TYPE: Parent
   VALUE: UR-019
 
@@ -145,7 +145,7 @@ Das Routing soll zunächst grundsätzlich funktionieren. Spezialfälle wie Diffe
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 - TYPE: Parent
   VALUE: UR-019
 
@@ -162,7 +162,7 @@ Differenzialpaare, Mäander und die Kette einer Kaskade brauchen genau diese Ang
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 - TYPE: Parent
   VALUE: UR-019
 
@@ -179,7 +179,7 @@ Schutzbauteile und Stützkondensatoren werden später über Felder nach ARCH-008
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 - TYPE: Parent
   VALUE: UR-019
 
@@ -196,6 +196,6 @@ Mäander sind eine Nachbearbeitung, die Prüfung der Schutzbeschaltung ist eine 
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-017
+  VALUE: UR-020
 - TYPE: Parent
   VALUE: UR-019
