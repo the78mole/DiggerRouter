@@ -186,6 +186,7 @@ RELATIONS:
 MID: 1ce18061b43e4d258a6ae161e91906bd
 UID: RK-013
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Fanout von SMD-Pads
 STATEMENT: >>>
 Kann der Routing-Kern ein SMD-Pad auf seiner Lage nicht anschließen, muss er es über eine kurze Stichleitung mit einem Via auf eine andere Lage führen. Die kleinste und die größte Länge der Stichleitung müssen einstellbar sein.
@@ -201,6 +202,7 @@ RELATIONS:
 MID: d643f81f090849fe8361eb2390ef43a8
 UID: RK-014
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Entflechtung von BGA-Bauteilen
 STATEMENT: >>>
 Der Routing-Kern muss Bauteile mit Pads im Flächenraster erkennen und ihre Pads ringweise von außen nach innen herausführen.
@@ -270,6 +272,7 @@ RELATIONS:
 MID: 9a296ab8279a4466955d54c549e2f5da
 UID: RK-018
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Net-Ties
 STATEMENT: >>>
 Der Routing-Kern muss an einem Net-Tie-Bauteil zulassen, dass sich die Leiterbahnen der verbundenen Netze an dessen Pads berühren. Er darf das nicht als Kurzschluss werten.
@@ -323,6 +326,7 @@ RELATIONS:
 MID: 9671dbd3dff54485b0cec20938e1e50d
 UID: RK-021
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Blind Vias, Buried Vias und Microvias
 STATEMENT: >>>
 Der Routing-Kern darf Blind Vias, Buried Vias und Microvias nur setzen, wenn die Platine sie erlaubt. Er darf ein solches Via nur zwischen den Lagen einsetzen, die sein Typ verbindet.
