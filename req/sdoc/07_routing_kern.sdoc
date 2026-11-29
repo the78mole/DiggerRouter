@@ -592,6 +592,7 @@ RELATIONS:
 MID: 766601af0b2e4b9e94f1ff3f42704754
 UID: RK-044
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Differenzialpaare erkennen
 STATEMENT: >>>
 Der Routing-Kern muss Differenzialpaare an den Netznamen erkennen (Endungen ``+`` und ``-`` sowie ``_P`` und ``_N``). Versorgungsnetze darf er nicht als Paar werten.
@@ -607,6 +608,7 @@ RELATIONS:
 MID: 14627e2304be4227b4a977a637e8ba38
 UID: RK-045
 STATUS: Abgestimmt
+AUSBAUSTUFE: Später
 TITLE: Differenzialpaare gekoppelt routen
 STATEMENT: >>>
 Der Routing-Kern muss die beiden Netze eines Differenzialpaars nebeneinander im vorgegebenen Paarabstand verlegen und den größten erlaubten Längenunterschied einhalten.
@@ -622,6 +624,7 @@ RELATIONS:
 MID: 9e00365269c9457480cf3c25b5977834
 UID: RK-046
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Längenvorgaben prüfen
 STATEMENT: >>>
 Der Routing-Kern muss für jedes Netz mit einer kleinsten oder größten Leiterbahnlänge prüfen, ob das Ergebnis die Vorgabe einhält, und Abweichungen melden.
@@ -639,6 +642,7 @@ RELATIONS:
 MID: c37292db53614a55b5f68ac50993793f
 UID: RK-047
 STATUS: Abgestimmt
+AUSBAUSTUFE: Später
 TITLE: Längenabgleich durch Mäander
 STATEMENT: >>>
 Der Routing-Kern muss eine zu kurze Leiterbahn durch Mäander auf die vorgegebene Länge bringen können. Amplitude, Abstand und Eckenform der Mäander müssen einstellbar sein.
@@ -654,6 +658,7 @@ RELATIONS:
 MID: 5ddd47bf9fa94d2b9eaaa7b369041ddb
 UID: RK-048
 STATUS: Abgestimmt
+AUSBAUSTUFE: Später
 TITLE: Entkopplungskondensatoren
 STATEMENT: >>>
 Der Routing-Kern muss Entkopplungskondensatoren erkennen und sie auf kurzem Weg an den zugehörigen Versorgungspin anschließen.
@@ -841,6 +846,7 @@ TITLE: EMV- und Schutzbeschaltung
 MID: e19d251e36f84c779d092efef6ed41ce
 UID: RK-060
 STATUS: Abgestimmt
+AUSBAUSTUFE: Später
 TITLE: TVS-Dioden im Signalweg
 STATEMENT: >>>
 Der Routing-Kern muss eine TVS-Diode so anschließen, dass die Leiterbahn des geschützten Signals über das Pad der Diode führt oder die Diode über einen kurzen Stub an dieser Leiterbahn hängt.
@@ -859,6 +865,7 @@ RELATIONS:
 MID: 9f6067c728b64c949738b3682069cdfe
 UID: RK-061
 STATUS: Abgestimmt
+AUSBAUSTUFE: Später
 TITLE: Schutzbauteile erkennen
 STATEMENT: >>>
 Der Routing-Kern muss ein Bauteil als Schutzbauteil behandeln, wenn sein Feld ``DR_Role`` den Wert ``PROT`` hat. Das gilt für TVS-Dioden, ESD-Schutzarrays, Varistoren und Gasableiter.
@@ -874,6 +881,7 @@ RELATIONS:
 MID: 466487d812c5446c9e42b04bdfb1c2d5
 UID: RK-062
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Reihenfolge am geschützten Netz
 STATEMENT: >>>
 Der Routing-Kern muss ein Netz mit Schutzbauteil so verlegen, dass das Signal vom Steckverbinder zuerst das Schutzbauteil erreicht und erst danach den geschützten Baustein.
@@ -892,6 +900,7 @@ RELATIONS:
 MID: fa3f76b8cedc4c468112ac73da1f030a
 UID: RK-063
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Größte Stublänge einstellbar
 STATEMENT: >>>
 Der Nutzer muss die größte erlaubte Länge eines Stubs zu einem Schutzbauteil einstellen können.
@@ -907,6 +916,7 @@ RELATIONS:
 MID: 2ea300a1d319461ca7f4ecbcaf0894cc
 UID: RK-064
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Kurzer Weg zur Masse
 STATEMENT: >>>
 Der Routing-Kern muss den Masseanschluss eines Schutzbauteils auf kurzem Weg an die Massefläche oder das Massenetz anschließen, bei einer Massefläche auf einer anderen Lage mit einem Via direkt am Pad.
@@ -925,6 +935,7 @@ RELATIONS:
 MID: 2f73081064e143bbb61c2907dd057ccd
 UID: RK-065
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Kein Lagenwechsel vor dem Schutzbauteil
 STATEMENT: >>>
 Der Routing-Kern soll zwischen Steckverbinder und Schutzbauteil keine Vias setzen, solange ein Weg ohne Via möglich ist.
@@ -943,6 +954,7 @@ RELATIONS:
 MID: 5433935115994b628c2da13e1b89cd96
 UID: RK-066
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Meldung bei nicht eingehaltener Schutzbeschaltung
 STATEMENT: >>>
 Der Routing-Kern muss melden, wenn er ein Schutzbauteil nicht nach RK-060 bis RK-065 anschließen konnte, und das betroffene Netz nennen.
@@ -964,6 +976,7 @@ TITLE: Stützkondensatoren und Kaskaden
 MID: 6e9db0f1482a44b6929ec77f06ef0a8b
 UID: RK-080
 STATUS: Abgestimmt
+AUSBAUSTUFE: Später
 TITLE: Feld am Stützkondensator
 STATEMENT: >>>
 Der Routing-Kern muss einen Kondensator als Stützkondensator behandeln, wenn sein Feld ``DR_Decouples`` das Bauteil und den Pin nennt, dessen Versorgung er stützt, zum Beispiel ``U3.7``. Die Angabe im Feld hat Vorrang vor der automatischen Erkennung nach RK-048.
@@ -979,6 +992,7 @@ RELATIONS:
 MID: 060a9790d21448f38bb3ad0b20cf3115
 UID: RK-081
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Mehrere gestützte Pins
 STATEMENT: >>>
 Das Feld muss mehrere Ziele aufnehmen können, getrennt durch Komma, zum Beispiel ``U3.7, U3.12``. Nennt das Feld nur ein Bauteil ohne Pin, gilt der Kondensator für alle Pins dieses Bauteils am selben Netz.
@@ -997,6 +1011,7 @@ RELATIONS:
 MID: 2dd7a3ac8fc440c8b9fb7510a131fdc4
 UID: RK-082
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Kaskade erkennen
 STATEMENT: >>>
 Der Routing-Kern muss alle Stützkondensatoren, die denselben Pin nennen, als eine Kaskade behandeln.
@@ -1015,6 +1030,7 @@ RELATIONS:
 MID: 179648f74c724e7f993a885a71f1cff7
 UID: RK-083
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Rang in der Kaskade
 STATEMENT: >>>
 Der Routing-Kern muss die Kondensatoren einer Kaskade nach ihrer Kapazität ordnen. Der kleinste Wert hat Rang 1. Die Kapazität liest er aus dem Feld Wert. Der Nutzer muss den Rang im Feld selbst vorgeben können, zum Beispiel ``U3.7#2``. Diese Angabe hat Vorrang.
@@ -1033,6 +1049,7 @@ RELATIONS:
 MID: 880edac6dcd9437e889c164b1cc41cd1
 UID: RK-084
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Kaskade an einer Versorgung über Leiterbahn
 STATEMENT: >>>
 Führt die Versorgung über eine Leiterbahn zum Pin, muss der Routing-Kern die Kaskade als Kette verlegen: von der Quelle zum Kondensator mit dem höchsten Rang, dann in fallendem Rang weiter und vom Kondensator mit Rang 1 zum Pin. Er darf den Pin nicht an den Kondensatoren vorbei anschließen.
@@ -1051,6 +1068,7 @@ RELATIONS:
 MID: efd525692e8f48839280238e9beaed87
 UID: RK-085
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Kaskade an einer Versorgungsfläche
 STATEMENT: >>>
 Liegt die Versorgung auf einer Kupferfläche, muss der Routing-Kern jeden Kondensator der Kaskade mit eigenen Vias an die Fläche anschließen und den Kondensator mit Rang 1 zusätzlich direkt mit dem Pin verbinden. Reicht der Platz nicht für alle, hat der niedrigere Rang Vorrang beim kürzesten Weg.
@@ -1066,6 +1084,7 @@ RELATIONS:
 MID: b88c05c87d0e4a12b3db00be9a95f8a6
 UID: RK-086
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Masseseite des Stützkondensators
 STATEMENT: >>>
 Der Routing-Kern muss den Masseanschluss eines Stützkondensators auf kurzem Weg an die Massefläche oder an den Massepin des gestützten Bausteins anschließen.
@@ -1081,6 +1100,7 @@ RELATIONS:
 MID: dec15aeb69cc4764b62125ad2e453942
 UID: RK-087
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Platzierung passt nicht zum Rang
 STATEMENT: >>>
 Der Routing-Kern muss melden, wenn ein Kondensator mit höherem Rang näher am gestützten Pin liegt als einer mit niedrigerem Rang. Er routet in diesem Fall nach der Lage der Bauteile.
@@ -1099,6 +1119,7 @@ RELATIONS:
 MID: 964afbcf262e4c9181c8a85ee96f966b
 UID: RK-088
 STATUS: Vorschlag
+AUSBAUSTUFE: Später
 TITLE: Unbekanntes Ziel im Feld
 STATEMENT: >>>
 Der Routing-Kern muss melden, wenn das Feld ein Bauteil oder einen Pin nennt, den es auf der Platine nicht gibt, oder wenn Kondensator und Pin an verschiedenen Netzen liegen.

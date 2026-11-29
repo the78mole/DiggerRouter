@@ -39,6 +39,9 @@ ELEMENTS:
   - TITLE: STATUS
     TYPE: SingleChoice(Vorschlag, Abgestimmt, Umgesetzt, Verifiziert)
     REQUIRED: True
+  - TITLE: AUSBAUSTUFE
+    TYPE: SingleChoice(Basis, Später)
+    REQUIRED: False
   - TITLE: TITLE
     TYPE: String
     REQUIRED: True

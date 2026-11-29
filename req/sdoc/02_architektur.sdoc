@@ -115,6 +115,7 @@ RELATIONS:
 MID: 57e3e5bd4a7842cb890c7679b7ef5750
 UID: ARCH-008
 STATUS: Abgestimmt
+AUSBAUSTUFE: Später
 TITLE: Kennzeichnung von Bauteilen über Felder
 STATEMENT: >>>
 Das Plugin muss die Aufgabe eines Bauteils aus Feldern lesen, die der Nutzer am Symbol im Schaltplan setzt. Das Plugin liest diese Felder am Footprint auf der Platine.
@@ -124,6 +125,74 @@ KiCad überträgt die Felder eines Symbols beim Abgleich von Schaltplan und Plat
 <<<
 COMMENT: >>>
 [Claude] Zu prüfen: Liefert die IPC-API von KiCad 10 benutzerdefinierte Felder eines Footprints? Die Feldnamen ``DR_Role`` und ``DR_Decouples`` in RK-061 und RK-080 sind ein Vorschlag.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-017
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: 20323ca5a1d64499be339d05f32d0e82
+UID: ARCH-009
+STATUS: Abgestimmt
+TITLE: Erweiterbar für Spezialfälle
+STATEMENT: >>>
+Die Architektur muss so angelegt sein, dass die Anforderungen der Ausbaustufe ``Später`` ohne größere Eingriffe ergänzt werden können. Die erste Umsetzung muss diese Anforderungen nicht erfüllen.
+<<<
+RATIONALE: >>>
+Das Routing soll zunächst grundsätzlich funktionieren. Spezialfälle wie Differenzialpaare, Längenabgleich, Schutzbeschaltung und Stützkondensatoren kommen danach.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-017
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: c95dfa9b253a4e53ab062dfd94bdc38c
+UID: ARCH-010
+STATUS: Vorschlag
+TITLE: Vorgaben je Netz im Datenmodell
+STATEMENT: >>>
+Das Datenmodell des Routing-Kerns muss je Netz zusätzliche Vorgaben aufnehmen können, ohne dass sich die Schnittstelle zwischen Plugin und Kern ändert. Vorgesehen sind die Paarung mit einem zweiten Netz, eine Längenvorgabe und eine Reihenfolge der Anschlüsse.
+<<<
+RATIONALE: >>>
+Differenzialpaare, Mäander und die Kette einer Kaskade brauchen genau diese Angaben.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-017
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: 8b27c446516e42b58f74a4642c66909e
+UID: ARCH-011
+STATUS: Vorschlag
+TITLE: Rollen von Bauteilen im Datenmodell
+STATEMENT: >>>
+Das Datenmodell des Routing-Kerns muss je Bauteil eine Rolle und ein Bezugsziel aufnehmen können. Die erste Umsetzung darf beides leer lassen.
+<<<
+RATIONALE: >>>
+Schutzbauteile und Stützkondensatoren werden später über Felder nach ARCH-008 gekennzeichnet.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-017
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: 4569d16eb99e481493cc809c2fc40492
+UID: ARCH-012
+STATUS: Vorschlag
+TITLE: Routing in austauschbaren Stufen
+STATEMENT: >>>
+Der Routing-Kern muss den Ablauf in getrennte Stufen gliedern: Vorbereitung, Wegsuche, Nachbearbeitung und Prüfung. Eine neue Stufe muss sich einfügen lassen, ohne die anderen zu ändern. Die Kosten der Wegsuche müssen sich um weitere Anteile ergänzen lassen.
+<<<
+RATIONALE: >>>
+Mäander sind eine Nachbearbeitung, die Prüfung der Schutzbeschaltung ist eine Prüfung, kurze Stubs sind ein Kostenanteil.
 <<<
 RELATIONS:
 - TYPE: Parent
