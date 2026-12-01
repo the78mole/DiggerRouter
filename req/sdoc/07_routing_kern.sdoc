@@ -1292,16 +1292,16 @@ RELATIONS:
 [REQUIREMENT]
 MID: f1b8f80c25584d1cb9e65811fc8fa955
 UID: RK-075
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Vergleichbares Ergebnis bei gleicher Eingabe
 STATEMENT: >>>
-Der Routing-Kern muss bei gleicher Platine, gleichen Einstellungen und gleichem Startwert des Zufallsgenerators dasselbe Ergebnis liefern. Ohne festen Startwert darf das Ergebnis abweichen. Es muss dann in Vollständigkeit, Leiterbahnlänge und Zahl der Vias vergleichbar bleiben. Die Reihenfolge, in der KiCad Bauteile und Netze liefert, darf das Ergebnis nicht ändern.
+Der Routing-Kern muss bei gleicher Platine und gleichen Einstellungen ein Ergebnis vergleichbarer Qualität liefern. Die Zahlenwerte der Qualitätskriterien dürfen zwischen zwei Läufen um nicht mehr als eine festgelegte Schwelle abweichen. Das gilt auch, wenn KiCad Bauteile und Netze in anderer Reihenfolge liefert.
 <<<
 HERKUNFT: >>>
-Freerouting: ``docs/settings.md``, Abschnitt "Reproducible placement import", Einstellung ``autorouter.item_order_seed``.
+Freerouting: ``docs/settings.md``, Abschnitt "Reproducible placement import", Einstellung ``autorouter.item_order_seed``. Angepasst nach den Review-Anmerkungen von the78mole vom 01.12.2026.
 <<<
 COMMENT: >>>
-[Claude] An UR-018 angepasst. Der feste Startwert ist ein Vorschlag von Claude: Er lässt Verfahren mit Zufallsanteil zu und macht ein Ergebnis trotzdem nachstellbar.
+[Claude] Offen: Die Qualitätskriterien und die Schwelle werden erst festgelegt, wenn nicht-deterministische Verfahren eingeführt werden (Entscheidung von the78mole vom 01.12.2026).
 <<<
 RELATIONS:
 - TYPE: Parent
