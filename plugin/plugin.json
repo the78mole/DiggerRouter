@@ -1,0 +1,22 @@
+{
+  "$schema": "https://go.kicad.org/api/schemas/v1",
+  "identifier": "com.github.the78mole.diggerrouter",
+  "name": "DiggerRouter",
+  "description": "PCB-Routing direkt in KiCad",
+  "runtime": {
+    "type": "python",
+    "min_version": "3.9"
+  },
+  "actions": [
+    {
+      "identifier": "diggerrouter-info",
+      "name": "DiggerRouter",
+      "description": "Zeigt die Version von DiggerRouter und prüft den Routing-Kern",
+      "show-button": true,
+      "scopes": ["pcb"],
+      "entrypoint": "digger_info.py",
+      "icons-light": ["icons/icon-24.png", "icons/icon-48.png"],
+      "icons-dark": ["icons/icon-24.png", "icons/icon-48.png"]
+    }
+  ]
+}

@@ -8,3 +8,8 @@ __pycache__/
 
 # Rust
 /target/
+
+# PCM-Paket und Repository
+/dist/
+/plugin/bin/
+.pytest_cache/

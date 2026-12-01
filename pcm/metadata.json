@@ -1,0 +1,20 @@
+{
+  "$schema": "https://go.kicad.org/pcm/schemas/v1",
+  "name": "DiggerRouter",
+  "description": "PCB routing inside KiCad for a selected net, a list of nets or the whole board.",
+  "description_full": "DiggerRouter routes tracks directly in the KiCad PCB editor: for the net selected in the schematic, for a list of nets or for all nets of the board.\n\nThe plugin uses the KiCad IPC API (kicad-python) and a routing core written in Rust. The package contains the routing core for Linux (x86_64, aarch64), Windows (x86_64) and macOS (Intel and Apple Silicon).\n\nThe project is at an early stage. The user interface is in German.",
+  "identifier": "com.github.the78mole.diggerrouter",
+  "type": "plugin",
+  "author": {
+    "name": "the78mole",
+    "contact": {
+      "web": "https://github.com/the78mole"
+    }
+  },
+  "license": "MIT",
+  "resources": {
+    "homepage": "https://github.com/the78mole/DiggerRouter",
+    "requirements": "https://the78mole.github.io/DiggerRouter/"
+  },
+  "versions": []
+}
