@@ -1,0 +1,11 @@
+[package]
+name = "digger-core"
+# Die veröffentlichte Version kommt beim Bauen aus DIGGER_VERSION (siehe build.rs).
+version = "0.0.0"
+edition = "2021"
+description = "Routing-Kern von DiggerRouter"
+publish = false
+
+[[bin]]
+name = "digger-core"
+path = "src/main.rs"

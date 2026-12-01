@@ -1,0 +1,318 @@
+name: Build
+
+# Baut das Plugin für den Plugin-Manager von KiCad.
+#
+# Pull Request:  Tests, Routing-Kern für alle Plattformen, PCM-Paket und
+#                Anforderungen als Artefakte. Nichts wird veröffentlicht.
+# Push auf main: zusätzlich neue Version, Tag, Release und GitHub Pages
+#                (Anforderungen im Wurzelverzeichnis, PCM-Repository unter /pcm/).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Läufe auf main nacheinander, damit jeder Lauf den Tag des vorigen sieht.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  PCM_BASE_URL: https://the78mole.github.io/DiggerRouter/pcm
+  # Anzahl der Versionen, die das PCM-Repository anbietet.
+  PCM_MAX_VERSIONS: "20"
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.semver.outputs.version }}
+      tag: ${{ steps.semver.outputs.version_tag }}
+      is_tagged: ${{ steps.semver.outputs.is_tagged }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # semantic-version braucht die ganze Historie und alle Tags.
+          fetch-depth: 0
+      - name: Version berechnen
+        id: semver
+        uses: paulhatch/semantic-version@v6.0.7
+        with:
+          tag_prefix: "v"
+          # Conventional Commits: "feat:" erhöht die mittlere Stelle, "!:" oder
+          # "BREAKING CHANGE:" die erste, alles andere die letzte.
+          major_pattern: "/!:|BREAKING CHANGE:/"
+          minor_pattern: "/feat(\\(.+\\))?:/"
+          search_commit_body: true
+          # Der Plugin-Manager von KiCad lässt nur major.minor.patch zu.
+          version_format: "${major}.${minor}.${patch}"
+      - name: Version anzeigen
+        env:
+          VERSION: ${{ steps.semver.outputs.version }}
+          TYPE: ${{ steps.semver.outputs.version_type }}
+          PREVIOUS: ${{ steps.semver.outputs.previous_version }}
+        run: echo "Version ${VERSION} (${TYPE}), vorher ${PREVIOUS}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Werkzeuge installieren
+        run: pip install -r requirements-dev.txt
+      - name: Python-Tests
+        run: pytest tests
+      - name: Rust-Tests
+        run: cargo test --locked
+
+  core:
+    name: Routing-Kern (${{ matrix.platform }})
+    needs: version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            os: ubuntu-latest
+            targets: x86_64-unknown-linux-musl
+          - platform: linux-aarch64
+            os: ubuntu-24.04-arm
+            targets: aarch64-unknown-linux-musl
+          - platform: windows-x86_64
+            os: windows-latest
+            targets: x86_64-pc-windows-msvc
+          - platform: macos-universal
+            os: macos-latest
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+    env:
+      DIGGER_VERSION: ${{ needs.version.outputs.version }}
+      PLATFORM: ${{ matrix.platform }}
+      TARGETS: ${{ matrix.targets }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust-Ziele installieren
+        shell: bash
+        run: rustup target add $TARGETS
+      - name: musl-Werkzeuge installieren
+        if: runner.os == 'Linux'
+        # Statisch gelinkt läuft der Kern auf jeder Linux-Distribution.
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Bauen
+        shell: bash
+        run: |
+          for target in $TARGETS; do
+            cargo build --release --locked --target "$target"
+          done
+      - name: Programm bereitstellen
+        shell: bash
+        run: |
+          mkdir -p "core-bin/${PLATFORM}"
+          case "${PLATFORM}" in
+            macos-universal)
+              lipo -create -output "core-bin/${PLATFORM}/digger-core" \
+                target/aarch64-apple-darwin/release/digger-core \
+                target/x86_64-apple-darwin/release/digger-core
+              # Apple Silicon startet nur signierte Programme, ad hoc genügt.
+              codesign --force --sign - "core-bin/${PLATFORM}/digger-core"
+              ;;
+            windows-*)
+              cp "target/${TARGETS}/release/digger-core.exe" "core-bin/${PLATFORM}/"
+              ;;
+            *)
+              cp "target/${TARGETS}/release/digger-core" "core-bin/${PLATFORM}/"
+              ;;
+          esac
+      - name: Programm prüfen
+        shell: bash
+        run: |
+          out="$("core-bin/${PLATFORM}"/digger-core* --version)"
+          echo "$out"
+          echo "$out" | grep -F "\"version\":\"${DIGGER_VERSION}\""
+      - uses: actions/upload-artifact@v7
+        with:
+          name: core-${{ matrix.platform }}
+          path: core-bin
+          if-no-files-found: error
+
+  package:
+    name: PCM-Paket
+    needs: [version, core, test]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Werkzeuge installieren
+        run: pip install -r requirements-dev.txt
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: core-*
+          path: core-bin
+          merge-multiple: true
+      - name: Paket bauen
+        run: python tools/build_pcm.py package --version "$VERSION" --core-dir core-bin --out dist
+      - name: Vorschau des Repositorys bauen
+        run: |
+          mkdir fragments
+          cp dist/pcm-version.json fragments/
+          python tools/build_pcm.py repository --fragments fragments --base-url "$PCM_BASE_URL" --out pcm-preview
+      - name: Gegen die Schemas von KiCad prüfen
+        run: |
+          fetch() { curl --fail --silent --show-error --location --retry 3 -o "$1" "$2"; }
+          fetch pcm.v1.schema.json https://go.kicad.org/pcm/schemas/v1
+          fetch pcm.v2.schema.json https://go.kicad.org/pcm/schemas/v2
+          fetch plugin.schema.json https://go.kicad.org/api/schemas/v1
+          unzip -q "dist/DiggerRouter-${VERSION}-pcm.zip" -d unpacked
+          for schema in pcm.v1.schema.json pcm.v2.schema.json; do
+            python tools/build_pcm.py validate --schema "$schema" \
+              unpacked/metadata.json pcm-preview/packages.json pcm-preview/repository.json
+          done
+          python -c "import json, jsonschema; jsonschema.validate(json.load(open('unpacked/plugins/plugin.json')), json.load(open('plugin.schema.json'))); print('plugin.json: gültig')"
+      - name: Entpacktes Plugin starten
+        # Wie in KiCad: Das Plugin läuft aus dem entpackten Paket und der Kern
+        # hat nach dem Entpacken kein Ausführungsrecht.
+        run: |
+          chmod -x unpacked/plugins/bin/*/digger-core
+          cd unpacked/plugins
+          python digger_info.py | tee info.txt
+          grep -F "Routing-Kern: ${VERSION}" info.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pcm-paket
+          path: |
+            dist/DiggerRouter-*-pcm.zip
+            dist/pcm-version.json
+          if-no-files-found: error
+
+  requirements:
+    name: Anforderungen (StrictDoc)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: StrictDoc installieren
+        run: pip install -r req/requirements.txt
+      - name: HTML exportieren
+        run: strictdoc export . --output-dir output
+      - name: Single-File-HTML exportieren
+        # Mermaid, MathJax und PlantUML lädt die Datei vom CDN.
+        run: >
+          strictdoc export . --output-dir output
+          --formats html-single --html-single-libraries cdn
+      - uses: actions/upload-artifact@v7
+        with:
+          name: anforderungen-html
+          path: output/html
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: anforderungen-single
+          path: output/html-single/DiggerRouter.html
+          if-no-files-found: error
+
+  release:
+    name: Release
+    needs: [version, package, requirements]
+    # Ein erneuter Lauf auf einem Commit, der schon ein Release hat, legt kein
+    # zweites an.
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      && needs.version.outputs.is_tagged != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pcm-paket
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: anforderungen-single
+          path: req-single
+      - name: Release anlegen
+        run: |
+          cp req-single/DiggerRouter.html "DiggerRouter-Anforderungen-${TAG}.html"
+          gh release create "${TAG}" \
+            --target "${GITHUB_SHA}" \
+            --title "DiggerRouter ${VERSION}" \
+            --generate-notes \
+            "dist/DiggerRouter-${VERSION}-pcm.zip" \
+            dist/pcm-version.json \
+            "DiggerRouter-Anforderungen-${TAG}.html"
+
+  site:
+    name: Seite für GitHub Pages
+    needs: [requirements, release]
+    # Läuft auch, wenn das Release übersprungen wurde (erneuter Lauf).
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      && needs.requirements.result == 'success'
+      && (needs.release.result == 'success' || needs.release.result == 'skipped')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: anforderungen-html
+          path: site
+      - name: Versionsbeschreibungen der Releases holen
+        # Die Releases sind die Quelle für die Versionsliste im PCM-Repository.
+        run: |
+          mkdir -p fragments
+          gh release list --limit "$PCM_MAX_VERSIONS" --exclude-drafts \
+            --json tagName --jq '.[].tagName' > tags.txt
+          while read -r tag; do
+            gh release download "$tag" --pattern pcm-version.json --dir "fragments/$tag" \
+              || echo "Release $tag hat kein PCM-Paket."
+          done < tags.txt
+      - name: PCM-Repository bauen
+        run: >
+          python tools/build_pcm.py repository --fragments fragments
+          --base-url "$PCM_BASE_URL" --max-versions "$PCM_MAX_VERSIONS" --out site/pcm
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  pages:
+    name: GitHub Pages
+    needs: site
+    if: ${{ !cancelled() && needs.site.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

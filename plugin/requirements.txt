@@ -1,0 +1,2 @@
+# KiCad installiert diese Pakete in die virtuelle Umgebung des Plugins.
+kicad-python==0.9.2
