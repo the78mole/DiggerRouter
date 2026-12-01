@@ -714,7 +714,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: b2358e103e6f478386594c70efdc413e
 UID: RK-089
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Leiterbahnwiderstand
 STATEMENT: >>>
@@ -766,7 +766,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 32c8a3bcaa9f4835a0cd29e5b0e17c6a
 UID: RK-052
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Steigende Kosten für das Auflösen
 STATEMENT: >>>
 In der Stufe "auflösen" muss der Routing-Kern das Entfernen fremder Leiterbahnen mit Kosten belegen, die von Durchgang zu Durchgang steigen.
@@ -1124,7 +1124,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: efd525692e8f48839280238e9beaed87
 UID: RK-085
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Kaskade an einer Versorgungsfläche
 STATEMENT: >>>
@@ -1134,7 +1134,7 @@ HERKUNFT: >>>
 Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht aus Freerouting.
 <<<
 COMMENT: >>>
-[Claude] Review-Anmerkung von the78mole vom 01.12.2026: nicht unbedingt nötig, wenn RK-084 Anwendung findet. Deshalb von „muss“ auf „sollte“ abgeschwächt. Offen: Soll die Anforderung ganz entfallen? RK-084 gilt nur für die Versorgung über eine Leiterbahn.
+[Claude] Review-Anmerkung von the78mole vom 01.12.2026: nicht unbedingt nötig, wenn RK-084 Anwendung findet. Deshalb von „muss“ auf „sollte“ abgeschwächt.
 <<<
 RELATIONS:
 - TYPE: Parent
