@@ -693,7 +693,7 @@ STATUS: Vorschlag
 AUSBAUSTUFE: Später
 TITLE: Leiterbahnwiderstand
 STATEMENT: >>>
-Der Nutzer muss für ein bestimmtes Signal einen maximal zulässigen Widerstand für die längste Leiterbahn des Signals festlegen können. Der Router sollte dickere Leiterbahnen verwenden, wenn trotz effizientem Routing und mit eingehaltener Mindestbreite der Widerstand nciht erreicht wird. Auf Abstände ist auch dabei zu achten.
+Der Nutzer muss für ein bestimmtes Signal einen maximal zulässigen Widerstand für die längste Leiterbahn des Signals festlegen können. Der Router sollte dickere Leiterbahnen verwenden, wenn trotz effizientem Routing und mit eingehaltener Mindestbreite der Widerstand nicht erreicht wird. Auf Abstände ist auch dabei zu achten.
 <<<
 HERKUNFT: >>>
 the78mole
