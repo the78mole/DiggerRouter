@@ -228,7 +228,7 @@ TITLE: Güte des Routings
 [REQUIREMENT]
 MID: 8cc56d16609142c6b57edc050ffd8177
 UID: UR-015
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Vollständiges Routing
 STATEMENT: >>>
 Der Nutzer muss sich darauf verlassen können, dass das Plugin jede Verbindung der gewählten Netze herstellt, für die es einen regelkonformen Weg gibt.
@@ -240,7 +240,7 @@ Jede offene Verbindung muss der Nutzer von Hand nacharbeiten.
 [REQUIREMENT]
 MID: ea43d42c5b0549c6851aca4c2f5fc13b
 UID: UR-016
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Sauberes Ergebnis
 STATEMENT: >>>
 Der Nutzer muss ein Routing erhalten, das er ohne Nacharbeit übernehmen kann: kurze Leiterbahnen, wenige Vias, wenige Knicke und keine Kupferreste.
@@ -249,7 +249,7 @@ Der Nutzer muss ein Routing erhalten, das er ohne Nacharbeit übernehmen kann: k
 [REQUIREMENT]
 MID: 7cb5392c81d44bcd934e8c489aa3eda8
 UID: UR-017
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Versorgungsnetze und Kupferflächen
 STATEMENT: >>>
 Der Nutzer muss sich darauf verlassen können, dass das Plugin Versorgungsnetze und Kupferflächen ihrer Aufgabe entsprechend behandelt.
@@ -288,6 +288,10 @@ Der Nutzer muss bei gleicher Platine und gleichen Einstellungen dasselbe Routing
 <<<
 RATIONALE: >>>
 Nur so kann der Nutzer die Wirkung einer geänderten Einstellung beurteilen.
+<<<
+COMMENT: >>>
+[the78mole] Tatsächlich würde ich das Requirement entschärfen auf: Ein Routing mit vergleichbarer Qualität
+Der Hintergrund ist, dass ich ungern Verfahren ausschließen möchte, die teilweise Zufallswerte einstreuen, um auch sehr komplexe Routing-Aufgaben zu lösen. Auch wenn die Algorithmen zu Beginn vielleicht noch ein rein deterministisches Verhalten aufweisen, können manche Routing-Probleme schlicht nur durch stochastische oder heuristische Verfahren (wie Simulated Annealing oder evolutionäre Algorithmen) in vertretbarer Zeit sinnvoll gelöst werden, ohne in lokalen Optima stecken zu bleiben – und genau diese Tür möchte ich uns mit der Formulierung offenhalten.
 <<<
 
 [[/SECTION]]
