@@ -41,7 +41,7 @@ ELEMENTS:
     REQUIRED: True
   - TITLE: AUSBAUSTUFE
     TYPE: SingleChoice(Basis, Später)
-    REQUIRED: False
+    REQUIRED: True
   - TITLE: TITLE
     TYPE: String
     REQUIRED: True

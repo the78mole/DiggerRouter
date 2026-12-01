@@ -27,6 +27,7 @@ Das Fenster verhält sich wie das DRC-Fenster von KiCad.
 MID: 10b36cb18dbf4f16966614600d40e5c1
 UID: SIG-001
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Nicht-modales Fenster
 STATEMENT: >>>
 Das Signallisten-Fenster muss nicht-modal sein. Der PCB-Editor muss bedienbar bleiben, solange das Fenster offen ist.
@@ -39,6 +40,7 @@ RELATIONS:
 MID: b296a30855b84beeae1c8d9e3ed1a424
 UID: SIG-002
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Fenster bleibt offen
 STATEMENT: >>>
 Das Signallisten-Fenster muss offen bleiben, bis der Nutzer es schließt. Es darf sich nach "routen" oder "auflösen" nicht von selbst schließen.
@@ -51,6 +53,7 @@ RELATIONS:
 MID: c4928af8f7774094ab08ed4a4d0afe7e
 UID: SIG-003
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Frei verschiebbar
 STATEMENT: >>>
 Der Nutzer muss das Signallisten-Fenster frei verschieben können, auch auf einen anderen Bildschirm.
@@ -63,6 +66,7 @@ RELATIONS:
 MID: a03ac20179fa44fbac106aadeeb9c3e5
 UID: SIG-004
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Laufende Aktualisierung
 STATEMENT: >>>
 Das Signallisten-Fenster muss Änderungen an der Platine ohne Zutun des Nutzers anzeigen. Das gilt für Änderungen durch das Plugin und für Änderungen, die der Nutzer im PCB-Editor vornimmt.
@@ -77,6 +81,7 @@ RELATIONS:
 MID: a8c3cedb523843ffb4d463939c8136f1
 UID: SIG-005
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Aktualisierung beim manuellen Routen
 STATEMENT: >>>
 Während der Nutzer eine Leiterbahn von Hand verlegt, muss das Signallisten-Fenster die Zeile des Netzes aktualisieren, sobald der Nutzer einen Zwischenschritt der Leiterbahn mit der Maustaste festlegt.
@@ -92,6 +97,7 @@ RELATIONS:
 MID: c55bf87b6b5d4a7ab89cc4370a075a60
 UID: SIG-006
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Bedienbarkeit während des Routings
 STATEMENT: >>>
 Das Signallisten-Fenster muss während eines laufenden Routings bedienbar bleiben und zeigen, welches Netz das Plugin gerade routet.
@@ -110,6 +116,7 @@ TITLE: Inhalt der Liste
 MID: 8af4eb4ebbf14a5c8b851074410376b5
 UID: SIG-010
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Eine Zeile je Netz
 STATEMENT: >>>
 Das Signallisten-Fenster muss jedes Netz der Platine, das mindestens einen Endpunkt nach [LINK: RTE-010] hat, in einer eigenen Zeile zeigen.
@@ -122,6 +129,7 @@ RELATIONS:
 MID: 27daa363e2164e2481807f8e80d17be3
 UID: SIG-011
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Netze mit nur einem Endpunkt
 STATEMENT: >>>
 Das Signallisten-Fenster muss ein Netz mit nur einem Endpunkt ausgegraut zeigen.
@@ -137,6 +145,7 @@ RELATIONS:
 MID: 2f1a3443c94b46f7b82fadd4274e04ca
 UID: SIG-012
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Häkchen
 STATEMENT: >>>
 Jede Zeile muss ein Häkchen enthalten, mit dem der Nutzer das Netz markiert.
@@ -149,6 +158,7 @@ RELATIONS:
 MID: 108880a8a7e446efb492b1ffff16f31c
 UID: SIG-013
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Name
 STATEMENT: >>>
 Jede Zeile muss den Namen des Netzes zeigen.
@@ -161,6 +171,7 @@ RELATIONS:
 MID: 416501fb50504e66a96b0b6417075a82
 UID: SIG-014
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Verbundene Endpunkte
 STATEMENT: >>>
 Jede Zeile muss die Zahl der verbundenen Endpunkte in der Form ``x/y`` zeigen.
@@ -179,6 +190,7 @@ RELATIONS:
 MID: e1f8c00d88f64e6aa61f550fb6dbc4b3
 UID: SIG-015
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Fortschrittsbalken
 STATEMENT: >>>
 Jede Zeile muss einen kleinen Fortschrittsbalken zeigen, der von links nach rechts wächst und den Anteil ``x`` von ``y`` aus [LINK: SIG-014] füllt.
@@ -191,6 +203,7 @@ RELATIONS:
 MID: ed8a3056917d4394b3c1b4487c2b4013
 UID: SIG-016
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Beschriftung des Fortschrittsbalkens
 STATEMENT: >>>
 Der Fortschrittsbalken muss mit ``x/y`` beschriftet sein und nicht mit einem Prozentwert.
@@ -203,6 +216,7 @@ RELATIONS:
 MID: 8a514f75e47c4fab8d04824e69dbf48c
 UID: SIG-017
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Farben aus KiCad
 STATEMENT: >>>
 Der Fortschrittsbalken muss die Farben des Farbschemas verwenden, das in KiCad eingestellt ist.
@@ -215,6 +229,7 @@ RELATIONS:
 MID: 11600b23bfa54b1f8f87b454d25fc6af
 UID: SIG-018
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Hervorhebung nach Routing-Stand
 STATEMENT: >>>
 Das Signallisten-Fenster muss ungeroutete, teilweise geroutete und vollständig geroutete Netze so hervorheben, dass der Nutzer die drei Zustände unterscheiden kann.
@@ -227,6 +242,7 @@ RELATIONS:
 MID: ab4121b2628b4ecfa16d642a368c8271
 UID: SIG-019
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Minimale Länge
 STATEMENT: >>>
 Jede Zeile muss die minimale Länge des Netzes zeigen. Die minimale Länge ist die Länge des minimalen Spannbaums über die Luftlinien zwischen den Endpunkten des Netzes.
@@ -239,6 +255,7 @@ RELATIONS:
 MID: e0ce5fab5f0a4d3a9d9b07cfb0d61ff0
 UID: SIG-020
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Geroutete Länge
 STATEMENT: >>>
 Jede Zeile muss die geroutete Länge des Netzes zeigen. Die geroutete Länge ist die Summe der Längen aller Leiterbahnen des Netzes. Für ein ungeroutetes Netz ist sie 0.
@@ -251,6 +268,7 @@ RELATIONS:
 MID: ba8723687dfe48508a4cdba72087d8b9
 UID: SIG-021
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Knopf "routen" je Zeile
 STATEMENT: >>>
 Jede Zeile muss einen Knopf "routen" enthalten, der das Netz nach [LINK: RTE-001] routet. Der Knopf routet ein ungeroutetes Netz neu und ein teilweise geroutetes Netz fertig.
@@ -263,6 +281,7 @@ RELATIONS:
 MID: e1d7b83a170243dba96e3b1572fa66f4
 UID: SIG-022
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Knopf "auflösen" je Zeile
 STATEMENT: >>>
 Jede Zeile muss einen Knopf "auflösen" enthalten, der das Routing des Netzes nach [LINK: RTE-003] entfernt.
@@ -281,6 +300,7 @@ TITLE: Sortieren, Suchen und Markieren
 MID: d01303ef46e14a6ea699352d77a5632a
 UID: SIG-030
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Sortieren nach Name
 STATEMENT: >>>
 Der Nutzer muss die Liste nach dem Namen der Netze sortieren können.
@@ -293,6 +313,7 @@ RELATIONS:
 MID: d3c5915f052d49ab8a2add2db30dada2
 UID: SIG-031
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Sortieren nach Vollständigkeit
 STATEMENT: >>>
 Der Nutzer muss die Liste nach der Vollständigkeit des Routings sortieren können.
@@ -305,6 +326,7 @@ RELATIONS:
 MID: 2ca680bdd90e4239b3442e77aac523cc
 UID: SIG-032
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Suchfeld
 STATEMENT: >>>
 Das Signallisten-Fenster muss ein Suchfeld enthalten, das die Liste auf die Netze einschränkt, deren Name den eingegebenen Text enthält.
@@ -317,6 +339,7 @@ RELATIONS:
 MID: 1eef028ea07c444bad65bbb315cbb075
 UID: SIG-033
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Knopf "alle auswählen"
 STATEMENT: >>>
 Das Signallisten-Fenster muss einen Knopf enthalten, der alle Netze markiert.
@@ -329,6 +352,7 @@ RELATIONS:
 MID: 8c33d4b2c4534b779dfe4f92cdd3f759
 UID: SIG-034
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Knopf "keine auswählen"
 STATEMENT: >>>
 Das Signallisten-Fenster muss einen Knopf enthalten, der die Markierung aller Netze aufhebt.
@@ -341,6 +365,7 @@ RELATIONS:
 MID: 98a056fd43f347b7942ce7d00f5b3429
 UID: SIG-035
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Markierte Netze routen
 STATEMENT: >>>
 Das Signallisten-Fenster muss einen Knopf "routen" enthalten, der alle markierten Netze nach [LINK: RTE-001] routet.
@@ -353,6 +378,7 @@ RELATIONS:
 MID: d5af836c3fc6461d826bcc532bdacabf
 UID: SIG-036
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Markierte Netze auflösen
 STATEMENT: >>>
 Das Signallisten-Fenster muss einen Knopf "auflösen" enthalten, der das Routing aller markierten Netze nach [LINK: RTE-003] entfernt.
