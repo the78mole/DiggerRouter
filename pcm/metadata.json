@@ -11,7 +11,7 @@
       "web": "https://github.com/the78mole"
     }
   },
-  "license": "GPL-3.0",
+  "license": "MIT",
   "resources": {
     "homepage": "https://github.com/the78mole/DiggerRouter",
     "requirements": "https://the78mole.github.io/DiggerRouter/"

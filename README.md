@@ -5,6 +5,7 @@
 [![GitHub Pages](https://img.shields.io/github/deployments/the78mole/DiggerRouter/github-pages?label=pages)](https://the78mole.github.io/DiggerRouter/)
 [![KiCad PCM](https://img.shields.io/badge/KiCad%20PCM-repository.json-314CB0)](https://the78mole.github.io/DiggerRouter/pcm/repository.json)
 [![KiCad](https://img.shields.io/badge/KiCad-9%20%7C%2010-314CB0)](https://www.kicad.org/)
+[![License: MIT](https://img.shields.io/github/license/the78mole/DiggerRouter)](LICENSE)
 [![Renovate](https://img.shields.io/badge/renovate-enabled-brightgreen.svg)](https://renovatebot.com)
 [![Sourcery](https://img.shields.io/badge/Sourcery-Reviews-FF7A00)](https://sourcery.ai)
 
@@ -106,3 +107,10 @@ Die Anforderungen stehen als StrictDoc-Dokumente in [`req/sdoc`](req/sdoc).
 [`req/README.md`](req/README.md) beschreibt den Export und das Ändern im
 Browser. Der aktuelle Stand von `main` ist unter
 <https://the78mole.github.io/DiggerRouter/> veröffentlicht.
+
+## Lizenz
+
+DiggerRouter steht unter der [MIT-Lizenz](LICENSE). Freerouting steht unter
+der GPLv3. Die Anforderungen an den Routing-Kern sind aus dem Verhalten von
+Freerouting abgeleitet, Code von Freerouting darf aber nicht in dieses
+Repository übernommen werden.

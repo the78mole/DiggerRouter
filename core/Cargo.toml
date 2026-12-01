@@ -4,6 +4,7 @@ name = "digger-core"
 version = "0.0.0"
 edition = "2021"
 description = "Routing-Kern von DiggerRouter"
+license = "MIT"
 publish = false
 
 [[bin]]
