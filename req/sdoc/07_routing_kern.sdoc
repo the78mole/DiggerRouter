@@ -44,7 +44,7 @@ TITLE: Wegsuche und Geometrie
 [REQUIREMENT]
 MID: 117efcdc95fa4ef5b590d0fe1ab5af95
 UID: RK-001
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Routing ohne Raster
 STATEMENT: >>>
 Der Routing-Kern muss Leiterbahnen ohne festes Raster verlegen. Die Lage einer Leiterbahn dürfen nur die Design Rules und die Koordinatenauflösung von KiCad begrenzen.
@@ -62,10 +62,10 @@ RELATIONS:
 [REQUIREMENT]
 MID: 1558fd4ed28f4df68c44d1b4f26bd830
 UID: RK-002
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Winkel der Leiterbahnen
 STATEMENT: >>>
-Der Nutzer muss wählen können, ob der Routing-Kern Leiterbahnen nur in 45°-Schritten, nur in 90°-Schritten oder in beliebigen Winkeln verlegt. Der Routing-Kern muss die Wahl einhalten.
+Der Nutzer muss wählen können, ob der Routing-Kern Leiterbahnen nur in 45°-Schritten, nur in 90°-Schritten oder in beliebigen Winkeln verlegt. Der Nutzer muss die Wahl für einzelne Netze und Netzklassen überschreiben können. Der Routing-Kern muss die Wahl einhalten.
 <<<
 HERKUNFT: >>>
 Freerouting: ``board/model/structure/AngleRestriction.java``, ``autoroute/path/FoundConnectionLocator45Degree.java``, ``FoundConnectionLocatorAnyAngle.java``.
@@ -75,9 +75,28 @@ RELATIONS:
   VALUE: UR-016
 
 [REQUIREMENT]
+MID: 9ddb2f5a9d0a4a67b44de82fdd1354c5
+UID: RK-090
+STATUS: Abgestimmt
+AUSBAUSTUFE: Später
+TITLE: Bogenförmige Leiterbahnen mit Mindestradius
+STATEMENT: >>>
+Der Nutzer muss für einzelne Netze und Netzklassen festlegen können, dass der Routing-Kern ihre Leiterbahnen in Bögen statt mit Knicken verlegt. Der Nutzer muss dafür einen kleinsten Radius vorgeben können. Der Routing-Kern darf diesen Radius nicht unterschreiten.
+<<<
+RATIONALE: >>>
+HF-Signale brauchen einen fließenden Verlauf ohne Knicke.
+<<<
+HERKUNFT: >>>
+Review-Anmerkung von the78mole zu RK-002 vom 01.12.2026.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
 MID: a05f021834f242ea87693fd7befad53f
 UID: RK-003
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Wegwahl nach Kosten
 STATEMENT: >>>
 Der Routing-Kern muss unter den regelkonformen Wegen den mit den geringsten Kosten wählen. Die Kosten setzen sich zusammen aus der Länge, der Zahl der Vias, der Zahl der Knicke und der Abweichung von der Vorzugsrichtung der Lage.
@@ -94,7 +113,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: be7e322e95954719a4674cb0bbc3e865
 UID: RK-004
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Anschluss an beliebiges Kupfer des Netzes
 STATEMENT: >>>
 Der Routing-Kern muss eine neue Verbindung an jedem Kupfer desselben Netzes enden lassen können: an einem Pad, einem Via, einer vorhandenen Leiterbahn oder einer Kupferfläche.
@@ -114,7 +133,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 8568f28f1ade4d3eac75a7e161ceaa0e
 UID: RK-005
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Keine Verletzung durch Rundung
 STATEMENT: >>>
 Der Routing-Kern muss so rechnen, dass das Ergebnis auch nach der Rundung auf die Koordinaten von KiCad alle Abstände einhält.
@@ -135,7 +154,7 @@ TITLE: Pads und Pins
 [REQUIREMENT]
 MID: 319cbdda7b41433a959b92837cdd23c3
 UID: RK-010
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Austrittsrichtung an länglichen Pads
 STATEMENT: >>>
 Der Routing-Kern muss eine Leiterbahn aus einem länglichen rechteckigen Pad über eine der schmalen Seiten herausführen.
@@ -153,7 +172,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 3d93660727c446abbe1c61827e31b5f8
 UID: RK-011
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Verjüngung am Pad
 STATEMENT: >>>
 Ist die Leiterbahn breiter als das Pad, muss der Routing-Kern sie am Pad auf die Padbreite verjüngen. Die Verjüngung darf die kleinste erlaubte Leiterbahnbreite nicht unterschreiten.
@@ -170,7 +189,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 5b9c99cb3fb2458e90fed9703c75f320
 UID: RK-012
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Direkte Verbindung vor Via
 STATEMENT: >>>
 Der Routing-Kern muss Pads, die auf derselben Lage liegen, zuerst ohne Via zu verbinden versuchen.
@@ -185,7 +204,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 1ce18061b43e4d258a6ae161e91906bd
 UID: RK-013
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Fanout von SMD-Pads
 STATEMENT: >>>
@@ -201,7 +220,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: d643f81f090849fe8361eb2390ef43a8
 UID: RK-014
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Entflechtung von BGA-Bauteilen
 STATEMENT: >>>
@@ -220,7 +239,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 45886b106c9d4be7a54ac51b0eb06240
 UID: RK-015
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Gerader Austritt bei engem Pinabstand
 STATEMENT: >>>
 Lässt der Abstand zu den Nachbarpads an einem Pad nur einen einzigen regelkonformen Austritt zu, muss der Routing-Kern diesen Austritt vor allen anderen Leiterbahnen verlegen.
@@ -238,7 +257,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 030f8d6b5682471ca551f47a987472a4
 UID: RK-016
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Via im Pad
 STATEMENT: >>>
 Der Nutzer muss einstellen können, ob der Routing-Kern ein Via in ein SMD-Pad des eigenen Netzes setzen darf. Die Voreinstellung muss das verbieten. In großflächigen thermischen Pads muss ein Via immer erlaubt sein.
@@ -256,7 +275,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: e52281e234364fd5a8916c50b3ba841c
 UID: RK-017
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Durchsteck-Pads als Lagenwechsel
 STATEMENT: >>>
 Der Routing-Kern muss ein durchkontaktiertes Pad auf jeder Kupferlage anschließen können und es als Lagenwechsel des Netzes nutzen.
@@ -271,7 +290,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 9a296ab8279a4466955d54c549e2f5da
 UID: RK-018
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Net-Ties
 STATEMENT: >>>
@@ -289,7 +308,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 0532b0a882fa4b418e6ffe7d9be0c750
 UID: RK-019
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Pads am Platinenrand
 STATEMENT: >>>
 Der Routing-Kern muss Pads anschließen können, die über den Platinenumriss hinausragen, zum Beispiel Randstecker und halbe Durchkontaktierungen. Für fremde Netze muss er sie als Hindernis werten.
@@ -310,7 +329,7 @@ TITLE: Vias
 [REQUIREMENT]
 MID: 2e5abef711134bb0a45169f1eed77e94
 UID: RK-020
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Via-Typen der Netzklasse
 STATEMENT: >>>
 Der Routing-Kern darf für ein Netz nur die Via-Typen verwenden, die dessen Netzklasse erlaubt. Sind mehrere erlaubt, muss er sie in der vorgegebenen Reihenfolge bevorzugen.
@@ -325,7 +344,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 9671dbd3dff54485b0cec20938e1e50d
 UID: RK-021
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Blind Vias, Buried Vias und Microvias
 STATEMENT: >>>
@@ -341,10 +360,10 @@ RELATIONS:
 [REQUIREMENT]
 MID: 2c618f7ff9a64859994abc55016994ca
 UID: RK-022
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Kosten eines Vias
 STATEMENT: >>>
-Der Nutzer muss einstellen können, wie teuer der Routing-Kern ein Via gegenüber Leiterbahnlänge wertet.
+Der Nutzer muss einstellen können, wie teuer der Routing-Kern ein Via gegenüber Leiterbahnlänge wertet. Die Kosten muss er für jeden Via-Typ getrennt einstellen können.
 <<<
 HERKUNFT: >>>
 Freerouting: Einstellungen ``via_costs``, ``plane_via_costs``, ``autorouter.priority_via_costs``.
@@ -354,9 +373,27 @@ RELATIONS:
   VALUE: UR-016
 
 [REQUIREMENT]
+MID: 86145cb7d85945458f2fd8a46717199c
+UID: RK-091
+STATUS: Abgestimmt
+TITLE: Hinweis zu den Kosten eines Vias
+STATEMENT: >>>
+Das Plugin muss dem Nutzer bei der Eingabe der Via-Kosten zeigen, in welchem Zahlenbereich die Kosten sinnvoll liegen und was ein Wert bewirkt. Die Wirkung muss es im Verhältnis zu den Kosten der Leiterbahnlänge angeben.
+<<<
+RATIONALE: >>>
+Ohne Bezugsgröße kann der Nutzer einen Kostenwert nicht einschätzen.
+<<<
+HERKUNFT: >>>
+Review-Anmerkung von the78mole zu RK-021 vom 01.12.2026.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-016
+
+[REQUIREMENT]
 MID: 22b6fa4e9fee44bc8061e10f05c2f9ce
 UID: RK-023
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Abstand zwischen Bohrungen
 STATEMENT: >>>
 Der Routing-Kern muss den kleinsten Abstand zwischen zwei Bohrungen einhalten, auch zwischen Vias desselben Netzes.
@@ -374,7 +411,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: cc66f9d4453d47cf80e5d59618b1551f
 UID: RK-024
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Routing ohne Vias
 STATEMENT: >>>
 Der Nutzer muss dem Routing-Kern das Setzen von Vias verbieten können.
@@ -389,7 +426,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: e73a06ba050e4d7989a3f955c4dd98c9
 UID: RK-025
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Keine Vias ohne Funktion
 STATEMENT: >>>
 Der Routing-Kern muss jedes von ihm gesetzte Via entfernen, an dem nur auf einer Lage Kupfer des Netzes anschließt.
@@ -410,7 +447,7 @@ TITLE: Sperrflächen, Platinenrand und Kupferflächen
 [REQUIREMENT]
 MID: 00021f609540454b837e5cf29fa3f112
 UID: RK-030
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Sperrflächen
 STATEMENT: >>>
 Der Routing-Kern muss Sperrflächen beachten. Er muss dabei unterscheiden, ob eine Sperrfläche Leiterbahnen, Vias oder beides verbietet. Das gilt auch für Sperrflächen in Footprints.
@@ -425,7 +462,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 38542bc3669e4ee48f2c2ab38d064cdb
 UID: RK-031
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Abstand zum Platinenrand
 STATEMENT: >>>
 Der Routing-Kern muss mit Leiterbahnen und Vias den vorgegebenen Abstand zum Platinenrand und zu Ausschnitten einhalten.
@@ -440,7 +477,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 097ca17e44834a7d99749d78aea3677d
 UID: RK-032
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Anschluss an eine Kupferfläche
 STATEMENT: >>>
 Hat ein Netz eine Kupferfläche auf einer anderen Lage, muss der Routing-Kern ein Pad dieses Netzes über ein Via an die Fläche anschließen können, statt eine Leiterbahn zum nächsten Pad zu verlegen.
@@ -458,10 +495,10 @@ RELATIONS:
 [REQUIREMENT]
 MID: 1f4e5b7f10054d2a83e3d951ecd9b2ef
 UID: RK-033
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Leiterbahnen durch fremde Kupferflächen
 STATEMENT: >>>
-Der Nutzer muss einstellen können, ob der Routing-Kern Leiterbahnen durch die Kupferfläche eines fremden Netzes verlegen darf oder ob die Fläche ein Hindernis ist.
+Der Nutzer muss einen Kostenfaktor für Leiterbahnen festlegen können, die durch die Kupferfläche eines fremden Netzes führen. Er muss den Kostenfaktor am fremden Netz oder an der einzelnen Fläche einstellen können. Er muss eine Fläche auch ganz zum Hindernis erklären können.
 <<<
 RATIONALE: >>>
 KiCad füllt eine Zone um fremde Leiterbahnen herum neu. Jede Leiterbahn schwächt aber die Fläche.
@@ -476,7 +513,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 1c4ec806cf924d399a78864e8355c402
 UID: RK-034
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Kupferflächen nicht zerteilen
 STATEMENT: >>>
 Der Routing-Kern darf eine Kupferfläche nicht so durchschneiden, dass Pads ihres Netzes von der Fläche abgetrennt werden. Entsteht dennoch eine abgetrennte Insel, muss er sie melden.
@@ -493,7 +530,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 3741c9680adb4fea8afc8bb8b2d19cf8
 UID: RK-035
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Anschlussart von Pads an Flächen
 STATEMENT: >>>
 Der Routing-Kern muss bei der Wertung, ob ein Pad an eine Kupferfläche angeschlossen ist, die Anschlussart des Pads beachten: vollflächig, über Wärmefallen oder gar nicht.
@@ -508,7 +545,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 3791cb7054294d3da2217a3bdc4ec6ca
 UID: RK-036
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Schleifen über Kupferflächen
 STATEMENT: >>>
 Der Routing-Kern muss je Netzklasse einstellbar zulassen, dass eine Leiterbahn zwei Punkte verbindet, die schon über eine Kupferfläche verbunden sind.
@@ -532,7 +569,7 @@ TITLE: Netzklassen und besondere Netze
 [REQUIREMENT]
 MID: 2dcfb6aabc204fbcbb89435394261962
 UID: RK-040
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Leiterbahnbreite je Netzklasse und Lage
 STATEMENT: >>>
 Der Routing-Kern muss jede Leiterbahn in der Breite verlegen, die ihre Netzklasse für die jeweilige Lage vorgibt.
@@ -547,7 +584,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: de50341522f94bd5b6852b04e1e3d985
 UID: RK-041
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Abstände zwischen Netzklassen
 STATEMENT: >>>
 Der Routing-Kern muss für jedes Paar von Netzklassen den dafür vorgegebenen Abstand einhalten.
@@ -562,10 +599,10 @@ RELATIONS:
 [REQUIREMENT]
 MID: 6902f6bc168346a4acc19943d3845867
 UID: RK-042
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Vorrang für Netzklassen
 STATEMENT: >>>
-Der Nutzer muss Netzklassen Vorrang geben können. Der Routing-Kern muss Netze mit Vorrang zuerst routen und darf sie nicht zugunsten anderer Netze auflösen.
+Der Nutzer muss Netzklassen Vorrang geben können. Der Routing-Kern muss Netze mit Vorrang zuerst routen und darf sie nur zu sehr hohen, vom Nutzer einstellbaren Kosten zugunsten anderer Netze auflösen.
 <<<
 RATIONALE: >>>
 Netze, die kurz und direkt bleiben müssen, bekommen so den besten Weg.
@@ -580,7 +617,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: d752f589a3dc4462997f13d223c1c4d4
 UID: RK-043
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Netzklassen ausschließen
 STATEMENT: >>>
 Der Nutzer muss Netzklassen vom Routing ausschließen können.
@@ -595,7 +632,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 766601af0b2e4b9e94f1ff3f42704754
 UID: RK-044
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Differenzialpaare erkennen
 STATEMENT: >>>
@@ -627,7 +664,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 9e00365269c9457480cf3c25b5977834
 UID: RK-046
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Längenvorgaben prüfen
 STATEMENT: >>>
@@ -674,6 +711,22 @@ RELATIONS:
 - TYPE: Parent
   VALUE: UR-020
 
+[REQUIREMENT]
+MID: b2358e103e6f478386594c70efdc413e
+UID: RK-089
+STATUS: Abgestimmt
+AUSBAUSTUFE: Später
+TITLE: Leiterbahnwiderstand
+STATEMENT: >>>
+Der Nutzer muss für ein bestimmtes Signal einen maximal zulässigen Widerstand für die längste Leiterbahn des Signals festlegen können. Der Router sollte dickere Leiterbahnen verwenden, wenn trotz effizientem Routing und mit eingehaltener Mindestbreite der Widerstand nicht erreicht wird. Auf Abstände ist auch dabei zu achten.
+<<<
+HERKUNFT: >>>
+the78mole
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-017
+
 [[/SECTION]]
 
 [[SECTION]]
@@ -683,7 +736,7 @@ TITLE: Ablauf: Durchgänge, Auflösen, Schieben
 [REQUIREMENT]
 MID: 337d3814979f4566a4de7fc9acea4cb0
 UID: RK-050
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Mehrere Durchgänge
 STATEMENT: >>>
 Der Routing-Kern muss Verbindungen, die in einem Durchgang offen bleiben, in weiteren Durchgängen erneut versuchen.
@@ -698,7 +751,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: d133058469fc40a28b6e5fc78d2f4374
 UID: RK-051
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Reihenfolge der Verbindungen
 STATEMENT: >>>
 Der Routing-Kern muss Verbindungen mit wenigen Ausweichmöglichkeiten vor Verbindungen mit vielen Ausweichmöglichkeiten routen.
@@ -713,7 +766,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 32c8a3bcaa9f4835a0cd29e5b0e17c6a
 UID: RK-052
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Steigende Kosten für das Auflösen
 STATEMENT: >>>
 In der Stufe "auflösen" muss der Routing-Kern das Entfernen fremder Leiterbahnen mit Kosten belegen, die von Durchgang zu Durchgang steigen.
@@ -731,7 +784,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 5b309244f8914d85b9dda419151cecf3
 UID: RK-053
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Kein wechselseitiges Auflösen
 STATEMENT: >>>
 Lösen zwei Netze einander wiederholt auf, muss der Routing-Kern das erkennen und einem der beiden Netze das Auflösen des anderen verbieten.
@@ -746,7 +799,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: b3a8e6b43f73417394cc6e4c1352893a
 UID: RK-054
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Begrenzte Tiefe beim Schieben
 STATEMENT: >>>
 In der Stufe "schieben" muss der Routing-Kern Leiterbahnen und Vias verschieben können. Muss dafür weiteres Kupfer weichen, darf diese Kette eine einstellbare Tiefe nicht überschreiten.
@@ -761,7 +814,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 199c5a46b32a4d0b84d508a5eaea12ee
 UID: RK-055
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Netzklassen vor dem Schieben schützen
 STATEMENT: >>>
 Der Nutzer muss Netzklassen kennzeichnen können, deren Leiterbahnen der Routing-Kern nicht verschieben darf.
@@ -778,7 +831,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 0faa96f385724555b753d29d1921d271
 UID: RK-056
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Leiterbahnen straffen
 STATEMENT: >>>
 Nach dem Verlegen oder Verschieben muss der Routing-Kern die betroffenen Leiterbahnen straffen: Er muss unnötige Knicke und Umwege entfernen. Für einzelne Netzklassen muss sich das abschalten lassen.
@@ -793,7 +846,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 5f2ef50690124021af75297d2ea3862e
 UID: RK-057
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Nachoptimierung
 STATEMENT: >>>
 Nach dem Routen muss der Routing-Kern das Ergebnis in weiteren Durchgängen verbessern können: weniger Vias, kürzere Leiterbahnen, weniger Knicke. Er darf eine Änderung nur behalten, wenn danach nicht mehr Verbindungen offen sind und nicht mehr Regeln verletzt sind als vorher.
@@ -808,7 +861,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 47697dcdefc64fef9ee0770563f465fe
 UID: RK-058
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Kupferreste entfernen
 STATEMENT: >>>
 Der Routing-Kern muss von ihm verlegte Leiterbahnstücke entfernen, die an einem Ende nirgends anschließen. Vom Nutzer verlegtes Kupfer muss bleiben.
@@ -825,7 +878,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 603910f953a64003b5374d40b5ce71e0
 UID: RK-059
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Ausweichstrategien bei Stillstand
 STATEMENT: >>>
 Bleiben Verbindungen offen und bringt ein weiterer Durchgang keine Verbesserung, muss der Routing-Kern das Routing mit geänderten Einstellungen wiederholen und das beste Ergebnis behalten.
@@ -884,7 +937,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 466487d812c5446c9e42b04bdfb1c2d5
 UID: RK-062
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Reihenfolge am geschützten Netz
 STATEMENT: >>>
@@ -903,7 +956,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: fa3f76b8cedc4c468112ac73da1f030a
 UID: RK-063
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Größte Stublänge einstellbar
 STATEMENT: >>>
@@ -919,7 +972,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 2ea300a1d319461ca7f4ecbcaf0894cc
 UID: RK-064
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Kurzer Weg zur Masse
 STATEMENT: >>>
@@ -938,7 +991,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 2f73081064e143bbb61c2907dd057ccd
 UID: RK-065
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Kein Lagenwechsel vor dem Schutzbauteil
 STATEMENT: >>>
@@ -957,7 +1010,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 5433935115994b628c2da13e1b89cd96
 UID: RK-066
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Meldung bei nicht eingehaltener Schutzbeschaltung
 STATEMENT: >>>
@@ -995,7 +1048,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 060a9790d21448f38bb3ad0b20cf3115
 UID: RK-081
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Mehrere gestützte Pins
 STATEMENT: >>>
@@ -1014,7 +1067,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 2dd7a3ac8fc440c8b9fb7510a131fdc4
 UID: RK-082
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Kaskade erkennen
 STATEMENT: >>>
@@ -1033,7 +1086,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 179648f74c724e7f993a885a71f1cff7
 UID: RK-083
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Rang in der Kaskade
 STATEMENT: >>>
@@ -1052,11 +1105,11 @@ RELATIONS:
 [REQUIREMENT]
 MID: 880edac6dcd9437e889c164b1cc41cd1
 UID: RK-084
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Kaskade an einer Versorgung über Leiterbahn
 STATEMENT: >>>
-Führt die Versorgung über eine Leiterbahn zum Pin, muss der Routing-Kern die Kaskade als Kette verlegen: von der Quelle zum Kondensator mit dem höchsten Rang, dann in fallendem Rang weiter und vom Kondensator mit Rang 1 zum Pin. Er darf den Pin nicht an den Kondensatoren vorbei anschließen.
+Führt die Versorgung über eine Leiterbahn zum Pin, muss der Routing-Kern die Kaskade als Kette verlegen: von der Quelle zum Kondensator mit dem höchsten Rang, dann in fallendem Rang weiter und vom Kondensator mit Rang 1 zum Pin. Er darf den Pin nicht an den Kondensatoren vorbei anschließen. Ausnahme: Kommt die Versorgung über ein Via direkt am Pin an, zum Beispiel unter dem Baustein aus einer Versorgungslage oder von einer Leiterbahn auf der Rückseite, darf der Routing-Kern die Kondensatoren auch auf der anderen Seite des Pads auf kurzem Weg anschließen.
 <<<
 RATIONALE: >>>
 Der Strom zum Pin läuft so an jedem Kondensator vorbei.
@@ -1071,14 +1124,17 @@ RELATIONS:
 [REQUIREMENT]
 MID: efd525692e8f48839280238e9beaed87
 UID: RK-085
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Kaskade an einer Versorgungsfläche
 STATEMENT: >>>
-Liegt die Versorgung auf einer Kupferfläche, muss der Routing-Kern jeden Kondensator der Kaskade mit eigenen Vias an die Fläche anschließen und den Kondensator mit Rang 1 zusätzlich direkt mit dem Pin verbinden. Reicht der Platz nicht für alle, hat der niedrigere Rang Vorrang beim kürzesten Weg.
+Liegt die Versorgung auf einer Kupferfläche, sollte der Routing-Kern jeden Kondensator der Kaskade mit eigenen Vias an die Fläche anschließen und den Kondensator mit Rang 1 zusätzlich direkt mit dem Pin verbinden. Reicht der Platz nicht für alle, hat der niedrigere Rang Vorrang beim kürzesten Weg.
 <<<
 HERKUNFT: >>>
 Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht aus Freerouting.
+<<<
+COMMENT: >>>
+[Claude] Review-Anmerkung von the78mole vom 01.12.2026: nicht unbedingt nötig, wenn RK-084 Anwendung findet. Deshalb von „muss“ auf „sollte“ abgeschwächt.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -1087,7 +1143,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: b88c05c87d0e4a12b3db00be9a95f8a6
 UID: RK-086
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Masseseite des Stützkondensators
 STATEMENT: >>>
@@ -1103,7 +1159,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: dec15aeb69cc4764b62125ad2e453942
 UID: RK-087
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Platzierung passt nicht zum Rang
 STATEMENT: >>>
@@ -1122,7 +1178,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 964afbcf262e4c9181c8a85ee96f966b
 UID: RK-088
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Unbekanntes Ziel im Feld
 STATEMENT: >>>
@@ -1144,7 +1200,7 @@ TITLE: Ende, Abbruch und Fehlerfälle
 [REQUIREMENT]
 MID: 4650ef1ee4f8408daca597d03dee3c3d
 UID: RK-070
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Ende des Routings
 STATEMENT: >>>
 Der Routing-Kern muss das Routing beenden, sobald eine dieser Bedingungen
@@ -1169,7 +1225,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: d35ede184bc346969e0676f3a1fc7061
 UID: RK-071
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Bestes Zwischenergebnis
 STATEMENT: >>>
 Endet das Routing, ohne dass alle Verbindungen hergestellt sind, muss der Routing-Kern den besten Stand liefern, den er erreicht hat.
@@ -1187,7 +1243,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 8d0aa6059b694bec9f959d1c86440077
 UID: RK-072
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Bericht über offene Verbindungen
 STATEMENT: >>>
 Der Routing-Kern muss für jede offene Verbindung das Netz und die beiden Endpunkte mit Bauteil und Pin melden.
@@ -1202,7 +1258,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 898ec0742b1747329aaf4b14f82b5d98
 UID: RK-073
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Wiederholte Fehlschläge
 STATEMENT: >>>
 Der Routing-Kern muss erkennen, wenn er dieselbe Verbindung wiederholt ohne Erfolg versucht, und weitere Versuche für diese Verbindung begrenzen.
@@ -1219,7 +1275,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: aea46d7fddc24b70b3fe4b5ea0a09a84
 UID: RK-074
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Vorhandene Regelverletzungen
 STATEMENT: >>>
 Enthält die Platine schon vor dem Routen Regelverletzungen, muss der Routing-Kern sie melden. Er darf sie nicht als eigene Fehler werten und ihre Zahl nicht erhöhen.
@@ -1236,13 +1292,16 @@ RELATIONS:
 [REQUIREMENT]
 MID: f1b8f80c25584d1cb9e65811fc8fa955
 UID: RK-075
-STATUS: Vorschlag
-TITLE: Gleiches Ergebnis bei gleicher Eingabe
+STATUS: Abgestimmt
+TITLE: Vergleichbares Ergebnis bei gleicher Eingabe
 STATEMENT: >>>
-Der Routing-Kern muss bei gleicher Platine und gleichen Einstellungen dasselbe Ergebnis liefern. Die Reihenfolge, in der KiCad Bauteile und Netze liefert, darf das Ergebnis nicht ändern.
+Der Routing-Kern muss bei gleicher Platine und gleichen Einstellungen ein Ergebnis vergleichbarer Qualität liefern. Die Zahlenwerte der Qualitätskriterien dürfen zwischen zwei Läufen um nicht mehr als eine festgelegte Schwelle abweichen. Das gilt auch, wenn KiCad Bauteile und Netze in anderer Reihenfolge liefert.
 <<<
 HERKUNFT: >>>
-Freerouting: ``docs/settings.md``, Abschnitt "Reproducible placement import", Einstellung ``autorouter.item_order_seed``.
+Freerouting: ``docs/settings.md``, Abschnitt "Reproducible placement import", Einstellung ``autorouter.item_order_seed``. Angepasst nach den Review-Anmerkungen von the78mole vom 01.12.2026.
+<<<
+COMMENT: >>>
+[Claude] Offen: Die Qualitätskriterien und die Schwelle werden erst festgelegt, wenn nicht-deterministische Verfahren eingeführt werden (Entscheidung von the78mole vom 01.12.2026).
 <<<
 RELATIONS:
 - TYPE: Parent
