@@ -162,12 +162,17 @@ jobs:
           path: core-bin
           merge-multiple: true
       - name: Paket bauen
-        run: python tools/build_pcm.py package --version "$VERSION" --core-dir core-bin --out dist
+        # Status "testing": Der Plugin-Manager bietet Aktualisierungen nur für
+        # die Stufen "stable" und "testing" an.
+        run: >
+          python tools/build_pcm.py package --version "$VERSION" --status testing
+          --core-dir core-bin --out dist
       - name: Vorschau des Repositorys bauen
         run: |
           mkdir fragments
-          cp dist/pcm-version.json fragments/
-          python tools/build_pcm.py repository --fragments fragments --base-url "$PCM_BASE_URL" --out pcm-preview
+          cp dist/pcm-version.json dist/DiggerRouter-*-pcm.zip fragments/
+          python tools/build_pcm.py repository --fragments fragments --require-archives \
+            --base-url "$PCM_BASE_URL" --out pcm-preview
       - name: Gegen die Schemas von KiCad prüfen
         run: |
           fetch() { curl --fail --silent --show-error --location --retry 3 -o "$1" "$2"; }
@@ -250,7 +255,13 @@ jobs:
           name: anforderungen-single
           path: req-single
       - name: Release anlegen
+        # gh legt das Release als Entwurf an, lädt die Dateien hoch und
+        # veröffentlicht es erst danach. Scheitert das Hochladen, bleibt ein
+        # Entwurf ohne Tag zurück. Der nächste Versuch räumt ihn weg.
         run: |
+          if [ "$(gh release view "${TAG}" --json isDraft --jq .isDraft 2>/dev/null)" = "true" ]; then
+            gh release delete "${TAG}" --yes
+          fi
           cp req-single/DiggerRouter.html "DiggerRouter-Anforderungen-${TAG}.html"
           gh release create "${TAG}" \
             --target "${GITHUB_SHA}" \
@@ -281,19 +292,29 @@ jobs:
         with:
           name: anforderungen-html
           path: site
-      - name: Versionsbeschreibungen der Releases holen
+      - name: Pakete der Releases holen
         # Die Releases sind die Quelle für die Versionsliste im PCM-Repository.
+        # Ein Release ohne pcm-version.json (von Hand angelegt) zählt nicht mit.
+        # Ein Download, der scheitert, bricht den Lauf ab, damit keine Version
+        # aus der Liste fällt.
         run: |
           mkdir -p fragments
           gh release list --limit "$PCM_MAX_VERSIONS" --exclude-drafts \
             --json tagName --jq '.[].tagName' > tags.txt
           while read -r tag; do
-            gh release download "$tag" --pattern pcm-version.json --dir "fragments/$tag" \
-              || echo "Release $tag hat kein PCM-Paket."
+            assets="$(gh release view "$tag" --json assets --jq '.assets[].name')"
+            if ! grep -qxF pcm-version.json <<< "$assets"; then
+              echo "Release $tag hat kein PCM-Paket."
+              continue
+            fi
+            gh release download "$tag" --dir "fragments/$tag" \
+              --pattern pcm-version.json --pattern 'DiggerRouter-*-pcm.zip'
           done < tags.txt
       - name: PCM-Repository bauen
+        # Prüft je Release: Version passt zum Tag, die Adresse zeigt auf das
+        # Paket dieses Releases, Hash und Größe passen zum Paket.
         run: >
-          python tools/build_pcm.py repository --fragments fragments
+          python tools/build_pcm.py repository --fragments fragments --require-archives
           --base-url "$PCM_BASE_URL" --max-versions "$PCM_MAX_VERSIONS" --out site/pcm
       - uses: actions/upload-pages-artifact@v5
         with:

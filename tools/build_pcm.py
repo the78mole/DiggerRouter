@@ -197,14 +197,78 @@ def build_package(args: argparse.Namespace) -> None:
 # --- repository --------------------------------------------------------------
 
 
-def load_fragments(directory: Path) -> list[dict]:
-    """Liest alle pcm-version.json, neueste Version zuerst, jede Version einmal."""
+#: Felder, die eine Versionsbeschreibung enthalten darf.
+FRAGMENT_KEYS = {
+    "version",
+    "status",
+    "kicad_version",
+    "platforms",
+    "runtime",
+    "download_sha256",
+    "download_size",
+    "download_url",
+    "install_size",
+}
+
+DEFAULT_DOWNLOAD_URL = (
+    "https://github.com/the78mole/DiggerRouter/releases/download/v{version}/{file}"
+)
+
+
+def check_fragment(path: Path, url_template: str, require_archive: bool) -> dict:
+    """Liest eine pcm-version.json und prüft, dass sie zu ihrem Release gehört.
+
+    Die Datei kommt aus einem Release und landet in der öffentlichen
+    Paketliste. Sie darf deshalb nur auf das Paket ihres eigenen Releases
+    zeigen, und der Hash muss zum Paket passen.
+    """
+
+    def fail(message: str) -> SystemExit:
+        return SystemExit(f"{path}: {message}")
+
+    fragment = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(fragment, dict) or not isinstance(fragment.get("version"), str):
+        raise fail("keine Versionsbeschreibung")
+    version = check_version(fragment["version"])
+
+    unknown = set(fragment) - FRAGMENT_KEYS
+    if unknown:
+        raise fail(f"unbekannte Felder: {', '.join(sorted(unknown))}")
+    missing = {"status", "kicad_version", "download_sha256", "download_size", "download_url"} - set(
+        fragment
+    )
+    if missing:
+        raise fail(f"fehlende Felder: {', '.join(sorted(missing))}")
+
+    # Der Workflow legt je Release ein Verzeichnis mit dem Namen des Tags an.
+    tag = path.parent.name
+    if re.match(r"^v\d", tag) and tag != f"v{version}":
+        raise fail(f"Version {version} passt nicht zum Tag {tag}")
+
+    file_name = f"DiggerRouter-{version}-pcm.zip"
+    expected_url = url_template.format(version=version, file=file_name)
+    if fragment["download_url"] != expected_url:
+        raise fail(f"download_url muss {expected_url} sein")
+    if not re.fullmatch(r"[a-f0-9]{64}", str(fragment["download_sha256"])):
+        raise fail("download_sha256 ist kein SHA-256")
+
+    archive = path.parent / file_name
+    if archive.is_file():
+        data = archive.read_bytes()
+        if sha256(data) != fragment["download_sha256"] or len(data) != fragment["download_size"]:
+            raise fail(f"Hash oder Größe passt nicht zu {archive.name}")
+    elif require_archive:
+        raise fail(f"{archive.name} fehlt neben der Versionsbeschreibung")
+    return fragment
+
+
+def load_fragments(directory: Path, url_template: str, require_archive: bool) -> list[dict]:
+    """Liest alle pcm-version.json, neueste Version zuerst."""
     by_version: dict[str, dict] = {}
-    for path in sorted(directory.rglob("*.json")):
-        fragment = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(fragment, dict) or "version" not in fragment:
-            raise SystemExit(f"{path} ist keine Versionsbeschreibung.")
-        check_version(fragment["version"])
+    for path in sorted(directory.rglob("pcm-version.json")):
+        fragment = check_fragment(path, url_template, require_archive)
+        if fragment["version"] in by_version:
+            raise SystemExit(f"{path}: Version {fragment['version']} kommt mehrfach vor")
         by_version[fragment["version"]] = fragment
     return sorted(by_version.values(), key=lambda f: version_key(f["version"]), reverse=True)
 
@@ -224,7 +288,9 @@ def build_repository(args: argparse.Namespace) -> None:
     base_url = args.base_url.rstrip("/")
     timestamp = args.timestamp if args.timestamp is not None else int(time.time())
 
-    versions = load_fragments(args.fragments)
+    versions = load_fragments(
+        args.fragments, args.download_url_template, args.require_archives
+    )
     if args.max_versions:
         versions = versions[: args.max_versions]
     if not versions:
@@ -314,7 +380,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     package.add_argument(
         "--download-url-template",
-        default="https://github.com/the78mole/DiggerRouter/releases/download/v{version}/{file}",
+        default=DEFAULT_DOWNLOAD_URL,
     )
     package.add_argument(
         "--allow-missing-platforms",
@@ -334,6 +400,12 @@ def main(argv: list[str] | None = None) -> None:
     repository.add_argument("--out", type=Path, default=ROOT / "dist" / "pcm")
     repository.add_argument("--max-versions", type=int, default=20)
     repository.add_argument("--timestamp", type=int, default=None)
+    repository.add_argument("--download-url-template", default=DEFAULT_DOWNLOAD_URL)
+    repository.add_argument(
+        "--require-archives",
+        action="store_true",
+        help="Abbrechen, wenn neben einer pcm-version.json das Paket-ZIP fehlt",
+    )
     repository.set_defaults(func=build_repository)
 
     check = commands.add_parser("validate", help="JSON gegen das PCM-Schema prüfen")

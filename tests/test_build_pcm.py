@@ -119,6 +119,71 @@ def test_repository_listet_alle_versionen_neueste_zuerst(tmp_path, core_dir):
         assert archive.namelist() == [f"{package['identifier']}/icon.png"]
 
 
+def release_dir(tmp_path: Path, core_dir: Path, version: str, tag: str | None = None) -> Path:
+    """Ein Verzeichnis, wie es der Workflow je Release herunterlädt."""
+    out = build(tmp_path, core_dir, version)
+    directory = tmp_path / "releases" / (tag or f"v{version}")
+    directory.mkdir(parents=True)
+    for name in ["pcm-version.json", f"DiggerRouter-{version}-pcm.zip"]:
+        (directory / name).write_bytes((out / name).read_bytes())
+    return directory
+
+
+def build_repository(tmp_path: Path) -> None:
+    build_pcm.main(
+        [
+            "repository",
+            "--fragments",
+            str(tmp_path / "releases"),
+            "--out",
+            str(tmp_path / "pcm"),
+            "--require-archives",
+        ]
+    )
+
+
+def change_fragment(directory: Path, **changes) -> None:
+    path = directory / "pcm-version.json"
+    fragment = json.loads(path.read_text())
+    fragment.update(changes)
+    path.write_text(json.dumps(fragment))
+
+
+def test_repository_nimmt_geprueftes_release_an(tmp_path, core_dir):
+    release_dir(tmp_path, core_dir, "1.2.3")
+    build_repository(tmp_path)
+    (package,) = json.loads((tmp_path / "pcm" / "packages.json").read_text())["packages"]
+    assert [v["version"] for v in package["versions"]] == ["1.2.3"]
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"download_url": "https://example.org/boese.zip"}, "download_url"),
+        ({"download_sha256": "0" * 64}, "Hash"),
+        ({"download_size": 1}, "Hash"),
+        ({"extra": "feld"}, "unbekannte Felder"),
+    ],
+)
+def test_repository_lehnt_veraenderte_versionsbeschreibung_ab(tmp_path, core_dir, changes, message):
+    change_fragment(release_dir(tmp_path, core_dir, "1.2.3"), **changes)
+    with pytest.raises(SystemExit, match=message):
+        build_repository(tmp_path)
+
+
+def test_repository_lehnt_version_unter_fremdem_tag_ab(tmp_path, core_dir):
+    release_dir(tmp_path, core_dir, "1.2.3", tag="v9.9.9")
+    with pytest.raises(SystemExit, match="passt nicht zum Tag"):
+        build_repository(tmp_path)
+
+
+def test_repository_verlangt_das_paket_neben_der_beschreibung(tmp_path, core_dir):
+    directory = release_dir(tmp_path, core_dir, "1.2.3")
+    (directory / "DiggerRouter-1.2.3-pcm.zip").unlink()
+    with pytest.raises(SystemExit, match="fehlt"):
+        build_repository(tmp_path)
+
+
 def test_plugin_json_und_metadata_nennen_dasselbe_plugin():
     plugin = json.loads((ROOT / "plugin" / "plugin.json").read_text())
     metadata = json.loads((ROOT / "pcm" / "metadata.json").read_text())
