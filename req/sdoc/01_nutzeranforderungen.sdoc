@@ -281,17 +281,13 @@ COMMENT: >>>
 [REQUIREMENT]
 MID: 4d82c7ae0f4c4ec79a066f9bd07636a2
 UID: UR-018
-STATUS: Vorschlag
-TITLE: Reproduzierbares Ergebnis
+STATUS: Abgestimmt
+TITLE: Vergleichbares Ergebnis
 STATEMENT: >>>
-Der Nutzer muss bei gleicher Platine und gleichen Einstellungen dasselbe Routing erhalten.
+Der Nutzer muss bei gleicher Platine und gleichen Einstellungen ein Routing vergleichbarer Qualität erhalten.
 <<<
 RATIONALE: >>>
-Nur so kann der Nutzer die Wirkung einer geänderten Einstellung beurteilen.
-<<<
-COMMENT: >>>
-[the78mole] Tatsächlich würde ich das Requirement entschärfen auf: Ein Routing mit vergleichbarer Qualität
-Der Hintergrund ist, dass ich ungern Verfahren ausschließen möchte, die teilweise Zufallswerte einstreuen, um auch sehr komplexe Routing-Aufgaben zu lösen. Auch wenn die Algorithmen zu Beginn vielleicht noch ein rein deterministisches Verhalten aufweisen, können manche Routing-Probleme schlicht nur durch stochastische oder heuristische Verfahren (wie Simulated Annealing oder evolutionäre Algorithmen) in vertretbarer Zeit sinnvoll gelöst werden, ohne in lokalen Optima stecken zu bleiben – und genau diese Tür möchte ich uns mit der Formulierung offenhalten.
+Nur so kann der Nutzer die Wirkung einer geänderten Einstellung beurteilen. Dasselbe Routing ist nicht gefordert, damit Verfahren mit Zufallsanteil möglich bleiben, etwa Simulated Annealing oder evolutionäre Algorithmen. Manche Routing-Aufgaben lassen sich nur so in vertretbarer Zeit lösen, ohne in lokalen Optima stecken zu bleiben.
 <<<
 
 [[/SECTION]]

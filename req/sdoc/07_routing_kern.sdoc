@@ -62,20 +62,36 @@ RELATIONS:
 [REQUIREMENT]
 MID: 1558fd4ed28f4df68c44d1b4f26bd830
 UID: RK-002
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Winkel der Leiterbahnen
 STATEMENT: >>>
-Der Nutzer muss wählen können, ob der Routing-Kern Leiterbahnen nur in 45°-Schritten, nur in 90°-Schritten oder in beliebigen Winkeln verlegt. Der Routing-Kern muss die Wahl einhalten.
+Der Nutzer muss wählen können, ob der Routing-Kern Leiterbahnen nur in 45°-Schritten, nur in 90°-Schritten oder in beliebigen Winkeln verlegt. Der Nutzer muss die Wahl für einzelne Netze und Netzklassen überschreiben können. Der Routing-Kern muss die Wahl einhalten.
 <<<
 HERKUNFT: >>>
 Freerouting: ``board/model/structure/AngleRestriction.java``, ``autoroute/path/FoundConnectionLocator45Degree.java``, ``FoundConnectionLocatorAnyAngle.java``.
 <<<
-COMMENT: >>>
-[the78mole] Für bestimmte Signale sollte diese Regel überschrieben werden können, beispielsweise für HF-Signale sollten die Leitungen fließend verlegt werden und einen minimalen Radius nicht unterschreiten.
-<<<
 RELATIONS:
 - TYPE: Parent
   VALUE: UR-016
+
+[REQUIREMENT]
+MID: 9ddb2f5a9d0a4a67b44de82fdd1354c5
+UID: RK-090
+STATUS: Abgestimmt
+AUSBAUSTUFE: Später
+TITLE: Bogenförmige Leiterbahnen mit Mindestradius
+STATEMENT: >>>
+Der Nutzer muss für einzelne Netze und Netzklassen festlegen können, dass der Routing-Kern ihre Leiterbahnen in Bögen statt mit Knicken verlegt. Der Nutzer muss dafür einen kleinsten Radius vorgeben können. Der Routing-Kern darf diesen Radius nicht unterschreiten.
+<<<
+RATIONALE: >>>
+HF-Signale brauchen einen fließenden Verlauf ohne Knicke.
+<<<
+HERKUNFT: >>>
+Review-Anmerkung von the78mole zu RK-002 vom 01.12.2026.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
 
 [REQUIREMENT]
 MID: a05f021834f242ea87693fd7befad53f
@@ -328,7 +344,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 9671dbd3dff54485b0cec20938e1e50d
 UID: RK-021
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Blind Vias, Buried Vias und Microvias
 STATEMENT: >>>
@@ -336,9 +352,6 @@ Der Routing-Kern darf Blind Vias, Buried Vias und Microvias nur setzen, wenn die
 <<<
 HERKUNFT: >>>
 Freerouting: ``AutorouteControl.viaLowerBound``, ``viaUpperBound``, ``ViaMask``, Einstellung ``allowed_via_types``.
-<<<
-COMMENT: >>>
-[the78mole] Für verschiedene Via-Typen sollte der Nutzer Kosten eintragen können. Die UI soll ihm einen Hinweis geben, welchen Zahlenbereich die Kosten sinnvoll haben sollten und welche Auswirkungen es konkret hätte (z.B. im Bezug zu den Kosten der Leiterbahnlänge), vgl. RK-022
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -350,10 +363,28 @@ UID: RK-022
 STATUS: Abgestimmt
 TITLE: Kosten eines Vias
 STATEMENT: >>>
-Der Nutzer muss einstellen können, wie teuer der Routing-Kern ein Via gegenüber Leiterbahnlänge wertet.
+Der Nutzer muss einstellen können, wie teuer der Routing-Kern ein Via gegenüber Leiterbahnlänge wertet. Die Kosten muss er für jeden Via-Typ getrennt einstellen können.
 <<<
 HERKUNFT: >>>
 Freerouting: Einstellungen ``via_costs``, ``plane_via_costs``, ``autorouter.priority_via_costs``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-016
+
+[REQUIREMENT]
+MID: 86145cb7d85945458f2fd8a46717199c
+UID: RK-091
+STATUS: Abgestimmt
+TITLE: Hinweis zu den Kosten eines Vias
+STATEMENT: >>>
+Das Plugin muss dem Nutzer bei der Eingabe der Via-Kosten zeigen, in welchem Zahlenbereich die Kosten sinnvoll liegen und was ein Wert bewirkt. Die Wirkung muss es im Verhältnis zu den Kosten der Leiterbahnlänge angeben.
+<<<
+RATIONALE: >>>
+Ohne Bezugsgröße kann der Nutzer einen Kostenwert nicht einschätzen.
+<<<
+HERKUNFT: >>>
+Review-Anmerkung von the78mole zu RK-021 vom 01.12.2026.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -464,19 +495,16 @@ RELATIONS:
 [REQUIREMENT]
 MID: 1f4e5b7f10054d2a83e3d951ecd9b2ef
 UID: RK-033
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Leiterbahnen durch fremde Kupferflächen
 STATEMENT: >>>
-Der Nutzer muss einstellen können, ob der Routing-Kern Leiterbahnen durch die Kupferfläche eines fremden Netzes verlegen darf oder ob die Fläche ein Hindernis ist.
+Der Nutzer muss einen Kostenfaktor für Leiterbahnen festlegen können, die durch die Kupferfläche eines fremden Netzes führen. Er muss den Kostenfaktor am fremden Netz oder an der einzelnen Fläche einstellen können. Er muss eine Fläche auch ganz zum Hindernis erklären können.
 <<<
 RATIONALE: >>>
 KiCad füllt eine Zone um fremde Leiterbahnen herum neu. Jede Leiterbahn schwächt aber die Fläche.
 <<<
 HERKUNFT: >>>
 Freerouting: Einstellung ``plane_as_obstacle`` (Voreinstellung: kein Hindernis).
-<<<
-COMMENT: >>>
-[the78mole] Der User sollte einen Kostenfaktor für Leiterbahnen in der Fläche eines fremden Netzes festlegen können. Dieser Kostenfaktor sollte im fremden Netz oder in der Fläche eingestellt werden können.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -571,19 +599,16 @@ RELATIONS:
 [REQUIREMENT]
 MID: 6902f6bc168346a4acc19943d3845867
 UID: RK-042
-STATUS: Vorschlag
+STATUS: Abgestimmt
 TITLE: Vorrang für Netzklassen
 STATEMENT: >>>
-Der Nutzer muss Netzklassen Vorrang geben können. Der Routing-Kern muss Netze mit Vorrang zuerst routen und darf sie nicht zugunsten anderer Netze auflösen.
+Der Nutzer muss Netzklassen Vorrang geben können. Der Routing-Kern muss Netze mit Vorrang zuerst routen und darf sie nur zu sehr hohen, vom Nutzer einstellbaren Kosten zugunsten anderer Netze auflösen.
 <<<
 RATIONALE: >>>
 Netze, die kurz und direkt bleiben müssen, bekommen so den besten Weg.
 <<<
 HERKUNFT: >>>
 Freerouting: Einstellung ``autorouter.priority_net_classes``.
-<<<
-COMMENT: >>>
-[the78mole] "und darf sie nicht zugunsten anderer Netze auflösen" würde ich umformulieren in "darf sie nur zu sehr hohen, von Nutzer einstellbaren, Kosten auflösen"
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -698,6 +723,9 @@ Der Nutzer muss für ein bestimmtes Signal einen maximal zulässigen Widerstand 
 HERKUNFT: >>>
 the78mole
 <<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-017
 
 [[/SECTION]]
 
@@ -1081,16 +1109,13 @@ STATUS: Abgestimmt
 AUSBAUSTUFE: Später
 TITLE: Kaskade an einer Versorgung über Leiterbahn
 STATEMENT: >>>
-Führt die Versorgung über eine Leiterbahn zum Pin, muss der Routing-Kern die Kaskade als Kette verlegen: von der Quelle zum Kondensator mit dem höchsten Rang, dann in fallendem Rang weiter und vom Kondensator mit Rang 1 zum Pin. Er darf den Pin nicht an den Kondensatoren vorbei anschließen.
+Führt die Versorgung über eine Leiterbahn zum Pin, muss der Routing-Kern die Kaskade als Kette verlegen: von der Quelle zum Kondensator mit dem höchsten Rang, dann in fallendem Rang weiter und vom Kondensator mit Rang 1 zum Pin. Er darf den Pin nicht an den Kondensatoren vorbei anschließen. Ausnahme: Kommt die Versorgung über ein Via direkt am Pin an, zum Beispiel unter dem Baustein aus einer Versorgungslage oder von einer Leiterbahn auf der Rückseite, darf der Routing-Kern die Kondensatoren auch auf der anderen Seite des Pads auf kurzem Weg anschließen.
 <<<
 RATIONALE: >>>
 Der Strom zum Pin läuft so an jedem Kondensator vorbei.
 <<<
 HERKUNFT: >>>
 Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht aus Freerouting.
-<<<
-COMMENT: >>>
-[the78mole] Eine Ausnahme bildet ein direkt hinter dem Pin versorgendes Via z.B. unterhalb des Bausteins. Wenn zum Beispiel das Via unter dem Baustein direkt von einer Versorgungslage oder rückseitigen Leiterbahn auftaucht und in den Pin führt, dürfen die Kondensatoren auch neben dem Baustein auf der anderen Seite des Pins/Pads mit kurzen Wegen angeschlossen werden.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -1103,13 +1128,13 @@ STATUS: Vorschlag
 AUSBAUSTUFE: Später
 TITLE: Kaskade an einer Versorgungsfläche
 STATEMENT: >>>
-Liegt die Versorgung auf einer Kupferfläche, muss der Routing-Kern jeden Kondensator der Kaskade mit eigenen Vias an die Fläche anschließen und den Kondensator mit Rang 1 zusätzlich direkt mit dem Pin verbinden. Reicht der Platz nicht für alle, hat der niedrigere Rang Vorrang beim kürzesten Weg.
+Liegt die Versorgung auf einer Kupferfläche, sollte der Routing-Kern jeden Kondensator der Kaskade mit eigenen Vias an die Fläche anschließen und den Kondensator mit Rang 1 zusätzlich direkt mit dem Pin verbinden. Reicht der Platz nicht für alle, hat der niedrigere Rang Vorrang beim kürzesten Weg.
 <<<
 HERKUNFT: >>>
 Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht aus Freerouting.
 <<<
 COMMENT: >>>
-[the78mole] Nicht unbedingt nötig, wenn RK-084 Anwendung findet.
+[Claude] Review-Anmerkung von the78mole vom 01.12.2026: nicht unbedingt nötig, wenn RK-084 Anwendung findet. Deshalb von „muss“ auf „sollte“ abgeschwächt. Offen: Soll die Anforderung ganz entfallen? RK-084 gilt nur für die Versorgung über eine Leiterbahn.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -1268,15 +1293,15 @@ RELATIONS:
 MID: f1b8f80c25584d1cb9e65811fc8fa955
 UID: RK-075
 STATUS: Vorschlag
-TITLE: Gleiches Ergebnis bei gleicher Eingabe
+TITLE: Vergleichbares Ergebnis bei gleicher Eingabe
 STATEMENT: >>>
-Der Routing-Kern muss bei gleicher Platine und gleichen Einstellungen dasselbe Ergebnis liefern. Die Reihenfolge, in der KiCad Bauteile und Netze liefert, darf das Ergebnis nicht ändern.
+Der Routing-Kern muss bei gleicher Platine, gleichen Einstellungen und gleichem Startwert des Zufallsgenerators dasselbe Ergebnis liefern. Ohne festen Startwert darf das Ergebnis abweichen. Es muss dann in Vollständigkeit, Leiterbahnlänge und Zahl der Vias vergleichbar bleiben. Die Reihenfolge, in der KiCad Bauteile und Netze liefert, darf das Ergebnis nicht ändern.
 <<<
 HERKUNFT: >>>
 Freerouting: ``docs/settings.md``, Abschnitt "Reproducible placement import", Einstellung ``autorouter.item_order_seed``.
 <<<
 COMMENT: >>>
-[the78mole] Im Hinblick auf UR-018 sollte dieses Requirement angepasst werden.
+[Claude] An UR-018 angepasst. Der feste Startwert ist ein Vorschlag von Claude: Er lässt Verfahren mit Zufallsanteil zu und macht ein Ergebnis trotzdem nachstellbar.
 <<<
 RELATIONS:
 - TYPE: Parent
