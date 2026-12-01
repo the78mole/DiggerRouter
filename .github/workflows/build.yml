@@ -35,13 +35,13 @@ jobs:
       tag: ${{ steps.semver.outputs.version_tag }}
       is_tagged: ${{ steps.semver.outputs.is_tagged }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # semantic-version braucht die ganze Historie und alle Tags.
           fetch-depth: 0
       - name: Version berechnen
         id: semver
-        uses: paulhatch/semantic-version@v6.0.7
+        uses: paulhatch/semantic-version@5ae1354e589c5a67345fb2c6e65b025ff676d7c7 # v6.0.7
         with:
           tag_prefix: "v"
           # Conventional Commits: "feat:" erhöht die mittlere Stelle, "!:" oder
@@ -62,8 +62,8 @@ jobs:
     name: Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.13"
       - name: Werkzeuge installieren
@@ -98,7 +98,7 @@ jobs:
       PLATFORM: ${{ matrix.platform }}
       TARGETS: ${{ matrix.targets }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Rust-Ziele installieren
         shell: bash
         run: rustup target add $TARGETS
@@ -137,7 +137,7 @@ jobs:
           out="$("core-bin/${PLATFORM}"/digger-core* --version)"
           echo "$out"
           echo "$out" | grep -F "\"version\":\"${DIGGER_VERSION}\""
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: core-${{ matrix.platform }}
           path: core-bin
@@ -150,13 +150,13 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.13"
       - name: Werkzeuge installieren
         run: pip install -r requirements-dev.txt
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: core-*
           path: core-bin
@@ -193,7 +193,7 @@ jobs:
           cd unpacked/plugins
           python digger_info.py | tee info.txt
           grep -F "Routing-Kern: ${VERSION}" info.txt
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pcm-paket
           path: |
@@ -205,8 +205,8 @@ jobs:
     name: Anforderungen (StrictDoc)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.13"
       - name: StrictDoc installieren
@@ -218,12 +218,12 @@ jobs:
         run: >
           strictdoc export . --output-dir output
           --formats html-single --html-single-libraries cdn
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: anforderungen-html
           path: output/html
           if-no-files-found: error
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: anforderungen-single
           path: output/html-single/DiggerRouter.html
@@ -246,11 +246,11 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: pcm-paket
           path: dist
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: anforderungen-single
           path: req-single
@@ -284,11 +284,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.13"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: anforderungen-html
           path: site
@@ -316,7 +316,7 @@ jobs:
         run: >
           python tools/build_pcm.py repository --fragments fragments --require-archives
           --base-url "$PCM_BASE_URL" --max-versions "$PCM_MAX_VERSIONS" --out site/pcm
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: site
 
@@ -336,4 +336,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
