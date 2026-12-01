@@ -18,8 +18,9 @@ Jede Systemanforderung verweist mit einer `Parent`-Relation auf die
 Nutzeranforderung, aus der sie folgt.
 
 Das Feld `STATUS` zeigt den Stand einer Anforderung: `Vorschlag`, `Abgestimmt`,
-`Umgesetzt` oder `Verifiziert`. Das Feld `AUSBAUSTUFE` hat den Wert `Später`, wenn eine Anforderung
-nicht zum ersten Umfang gehört. Ohne Angabe gilt `Basis`. Das Feld `HERKUNFT` nennt die Quelle, aus der eine
+`Umgesetzt` oder `Verifiziert`. Das Feld `AUSBAUSTUFE` hat den Wert `Basis`, wenn eine Anforderung
+zum ersten Umfang gehört, sonst `Später`. Jede Anforderung trägt den Wert ausdrücklich, damit die
+Auswahl-Statistik sie zählt. Das Feld `HERKUNFT` nennt die Quelle, aus der eine
 Anforderung abgeleitet ist. Ein bestätigter Vorschlag aus
 `06_vorschlaege.sdoc` wandert mit neuer UID in das Dokument seines
 Themengebiets.

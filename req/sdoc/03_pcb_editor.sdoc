@@ -17,6 +17,7 @@ IMPORT_FROM_FILE: @diggerrouter
 MID: 8da180fd73c546e5973d6dbdeac0ee7f
 UID: PCB-001
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Knopf "Ausgewähltes Netz routen"
 STATEMENT: >>>
 Das Plugin muss in der Werkzeugleiste des PCB-Editors einen Knopf anbieten, der das ausgewählte Netz routet.
@@ -29,6 +30,7 @@ RELATIONS:
 MID: 8fee1792b6d04a6bb270315ddd8c1d16
 UID: PCB-002
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Netz aus dem Cross-Probing
 STATEMENT: >>>
 Der Knopf aus [LINK: PCB-001] muss das Netz routen, das der Nutzer im Schaltplan ausgewählt hat und das KiCad per Cross-Probing im PCB-Editor ausgewählt oder hervorgehoben hat.
@@ -41,6 +43,7 @@ RELATIONS:
 MID: fce7595abe0a47a4955d472c0670a2c4
 UID: PCB-004
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Rückfrage ohne ausgewähltes Netz
 STATEMENT: >>>
 Ist beim Klick auf den Knopf aus [LINK: PCB-001] kein Netz ausgewählt, muss das Plugin den Nutzer fragen, ob es stattdessen alle unfertigen Netze routen soll.
@@ -55,6 +58,7 @@ RELATIONS:
 MID: 105d6976d1c140bba208ae84874094ea
 UID: PCB-003
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Knopf "Signalliste"
 STATEMENT: >>>
 Das Plugin muss in der Werkzeugleiste des PCB-Editors direkt unter dem Knopf aus [LINK: PCB-001] einen Knopf anbieten, der das Signallisten-Fenster öffnet.

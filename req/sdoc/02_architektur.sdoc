@@ -17,6 +17,7 @@ IMPORT_FROM_FILE: @diggerrouter
 MID: f4897cb281c442b2a867cd0a329de702
 UID: ARCH-001
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Anbindung über die IPC-API
 STATEMENT: >>>
 Das Plugin muss über die IPC-API von KiCad mit dem Python-Paket ``kicad-python`` auf die Platine zugreifen.
@@ -32,6 +33,7 @@ RELATIONS:
 MID: 800bacf6dd094d59acc80367567034a7
 UID: ARCH-002
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Plugin in Python
 STATEMENT: >>>
 Der Teil des Plugins, der mit KiCad spricht und die Bedienoberfläche zeigt, muss in Python geschrieben sein.
@@ -44,6 +46,7 @@ RELATIONS:
 MID: da21bbf77afc421fae817b65c7c2f616
 UID: ARCH-003
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Routing-Kern in Rust
 STATEMENT: >>>
 Das Plugin muss die Leiterbahnen in einem Routing-Kern berechnen, der in Rust geschrieben ist.
@@ -59,6 +62,7 @@ RELATIONS:
 MID: 2cee74dd30d2488e92723ff9267a4fe4
 UID: ARCH-004
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Umfang des Routings
 STATEMENT: >>>
 Das Plugin muss ein einzelnes Netz, eine Auswahl von Netzen und alle Netze der Platine routen können.
@@ -71,6 +75,7 @@ RELATIONS:
 MID: 21cd9107710a409fac1392f85c2f9397
 UID: ARCH-005
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Eigener Prozess bleibt unsichtbar
 STATEMENT: >>>
 Das Plugin muss sich aus KiCad heraus starten lassen, ohne dass der Nutzer ein weiteres Programm von Hand starten muss.
@@ -88,6 +93,7 @@ RELATIONS:
 MID: 30031ef7959d44f5b97df121389ae0d2
 UID: ARCH-006
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Zielversion KiCad 10
 STATEMENT: >>>
 Das Plugin muss mit KiCad 10 arbeiten. Die Implementierung muss gegen KiCad 10 erfolgen.
@@ -100,6 +106,7 @@ RELATIONS:
 MID: 704e8842ff3e451dbee14c7647a1d11b
 UID: ARCH-007
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Unterstützung von KiCad 9
 STATEMENT: >>>
 Das Plugin muss auch mit KiCad 9 arbeiten, sofern die Einschränkungen und Abweichungen von KiCad 9 den Code um höchstens 10 % vergrößern. Die Anpassungen für KiCad 9 erfolgen nach der Umsetzung für KiCad 10.
@@ -136,6 +143,7 @@ RELATIONS:
 MID: 20323ca5a1d64499be339d05f32d0e82
 UID: ARCH-009
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Erweiterbar für Spezialfälle
 STATEMENT: >>>
 Die Architektur muss so angelegt sein, dass die Anforderungen der Ausbaustufe ``Später`` ohne größere Eingriffe ergänzt werden können. Die erste Umsetzung muss diese Anforderungen nicht erfüllen.
@@ -153,6 +161,7 @@ RELATIONS:
 MID: c95dfa9b253a4e53ab062dfd94bdc38c
 UID: ARCH-010
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Vorgaben je Netz im Datenmodell
 STATEMENT: >>>
 Das Datenmodell des Routing-Kerns muss je Netz zusätzliche Vorgaben aufnehmen können, ohne dass sich die Schnittstelle zwischen Plugin und Kern ändert. Vorgesehen sind die Paarung mit einem zweiten Netz, eine Längenvorgabe und eine Reihenfolge der Anschlüsse.
@@ -170,6 +179,7 @@ RELATIONS:
 MID: 8b27c446516e42b58f74a4642c66909e
 UID: ARCH-011
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Rollen von Bauteilen im Datenmodell
 STATEMENT: >>>
 Das Datenmodell des Routing-Kerns muss je Bauteil eine Rolle und ein Bezugsziel aufnehmen können. Die erste Umsetzung darf beides leer lassen.
@@ -187,6 +197,7 @@ RELATIONS:
 MID: 4569d16eb99e481493cc809c2fc40492
 UID: ARCH-012
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Routing in austauschbaren Stufen
 STATEMENT: >>>
 Der Routing-Kern muss den Ablauf in getrennte Stufen gliedern: Vorbereitung, Wegsuche, Nachbearbeitung und Prüfung. Eine neue Stufe muss sich einfügen lassen, ohne die anderen zu ändern. Die Kosten der Wegsuche müssen sich um weitere Anteile ergänzen lassen.

@@ -58,6 +58,7 @@ TITLE: Routing in KiCad
 MID: bbd0946542454d8694f5b725f39d022a
 UID: UR-001
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Routing ohne Werkzeugwechsel
 STATEMENT: >>>
 Der Nutzer muss Netze routen können, ohne KiCad zu verlassen und ohne die Platine zu exportieren oder zu importieren.
@@ -70,6 +71,7 @@ Externe Autorouter brauchen einen Export und einen Import der Platine. Dieser Um
 MID: e01ad2fdd2c54eca8bd040b3c24950ec
 UID: UR-002
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Umfang des Routings wählen
 STATEMENT: >>>
 Der Nutzer muss wählen können, ob das Plugin ein einzelnes Netz, eine Auswahl von Netzen oder alle Netze routet.
@@ -79,6 +81,7 @@ Der Nutzer muss wählen können, ob das Plugin ein einzelnes Netz, eine Auswahl 
 MID: 1cd690fbe730468ca043792274bc8960
 UID: UR-003
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Netz aus dem Schaltplan routen
 STATEMENT: >>>
 Der Nutzer muss ein Netz im Schaltplan auswählen und es danach mit einem Klick im PCB-Editor routen können.
@@ -91,6 +94,7 @@ Der Nutzer denkt in Signalen des Schaltplans. Er soll das Netz nicht ein zweites
 MID: 3006581bed3f45c68d558f683ddfd079
 UID: UR-004
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Vorhandene Leiterbahnen schützen
 STATEMENT: >>>
 Der Nutzer muss sich darauf verlassen können, dass das Routing bereits verlegte Leiterbahnen und Vias höchstens regelkonform verschiebt und sie nie auflöst, solange er das nicht nach [LINK: UR-014] erlaubt hat.
@@ -103,6 +107,7 @@ Kritische Signale verlegt der Nutzer von Hand. Diese Arbeit darf das Plugin nich
 MID: 52670214d9044e7a9da0a42571192967
 UID: UR-014
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Eingriffstiefe wählen
 STATEMENT: >>>
 Der Nutzer muss wählen können, wie tief das Routing in vorhandene Leiterbahnen eingreifen darf: kein Eingriff, andere Signale schieben oder andere Signale auflösen, die im Weg sind.
@@ -115,6 +120,7 @@ Auf einer dicht belegten Platine findet das Routing ohne Eingriff oft keinen Weg
 MID: 8ab32f62d80446de921281464e6a3c16
 UID: UR-005
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Routing eines Netzes auflösen
 STATEMENT: >>>
 Der Nutzer muss das gesamte Routing eines Netzes mit einem Klick entfernen können.
@@ -127,6 +133,7 @@ So kann der Nutzer ein Netz schnell neu routen lassen oder Platz für andere Net
 MID: a7ba50aaf6064d5b94b0599fade173c1
 UID: UR-012
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Lagenverfügbarkeit für Auto-Routing auswählen
 STATEMENT: >>>
 Der Nutzer soll die Möglichkeit haben, das Routing für die ausgewählten Netze auf bestimmte Lagen zu beschränken. Dabei soll es die Möglichkeit geben, bestimmte Layer zu bevorzugen, auf einzelnen Layern Vorzugsrichtungen festzulegen, Layer vom Routing möglichst auszunehmen und Layer komplett auszuschließen.
@@ -139,6 +146,7 @@ Der Nutzer legt einige Layer bereits für die Versorgungsspannung fest, um eine 
 MID: 32ae6fdf99f54f5e832a47e7f8e96f5d
 UID: UR-009
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Regelkonformes Ergebnis
 STATEMENT: >>>
 Der Nutzer muss sich darauf verlassen können, dass vom Plugin verlegte Leiterbahnen und Vias die Design Rules der Platine einhalten.
@@ -151,6 +159,7 @@ Ein Routing mit DRC-Fehlern muss der Nutzer von Hand nacharbeiten.
 MID: ed7db7eda77348beb9075db6134702d1
 UID: UR-010
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Aktionen rückgängig machen
 STATEMENT: >>>
 Der Nutzer muss jede Aktion des Plugins im PCB-Editor rückgängig machen können.
@@ -169,6 +178,7 @@ TITLE: Überblick und Bedienung
 MID: 3c57ed64f5d7490cbad7a62a5d78dea7
 UID: UR-006
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Überblick über den Routing-Stand
 STATEMENT: >>>
 Der Nutzer muss für alle Netze der Platine auf einen Blick sehen können, wie weit jedes Netz geroutet ist.
@@ -178,6 +188,7 @@ Der Nutzer muss für alle Netze der Platine auf einen Blick sehen können, wie w
 MID: e1aea4aeb30443128a09fef343b6023b
 UID: UR-007
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Güte des Routings beurteilen
 STATEMENT: >>>
 Der Nutzer muss für jedes Netz die geroutete Länge mit der kürzesten möglichen Länge vergleichen können.
@@ -190,6 +201,7 @@ Der Vergleich zeigt Umwege im Routing eines Netzes.
 MID: d842eb2048594c3893ff2e9752ec1600
 UID: UR-008
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Parallel weiterarbeiten
 STATEMENT: >>>
 Der Nutzer muss im PCB-Editor weiterarbeiten können, während der Überblick über die Netze sichtbar bleibt.
@@ -202,6 +214,7 @@ Der Nutzer kennt dieses Verhalten vom DRC-Fenster in KiCad.
 MID: 02d55ae3494a457cb46d8a501e7d3f86
 UID: UR-013
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Aktueller Überblick beim manuellen Routen
 STATEMENT: >>>
 Während der Nutzer von Hand routet, muss der Überblick über die Netze den neuen Stand zeigen, sobald der Nutzer die Leiterbahn pinnt, also einen Zwischenschritt mit der Maustaste festlegt.
@@ -214,6 +227,7 @@ Der Nutzer sieht den Fortschritt schon während des Verlegens und nicht erst, we
 MID: 5583d1a4b3b444abaf4563f5ac8b5491
 UID: UR-011
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Rückmeldung bei Problemen
 STATEMENT: >>>
 Der Nutzer muss erfahren, wenn das Plugin eine Aktion nicht oder nur teilweise ausführen konnte.
@@ -229,6 +243,7 @@ TITLE: Güte des Routings
 MID: 8cc56d16609142c6b57edc050ffd8177
 UID: UR-015
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Vollständiges Routing
 STATEMENT: >>>
 Der Nutzer muss sich darauf verlassen können, dass das Plugin jede Verbindung der gewählten Netze herstellt, für die es einen regelkonformen Weg gibt.
@@ -241,6 +256,7 @@ Jede offene Verbindung muss der Nutzer von Hand nacharbeiten.
 MID: ea43d42c5b0549c6851aca4c2f5fc13b
 UID: UR-016
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Sauberes Ergebnis
 STATEMENT: >>>
 Der Nutzer muss ein Routing erhalten, das er ohne Nacharbeit übernehmen kann: kurze Leiterbahnen, wenige Vias, wenige Knicke und keine Kupferreste.
@@ -250,6 +266,7 @@ Der Nutzer muss ein Routing erhalten, das er ohne Nacharbeit übernehmen kann: k
 MID: 7cb5392c81d44bcd934e8c489aa3eda8
 UID: UR-017
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Versorgungsnetze und Kupferflächen
 STATEMENT: >>>
 Der Nutzer muss sich darauf verlassen können, dass das Plugin Versorgungsnetze und Kupferflächen ihrer Aufgabe entsprechend behandelt.
@@ -282,6 +299,7 @@ COMMENT: >>>
 MID: 4d82c7ae0f4c4ec79a066f9bd07636a2
 UID: UR-018
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Vergleichbares Ergebnis
 STATEMENT: >>>
 Der Nutzer muss bei gleicher Platine und gleichen Einstellungen ein Routing vergleichbarer Qualität erhalten.

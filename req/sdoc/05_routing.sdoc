@@ -21,6 +21,7 @@ TITLE: Routen
 MID: d0a357c8292e4ceeadb3e62089e6c768
 UID: RTE-001
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Routen ergänzt nur
 STATEMENT: >>>
 In der Stufe "kein Eingriff" nach [LINK: RTE-030] muss das Plugin beim Routen eines Netzes alle vorhandenen Leiterbahnen und Vias unverändert lassen und nur die fehlenden Verbindungen ergänzen.
@@ -33,6 +34,7 @@ RELATIONS:
 MID: af8177b4009546f2a13d9e123d31b358
 UID: RTE-002
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Teilweise geroutete Netze fertig routen
 STATEMENT: >>>
 Beim Routen eines teilweise gerouteten Netzes muss das Plugin die vorhandenen Leiterbahnen und Vias des Netzes als Teil der Verbindung nutzen.
@@ -45,6 +47,7 @@ RELATIONS:
 MID: c31fede7e61944f482a6e091298bbb58
 UID: RTE-005
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Design Rules einhalten
 STATEMENT: >>>
 Das Plugin muss beim Routen die Design Rules der Platine und der Netzklassen einhalten: Abstände, Leiterbahnbreiten und Via-Größen.
@@ -57,6 +60,7 @@ RELATIONS:
 MID: 05fb2ef8762749d0827b3d56ec6d4dc1
 UID: RTE-006
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Meldung bei unvollständigem Routing
 STATEMENT: >>>
 Kann das Plugin ein Netz nicht vollständig routen, muss es die verlegten Teile behalten und dem Nutzer melden, welche Netze unvollständig sind.
@@ -75,6 +79,7 @@ TITLE: Auflösen
 MID: aedbd5280bdf430396e9860c13a6a2f0
 UID: RTE-003
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Auflösen löscht das gesamte Routing
 STATEMENT: >>>
 Beim Auflösen eines Netzes muss das Plugin alle Leiterbahnen und alle Vias des Netzes löschen.
@@ -87,6 +92,7 @@ RELATIONS:
 MID: b178b0d8489d4b2bb60984fb11e0b159
 UID: RTE-004
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Auflösen löscht auch manuelle und gesperrte Elemente
 STATEMENT: >>>
 Beim Auflösen eines Netzes muss das Plugin auch Leiterbahnen und Vias löschen, die der Nutzer von Hand verlegt hat oder die gesperrt (locked) sind.
@@ -99,6 +105,7 @@ RELATIONS:
 MID: c1b50f709d7848f485c444ed63d008ee
 UID: RTE-007
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Rückfrage vor dem Löschen gesperrter Elemente
 STATEMENT: >>>
 Betrifft "auflösen" gesperrte Leiterbahnen oder Vias, muss das Plugin vor dem Löschen eine Bestätigung des Nutzers einholen.
@@ -120,6 +127,7 @@ TITLE: Verbindungsstand
 MID: ce95d22a2c1d416aba6cac8c86fb132e
 UID: RTE-010
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Endpunkte eines Netzes
 STATEMENT: >>>
 Das Plugin muss jedes Pad eines Netzes als Endpunkt zählen. Pads, die im Schaltplan als nicht verbunden markiert sind (No-Connect, X im Schaltplan), zählen nicht.
@@ -132,6 +140,7 @@ RELATIONS:
 MID: 9b548570d3814f59960635c0edaa9a5a
 UID: RTE-011
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Verbindung über Kupferflächen
 STATEMENT: >>>
 Das Plugin muss zwei Endpunkte als verbunden werten, wenn sie über Leiterbahnen, Vias oder eine Kupferfläche des Netzes elektrisch verbunden sind.
@@ -147,6 +156,7 @@ RELATIONS:
 MID: 6efa95e19f5c46df91e5b5a97db0d876
 UID: RTE-012
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Zahl der verbundenen Endpunkte
 STATEMENT: >>>
 Das Plugin muss die Zahl ``x`` der verbundenen Endpunkte eines Netzes mit ``y``
@@ -173,6 +183,7 @@ RELATIONS:
 MID: 9826af9a33e34eec9e4a19d8b0885d34
 UID: RTE-014
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Angefangene Verbindung
 STATEMENT: >>>
 Ist kein Endpunkt eines Netzes mit einem anderen verbunden, aber an mindestens
@@ -192,6 +203,7 @@ RELATIONS:
 MID: 7a10bb450f6341bdb9b20a141cbaa735
 UID: RTE-013
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Routing-Stand eines Netzes
 STATEMENT: >>>
 Das Plugin muss ein Netz mit ``x = 0`` als ungeroutet, ein Netz mit ``0 < x < y`` als teilweise geroutet und ein Netz mit ``x = y`` als vollständig geroutet werten.
@@ -210,6 +222,7 @@ TITLE: Lagen
 MID: b928feda6a30409b97f8b10840afe3dd
 UID: RTE-020
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Lagen ausschließen
 STATEMENT: >>>
 Der Nutzer muss einzelne Lagen vom Routing der ausgewählten Netze ausschließen können. Das Plugin darf auf einer ausgeschlossenen Lage keine Leiterbahn verlegen.
@@ -222,6 +235,7 @@ RELATIONS:
 MID: 09fd5a29355a405881e1d05ea753fb11
 UID: RTE-021
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Lagen meiden
 STATEMENT: >>>
 Der Nutzer muss einzelne Lagen als zu meiden kennzeichnen können. Das Plugin darf eine solche Lage nur nutzen, wenn es ohne sie keine Verbindung findet.
@@ -237,6 +251,7 @@ RELATIONS:
 MID: bbc19a0c9b43403cb9859ec6ca99e7a9
 UID: RTE-022
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Lagen bevorzugen
 STATEMENT: >>>
 Der Nutzer muss einzelne Lagen als bevorzugt kennzeichnen können. Das Plugin muss Leiterbahnen vorrangig auf den bevorzugten Lagen verlegen.
@@ -249,6 +264,7 @@ RELATIONS:
 MID: 0e0ae00e20eb490c8a7bae3c395f48de
 UID: RTE-023
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Vorzugsrichtung je Lage
 STATEMENT: >>>
 Der Nutzer muss für einzelne Lagen eine Vorzugsrichtung festlegen können. Das Plugin muss Leiterbahnen auf einer solchen Lage vorrangig in dieser Richtung verlegen.
@@ -267,6 +283,7 @@ TITLE: Eingriffstiefe
 MID: 3fc7b57f15544c409b62f4f59327a894
 UID: RTE-030
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Stufen der Eingriffstiefe
 STATEMENT: >>>
 Der Nutzer muss für das Routen zwischen drei Stufen wählen können: "kein Eingriff", "schieben" und "auflösen".
@@ -279,6 +296,7 @@ RELATIONS:
 MID: 4871b02b606a4a64936a9612008b69db
 UID: RTE-031
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Stufe "schieben"
 STATEMENT: >>>
 In der Stufe "schieben" darf das Plugin vorhandene Leiterbahnen und Vias anderer Netze verschieben, um Platz für die neue Verbindung zu schaffen. Die verschobenen Netze müssen verbunden bleiben und weiter alle Design Rules einhalten: Abstände, Vorgaben zur Leitungslänge und Längengleichheit.
@@ -291,6 +309,7 @@ RELATIONS:
 MID: 3525678a1c8d47d7807f7c0d6a406f9e
 UID: RTE-032
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Stufe "auflösen"
 STATEMENT: >>>
 In der Stufe "auflösen" darf das Plugin zusätzlich Leiterbahnen und Vias anderer Netze entfernen, die der neuen Verbindung im Weg sind.
@@ -303,6 +322,7 @@ RELATIONS:
 MID: 45783f0c43444a22badb165d019c1def
 UID: RTE-034
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Aufgelöste Netze neu routen
 STATEMENT: >>>
 Hat das Plugin in der Stufe "auflösen" Leiterbahnen oder Vias anderer Netze entfernt, muss es diese Netze danach selbst neu routen.
@@ -315,6 +335,7 @@ RELATIONS:
 MID: 3d00b3514ea1481c8054d5cd5be5ca37
 UID: RTE-035
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Rückfrage vor dem Eingriff in gesperrte Elemente
 STATEMENT: >>>
 Würde das Plugin in der Stufe "schieben" oder "auflösen" gesperrte Leiterbahnen oder Vias verändern, muss es vorher eine Bestätigung des Nutzers einholen.
@@ -330,6 +351,7 @@ RELATIONS:
 MID: f3660dfc0812414ba9b24ac944dff52e
 UID: RTE-033
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Voreinstellung der Eingriffstiefe
 STATEMENT: >>>
 Die Voreinstellung der Eingriffstiefe muss "schieben" sein.
@@ -353,6 +375,7 @@ TITLE: Rückgängig und Abbruch
 MID: efabffff8e2c40b9bc3019ecbab6cb13
 UID: RTE-040
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Ein Undo-Schritt je Aktion
 STATEMENT: >>>
 Das Plugin muss jede Aktion "routen" oder "auflösen" so ausführen, dass der Nutzer sie im PCB-Editor mit einem einzigen Undo-Schritt rückgängig machen kann.
@@ -365,6 +388,7 @@ RELATIONS:
 MID: a3da519c7c7e442792d837c193a8dec7
 UID: RTE-041
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Routing abbrechen
 STATEMENT: >>>
 Der Nutzer muss ein laufendes Routing abbrechen können.
@@ -377,6 +401,7 @@ RELATIONS:
 MID: 666ccad77eda40b49edeebbf6565e7d6
 UID: RTE-042
 STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
 TITLE: Rückfrage beim Abbruch
 STATEMENT: >>>
 Bricht der Nutzer ein laufendes Routing ab, muss das Plugin in einem Dialog

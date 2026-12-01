@@ -12,6 +12,7 @@ def create_config() -> ProjectConfig:
             "TRACEABILITY_MATRIX_SCREEN",
             "SEARCH",
             "PROJECT_STATISTICS_SCREEN",
+            "CHOICE_STATISTICS_SCREEN",
             "DIFF",
             # Verknüpft Anforderungen mit dem Quellcode, sobald es welchen gibt.
             "REQUIREMENT_TO_SOURCE_TRACEABILITY",
