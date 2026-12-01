@@ -250,18 +250,32 @@ Der Nutzer muss ein Routing erhalten, das er ohne Nacharbeit übernehmen kann: k
 MID: 7cb5392c81d44bcd934e8c489aa3eda8
 UID: UR-017
 STATUS: Vorschlag
-TITLE: Besondere Netze und Kupferflächen
+TITLE: Versorgungsnetze und Kupferflächen
 STATEMENT: >>>
-Der Nutzer muss sich darauf verlassen können, dass das Plugin Versorgungsnetze, Kupferflächen, Differenzialpaare und Netze mit Längenvorgaben ihrer Aufgabe entsprechend behandelt.
+Der Nutzer muss sich darauf verlassen können, dass das Plugin Versorgungsnetze und Kupferflächen ihrer Aufgabe entsprechend behandelt.
 <<<
 
 [REQUIREMENT]
 MID: b7b4d0ff96764faba71a15703ad805ad
 UID: UR-019
 STATUS: Abgestimmt
+AUSBAUSTUFE: Später
 TITLE: EMV- und Schutzbeschaltung beachten
 STATEMENT: >>>
 Der Nutzer muss sich darauf verlassen können, dass das Plugin EMV- und Schutzbeschaltungen so anschließt, dass sie wirken. Eine TVS-Diode muss im Signalweg liegen oder über einen kurzen Stub angebunden sein.
+<<<
+
+[REQUIREMENT]
+MID: 98944c484efd43c3b39df4c9b3eebe33
+UID: UR-020
+STATUS: Abgestimmt
+AUSBAUSTUFE: Später
+TITLE: Differenzialpaare, Längenvorgaben und Stützkondensatoren
+STATEMENT: >>>
+Der Nutzer muss sich darauf verlassen können, dass das Plugin Differenzialpaare, Netze mit Längenvorgaben und Stützkondensatoren ihrer Aufgabe entsprechend behandelt.
+<<<
+COMMENT: >>>
+[Claude] Aus UR-017 herausgelöst, damit der erste Umfang von UR-017 nur Versorgungsnetze und Kupferflächen umfasst.
 <<<
 
 [REQUIREMENT]
