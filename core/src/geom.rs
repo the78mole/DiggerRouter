@@ -234,6 +234,14 @@ impl Polygon {
         let slab_count = (edges.len() / 8).clamp(1, 4096);
         let height = bbox.max.y - bbox.min.y + 1;
         let slab_height = (height + slab_count as i64 - 1) / slab_count as i64;
+        // Eine Kante steht in jedem Streifen, den sie berührt. Viele lange
+        // Kanten dürfen den Index nicht aufblähen: Die Streifen sind
+        // mindestens so hoch, dass er höchstens viermal so viele Einträge
+        // wie Kanten hat.
+        let span: i128 = edges.iter().map(|(a, b)| (a.y - b.y).abs() as i128).sum();
+        let min_height = (span / (3 * edges.len() as i128)) as i64;
+        let slab_height = slab_height.max(min_height);
+        let slab_count = ((height + slab_height.max(1) - 1) / slab_height.max(1)).max(1) as usize;
         let mut polygon = Polygon {
             edges,
             ring_points,
@@ -405,7 +413,7 @@ pub fn flatten_arc(start: Pt, mid: Pt, end: Pt, max_error: f64) -> FlatArc {
     } else {
         std::f64::consts::PI
     };
-    let segments = ((sweep.abs() / step).ceil() as usize).clamp(2, 512);
+    let segments = ((sweep.abs() / step).ceil() as usize).clamp(2, 1 << 16);
     let mut points = Vec::with_capacity(segments + 1);
     points.push(start);
     for i in 1..segments {
@@ -522,6 +530,41 @@ mod tests {
         }
         assert!(poly.intersects_circle(Pt::new(1_050_000, 0), 60_000));
         assert!(!poly.intersects_circle(Pt::new(1_050_000, 0), 40_000));
+    }
+
+    #[test]
+    fn lange_kanten_blaehen_den_index_nicht_auf() {
+        // Kamm mit 5000 Zinken: Fast jede Kante läuft über die ganze Höhe.
+        let teeth = 5000;
+        let mut ring = vec![Pt::new(0, -10)];
+        for i in 0..teeth {
+            let x = i * 20;
+            ring.extend([
+                Pt::new(x, 1_000_000),
+                Pt::new(x + 10, 1_000_000),
+                Pt::new(x + 10, 0),
+                Pt::new(x + 20, 0),
+            ]);
+        }
+        ring.push(Pt::new(teeth * 20, -10));
+        let poly = Polygon::new(&[ring]).unwrap();
+        let entries: usize = poly.slabs.iter().map(Vec::len).sum();
+        assert!(entries <= 4 * poly.edge_count(), "{entries} Einträge");
+        assert!(poly.contains(Pt::new(5, 500_000)), "im ersten Zinken");
+        assert!(!poly.contains(Pt::new(15, 500_000)), "in der Lücke");
+        assert!(poly.contains(Pt::new(15, -5)), "im Rücken des Kamms");
+    }
+
+    #[test]
+    fn grosser_bogen_bleibt_genau() {
+        // Dreiviertelkreis mit 200 mm Radius.
+        let r = 200_000_000;
+        let arc = flatten_arc(Pt::new(r, 0), Pt::new(-r, 0), Pt::new(0, -r), 1_000.0);
+        assert!(arc.points.len() > 513);
+        for w in arc.points.windows(2) {
+            let mid = Pt::new((w[0].x + w[1].x) / 2, (w[0].y + w[1].y) / 2);
+            assert!(r as f64 - mid.dist(Pt::new(0, 0)) < 1_100.0);
+        }
     }
 
     #[test]

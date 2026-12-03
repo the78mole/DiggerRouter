@@ -104,6 +104,10 @@ fn angefangene_verbindung_zaehlt_eins() {
     assert_eq!(xy(&stub, "N"), (1, 4));
     assert_eq!(net(&stub, "N")["state"], "partial");
 
+    // Ein Via allein auf einem Pad ist noch keine angefangene Leiterbahn.
+    let via_only = status(json!({"pads": four_pads(), "vias": [via("v", "N", 0, 0)]}));
+    assert_eq!(xy(&via_only, "N"), (0, 4));
+
     // Eine Leiterbahn, die an keinem Pad hängt, zählt nicht.
     let loose = status(json!({
         "pads": four_pads(),

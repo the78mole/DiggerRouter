@@ -100,6 +100,8 @@ def built_core() -> Path | None:
 def core_path():
     path = built_core()
     if path is None:
+        if os.environ.get("CI"):
+            pytest.fail("Routing-Kern ist nicht gebaut, im Workflow muss er vorhanden sein")
         pytest.skip("Routing-Kern ist nicht gebaut (cargo build)")
     return path
 

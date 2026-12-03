@@ -70,9 +70,11 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Rust-Tests
         run: cargo test --locked
+      - name: Kern für die Python-Tests bauen
+        run: cargo build --locked
       - name: Python-Tests
-        # Nach den Rust-Tests, damit der gebaute Kern für die Tests des
-        # Protokolls bereitsteht.
+        # Die Tests des Protokolls starten den gebauten Kern. Fehlt er, schlagen
+        # sie im Workflow fehl, statt übersprungen zu werden.
         run: pytest tests
 
   core:

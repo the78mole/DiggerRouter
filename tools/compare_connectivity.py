@@ -40,7 +40,11 @@ def remove_random_items(board, count: int, seed: int) -> None:
     try:
         board.refill_zones(block=True)
     except Exception as error:  # noqa: BLE001 - große Platinen brauchen länger
-        print(f"Kupferflächen neu füllen: {error}")
+        # Mit veralteten Füllungen wäre der Vergleich nicht aussagekräftig.
+        raise SystemExit(
+            f"Kupferflächen neu füllen ist fehlgeschlagen ({error}). Warten, bis KiCad "
+            "fertig ist, und den Vergleich ohne --remove wiederholen."
+        ) from error
 
 
 def kicad_groups(board, pads) -> int | None:

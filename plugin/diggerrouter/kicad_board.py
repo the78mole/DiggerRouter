@@ -39,7 +39,7 @@ def flatten_arc(start: Point, mid: Point, end: Point, max_error: float = ARC_ERR
     # Drehsinn so wählen, dass der Bogen über den mittleren Punkt läuft.
     sweep = ccw_end if ccw_mid <= ccw_end else ccw_end - math.tau
     step = 2.0 * math.acos(1.0 - max_error / radius) if max_error < radius else math.pi
-    segments = min(max(math.ceil(abs(sweep) / step), 2), 512)
+    segments = min(max(math.ceil(abs(sweep) / step), 2), 1 << 16)
     points = [list(start)]
     for i in range(1, segments):
         angle = a_start + sweep * i / segments

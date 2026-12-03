@@ -75,7 +75,7 @@ pub fn spanning_tree_length(points: &[Pt]) -> f64 {
 fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Option<NetStatus> {
     let mut endpoint_groups: BTreeMap<usize, Vec<String>> = BTreeMap::new();
     let mut endpoint_positions = Vec::new();
-    let mut groups_with_routing: BTreeSet<usize> = BTreeSet::new();
+    let mut groups_with_track: BTreeSet<usize> = BTreeSet::new();
     let (mut tracks, mut vias, mut locked) = (0, 0, 0);
     let mut routed_length = 0.0;
 
@@ -95,12 +95,11 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
                 tracks += 1;
                 routed_length += item.length;
                 locked += board.tracks[i].locked as usize;
-                groups_with_routing.insert(group);
+                groups_with_track.insert(group);
             }
             Source::Via(i) => {
                 vias += 1;
                 locked += board.vias[i].locked as usize;
-                groups_with_routing.insert(group);
             }
             Source::Zone(_) | Source::Graphic(_) => {}
         }
@@ -118,7 +117,7 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
         // Endpunkt schon eine Leiterbahn, gilt x = 1 (RTE-014).
         endpoint_groups
             .keys()
-            .any(|g| groups_with_routing.contains(g)) as usize
+            .any(|g| groups_with_track.contains(g)) as usize
     } else {
         endpoints - (groups - 1)
     };
