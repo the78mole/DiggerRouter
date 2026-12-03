@@ -1,11 +1,11 @@
-"""Zugriff der Signalliste auf die offene Platine über die IPC-API von KiCad."""
+"""Zugriff des Plugins auf die offene Platine über die IPC-API von KiCad."""
 
 from __future__ import annotations
 
 from typing import Any, Callable
 
 from . import actions
-from .actions import DissolveResult
+from .actions import DissolveResult, RouteResult
 from .core import board_status
 from .kicad_board import read_board
 
@@ -101,6 +101,32 @@ class KiCadBackend:
             return actions.dissolve(board, routing)
 
         return self._call(run)
+
+    def route(self, nets: list[str], board_name: str | None = None) -> RouteResult:
+        """Ergänzt die fehlenden Verbindungen der Netze (RTE-001).
+
+        ``board_name`` ist die Platine, auf der der Nutzer die Netze gewählt
+        hat. Ist inzwischen eine andere offen, routet die Funktion nichts.
+        """
+
+        def run(board: Any) -> RouteResult:
+            if board_name is not None and getattr(board, "name", None) != board_name:
+                raise actions.BoardChanged("In KiCad ist inzwischen eine andere Platine offen. Es wurde nichts geroutet.")
+            return actions.route(board, nets)
+
+        return self._call(run)
+
+    def selection(self) -> tuple[int, list[str]]:
+        """Zahl der ausgewählten Elemente im PCB-Editor und ihre Netze (PCB-002)."""
+
+        def run(board: Any) -> tuple[int, list[str]]:
+            items = list(board.get_selection())
+            return len(items), actions.nets_of_selection(items)
+
+        return self._call(run)
+
+    def unfinished_nets(self) -> list[str]:
+        return actions.unfinished_nets(self.status())
 
 
 def plugin_settings_path() -> str | None:

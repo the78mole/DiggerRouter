@@ -15,6 +15,15 @@ pub const SCHEMA: u32 = 1;
 pub struct Board {
     /// Kupferlagen in der Reihenfolge des Lagenaufbaus, oben zuerst.
     pub layers: Vec<Layer>,
+    /// Vorgaben der Platine für das Routen (RTE-005).
+    #[serde(default)]
+    pub rules: Rules,
+    /// Netzklassen mit ihren Vorgaben.
+    #[serde(default)]
+    pub classes: Vec<NetClass>,
+    /// Platinenrand und Ausschnitte als Linienzüge ohne Breite.
+    #[serde(default)]
+    pub outline: Vec<Stroke>,
     #[serde(default)]
     pub nets: Vec<Net>,
     #[serde(default)]
@@ -30,6 +39,47 @@ pub struct Board {
     /// Grafik auf Kupferlagen, die zu einem Netz gehört.
     #[serde(default)]
     pub graphics: Vec<Graphic>,
+}
+
+/// Kleinste Abstände und Maße der Platine in Nanometern.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rules {
+    pub min_clearance: i64,
+    pub min_copper_edge_clearance: i64,
+    pub min_hole_to_hole: i64,
+    pub min_hole_clearance: i64,
+    pub min_track_width: i64,
+    pub min_via_diameter: i64,
+}
+
+impl Default for Rules {
+    /// Die Vorgaben von KiCad für neue Platinen.
+    fn default() -> Self {
+        Rules {
+            min_clearance: 0,
+            min_copper_edge_clearance: 500_000,
+            min_hole_to_hole: 250_000,
+            min_hole_clearance: 250_000,
+            min_track_width: 0,
+            min_via_diameter: 0,
+        }
+    }
+}
+
+/// Vorgaben einer Netzklasse. Fehlt ein Wert, gilt der der Klasse `Default`
+/// und sonst eine feste Vorgabe des Kerns.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct NetClass {
+    pub name: String,
+    #[serde(default)]
+    pub clearance: Option<i64>,
+    #[serde(default)]
+    pub track_width: Option<i64>,
+    #[serde(default)]
+    pub via_diameter: Option<i64>,
+    #[serde(default)]
+    pub via_drill: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

@@ -141,6 +141,97 @@ def test_fehler_des_kerns_wird_zur_ausnahme(core_path):
     assert error.value.code == "invalid_board"
 
 
+def test_vorgaben_der_platine_aus_der_projektdatei():
+    project = {"board": {"design_settings": {"rules": {
+        "min_clearance": 0.15, "min_copper_edge_clearance": 0.3, "min_hole_to_hole": "kaputt", "min_via_diameter": -1,
+    }}}}
+    rules = kicad_board.rules_from_project(project)
+    assert rules["min_clearance"] == 150_000
+    assert rules["min_copper_edge_clearance"] == 300_000
+    # Fehlende und unbrauchbare Werte fallen auf die Vorgaben von KiCad zurück.
+    assert rules["min_hole_to_hole"] == kicad_board.DEFAULT_RULES["min_hole_to_hole"]
+    assert rules["min_via_diameter"] == kicad_board.DEFAULT_RULES["min_via_diameter"]
+    assert kicad_board.rules_from_project(None) == kicad_board.DEFAULT_RULES
+    assert kicad_board.rules_from_project({"board": None}) == kicad_board.DEFAULT_RULES
+
+
+def board_with_project(directory, classes=()):
+    project = SimpleNamespace(path=str(directory), name="demo", get_net_classes=lambda: list(classes))
+    return SimpleNamespace(get_project=lambda: project)
+
+
+def test_vorgaben_aus_der_datei_des_projekts(tmp_path):
+    board = board_with_project(tmp_path)
+    # Ohne Projektdatei gelten die Vorgaben von KiCad.
+    assert kicad_board.read_rules(board) == kicad_board.DEFAULT_RULES
+    (tmp_path / "demo.kicad_pro").write_text('{"board": {"design_settings": {"rules": {"min_clearance": 0.3}}}}')
+    assert kicad_board.read_rules(board)["min_clearance"] == 300_000
+
+
+def test_kaputte_projektdatei_ist_ein_fehler(tmp_path):
+    # Sonst routete das Plugin mit schwächeren Vorgaben als eingestellt.
+    (tmp_path / "demo.kicad_pro").write_text("{kaputt")
+    with pytest.raises(kicad_board.ProjectFileError):
+        kicad_board.read_rules(board_with_project(tmp_path))
+
+
+def test_netzklassen_des_projekts():
+    default = SimpleNamespace(name="Default")
+    assert kicad_board.project_classes(board_with_project(".", [default])) == [default]
+    broken = SimpleNamespace(get_project=lambda: (_ for _ in ()).throw(RuntimeError("alt")))
+    assert kicad_board.project_classes(broken) == []
+
+
+def test_vorgaben_der_netzklasse():
+    netclass = SimpleNamespace(name="Power", clearance=200_000, track_width=500_000, via_diameter=None, via_drill=0)
+    assert kicad_board.netclass_to_model(netclass) == {
+        "name": "Power", "clearance": 200_000, "track_width": 500_000, "via_diameter": None, "via_drill": None,
+    }
+
+
+def test_text_auf_kupfer_wird_zum_hindernis():
+    def text(name, layer):
+        return SimpleNamespace(id=SimpleNamespace(value=name), layer=layer, locked=False)
+
+    class Board:
+        def get_text(self):
+            return [text("oben", 3), text("druck", 37), text("ohne", 3)]
+
+        def get_item_bounding_box(self, items):
+            box = SimpleNamespace(pos=point(MM, 2 * MM), size=point(4 * MM, MM))
+            if isinstance(items, list):
+                return [box]  # KiCad lässt Einträge ohne Rechteck weg
+            return box if items.id.value == "oben" else None
+
+    (model,) = kicad_board.text_models(Board(), {3: "F.Cu"})
+    assert (model["id"], model["net"], model["layer"]) == ("oben", "", "F.Cu")
+    assert model["polygons"][0]["outline"] == [[MM, 2 * MM], [5 * MM, 2 * MM], [5 * MM, 3 * MM], [MM, 3 * MM]]
+
+
+def test_kern_routet_ein_netz(core_path):
+    def pad(ref, x):
+        return {
+            "id": ref, "net": "A", "component": ref, "number": "1", "position": [x, 0],
+            "shapes": [{"layer": "F.Cu", "polygons": [{"outline": [
+                [x - MM // 2, -MM // 2], [x + MM // 2, -MM // 2], [x + MM // 2, MM // 2], [x - MM // 2, MM // 2]
+            ]}]}],
+        }
+
+    board = {
+        "layers": [{"name": "F.Cu"}],
+        "classes": [{"name": "Default", "clearance": 200_000, "track_width": 300_000}],
+        "nets": [{"name": "A", "class": "Default"}],
+        "pads": [pad("R1", 0), pad("R2", 10 * MM)],
+    }
+    result = core.route(board, ["A"], path=core_path)
+    assert result["nets"] == [
+        {"name": "A", "found": True, "complete": True, "search_limit": False, "tracks": 1, "vias": 0, "open": []}
+    ]
+    assert result["tracks"] == [
+        {"net": "A", "layer": "F.Cu", "start": [0, 0], "end": [10 * MM, 0], "width": 300_000}
+    ]
+
+
 def test_schema_von_plugin_und_kern_stimmt_ueberein():
     model = (ROOT / "core" / "src" / "model.rs").read_text(encoding="utf-8")
     assert f"pub const SCHEMA: u32 = {core.SCHEMA};" in model

@@ -26,7 +26,7 @@ else:
         pytest.skip("kein Bildschirm", allow_module_level=True)
 
 from diggerrouter import signal_window  # noqa: E402
-from diggerrouter.actions import DissolveResult  # noqa: E402
+from diggerrouter.actions import DissolveResult, RouteResult  # noqa: E402
 from diggerrouter.kicad_backend import BackendBusy, BackendNoBoard, BackendUnavailable  # noqa: E402
 from diggerrouter.signal_list import SORT_NAME, SORT_PROGRESS  # noqa: E402
 from diggerrouter.signal_window import CHECK, DISSOLVE, NAME, PROGRESS, ROUTE, Settings, SignalListWindow  # noqa: E402
@@ -58,6 +58,10 @@ class FakeBackend:
     def __init__(self, nets=NETS):
         self.nets = [dict(n) for n in nets]
         self.calls = []
+        self.routed = []
+        self.route_boards = []
+        self.blocked = set()
+        self.crossed = []
         self.error = None
         self.board_name = "a.kicad_pcb"
 
@@ -65,6 +69,21 @@ class FakeBackend:
         if self.error:
             raise self.error
         return [dict(n) for n in self.nets]
+
+    def route(self, nets, board_name=None):
+        self.routed.append(list(nets))
+        self.route_boards.append(board_name)
+        incomplete = []
+        for n in self.nets:
+            if n["name"] in nets:
+                if n["name"] in self.blocked:
+                    incomplete.append({"name": n["name"], "open": [
+                        {"from": {"pad": "a", "component": "R1", "pin": "1"},
+                         "to": {"pad": "b", "component": "R2", "pin": "2"}}]})
+                else:
+                    n.update(tracks=n["tracks"] + 2, connected=n["endpoints"], state="routed")
+        tracks = 2 * (len(nets) - len(incomplete))
+        return RouteResult(nets=list(nets), tracks=tracks, vias=0, incomplete=incomplete, crossed_zones=self.crossed)
 
     def dissolve(self, nets, allow_locked):
         self.calls.append((list(nets), allow_locked))
@@ -119,6 +138,7 @@ def window(app, monkeypatch):
     win = SignalListWindow(backend)
     win.backend = backend
     monkeypatch.setattr(win, "_show_error", lambda title, message: None)
+    monkeypatch.setattr(win, "_show_info", lambda title, message: None)
     wait_for(app, lambda: len(win.table.visible) == len(NETS))
     yield win
     close(app, win)
@@ -142,11 +162,63 @@ def test_liste_zeigt_die_netze(app, window):
 
 def test_knoepfe_je_zeile(app, window):
     model = window.model
-    # "routen" kommt mit einer späteren Version.
-    assert [model.GetValueByRow(i, ROUTE) for i in range(4)] == ["0"] * 4
+    # "routen" nur, wo Verbindungen fehlen (SIG-021).
+    assert [model.GetValueByRow(i, ROUTE) for i in range(4)] == ["1", "1", "0", "0"]
     # "auflösen" nur, wo es Leiterbahnen gibt.
     assert [model.GetValueByRow(i, DISSOLVE) for i in range(4)] == ["1", "0", "1", "0"]
+
+
+def test_routen_aktualisiert_die_liste(app, window):
+    window.check(["GND", "D10", "D2"], True)
+    assert window.route_checked.IsEnabled()
+    window.route(window.table.checked_names())
+    assert not window.route_checked.IsEnabled(), "während der Aktion gesperrt"
+    wait_for(app, lambda: "geroutet" in window.message.GetLabel())
+    # Fertige Netze gehen nicht an den Kern.
+    assert sorted(window.backend.routed[0]) == ["D10", "D2"]
+    assert "2 Netze geroutet: 4 Leiterbahnen" in window.message.GetLabel()
+    wait_for(app, lambda: not any(row.can_route for row in window.table.rows()))
     assert not window.route_checked.IsEnabled()
+    assert [window.model.GetValueByRow(i, ROUTE) for i in range(4)] == ["0"] * 4
+
+
+def test_routen_einer_zeile(app, window):
+    window._on_row_route(1)
+    wait_for(app, lambda: window.backend.routed == [["D10"]])
+    # Die Netze gelten für die Platine, die die Liste zeigt.
+    assert window.backend.route_boards == ["a.kicad_pcb"]
+    wait_for(app, lambda: "D10 geroutet" in window.message.GetLabel())
+
+
+def test_hinweis_auf_kupferflaechen_steht_in_der_meldung(app, window, monkeypatch):
+    shown = []
+    monkeypatch.setattr(window, "_show_info", lambda title, message: shown.append(message))
+    window.backend.crossed = ["GND"]
+    window.route(["D10"])
+    wait_for(app, lambda: "D10 geroutet" in window.message.GetLabel())
+    assert "Kupferfläche von GND" in window.last_message
+    assert shown == [], "kein Dialog, solange alles verbunden ist"
+
+
+def test_unvollstaendiges_netz_wird_gemeldet(app, window, monkeypatch):
+    # RTE-006
+    shown = []
+    monkeypatch.setattr(window, "_show_info", lambda title, message: shown.append(message))
+    window.backend.blocked = {"D10"}
+    window.route(["D10"])
+    wait_for(app, lambda: len(shown) == 1)
+    assert "D10 ist unvollständig geblieben" in window.message.GetLabel()
+    assert "D10: R1.1 – R2.2" in shown[0]
+    assert window.model.GetValueByRow(1, ROUTE) == "1"
+
+
+def test_fehler_beim_routen_wird_gemeldet(app, window, monkeypatch):
+    shown = []
+    monkeypatch.setattr(window, "_show_error", lambda title, message: shown.append((title, message)))
+    monkeypatch.setattr(window.backend, "route", lambda nets, board: (_ for _ in ()).throw(RuntimeError("kaputt")))
+    window.route(["D10"])
+    wait_for(app, lambda: shown == [("Routen fehlgeschlagen", "kaputt")])
+    assert window.model.GetValueByRow(1, ROUTE) == "1"
 
 
 def test_haekchen_ueber_die_liste(app, window):
