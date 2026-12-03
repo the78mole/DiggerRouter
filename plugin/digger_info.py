@@ -1,8 +1,9 @@
-"""Aktion "DiggerRouter": zeigt die Versionen und prüft den Routing-Kern.
+"""Aktion "DiggerRouter": zeigt die Versionen und den Routing-Stand der Platine.
 
-Diese Aktion ist ein Platzhalter, mit dem sich die Installation über den
-Plugin-Manager prüfen lässt. KiCad zeigt die Ausgabe ab Version 10.0.1 in den
-Meldungen rechts unten in der Statusleiste.
+Mit dieser Aktion lässt sich die Installation über den Plugin-Manager prüfen:
+Sie startet den Routing-Kern, liest die offene Platine und zählt die Netze je
+Routing-Stand. KiCad zeigt die Ausgabe ab Version 10.0.1 in den Meldungen
+rechts unten in der Statusleiste.
 """
 
 from __future__ import annotations
@@ -10,7 +11,13 @@ from __future__ import annotations
 import sys
 
 from diggerrouter import __version__
-from diggerrouter.core import CoreNotFoundError, core_version, find_core, platform_tag
+from diggerrouter.core import (
+    CoreNotFoundError,
+    board_status,
+    core_version,
+    find_core,
+    platform_tag,
+)
 
 
 def kicad_version() -> str:
@@ -20,6 +27,24 @@ def kicad_version() -> str:
         return str(KiCad().get_version())
     except Exception as error:  # noqa: BLE001 - jede Ursache wird gemeldet
         return f"nicht erreichbar ({error})"
+
+
+def board_summary() -> str:
+    """Liest die offene Platine und zählt die Netze je Routing-Stand."""
+    try:
+        from kipy import KiCad
+
+        from diggerrouter.kicad_board import read_board, summarize
+
+        board = KiCad().get_board()
+        counts = summarize(board_status(read_board(board)))
+    except Exception as error:  # noqa: BLE001 - jede Ursache wird gemeldet
+        return f"nicht lesbar ({error})"
+    total = sum(counts.values())
+    return (
+        f"{total} Netze, davon {counts['routed']} vollständig, {counts['partial']} teilweise "
+        f"und {counts['unrouted']} nicht geroutet, {counts['single']} mit nur einem Endpunkt"
+    )
 
 
 def main() -> int:
@@ -38,6 +63,7 @@ def main() -> int:
     print(f"Routing-Kern: {info['version']} ({info['os']}/{info['arch']})")
     if info["version"] != __version__:
         print("Warnung: Plugin und Routing-Kern haben verschiedene Versionen.")
+    print(f"Platine: {board_summary()}")
     return 0
 
 

@@ -1,13 +1,13 @@
-//! Routing-Kern von DiggerRouter.
+//! Programm `digger-core`: der Routing-Kern als eigener Prozess.
 //!
-//! Das Python-Plugin startet dieses Programm als eigenen Prozess. Bisher kennt
-//! es nur `--version`. Damit prüft das Plugin, ob der Kern für die Plattform
-//! vorhanden ist und zur Plugin-Version passt.
+//! - `digger-core --version` nennt Version und Plattform. Damit prüft das
+//!   Plugin, ob der Kern vorhanden ist und zur Plugin-Version passt.
+//! - `digger-core run` beantwortet eine Anfrage von der Standardeingabe
+//!   (siehe `digger_core::protocol`).
 
+use digger_core::{protocol, VERSION};
+use std::io::{Read, Write};
 use std::process::ExitCode;
-
-/// Version des Kerns, beim Bauen festgelegt (siehe `build.rs`).
-pub const VERSION: &str = env!("DIGGER_CORE_VERSION");
 
 fn version_json() -> String {
     format!(
@@ -18,6 +18,28 @@ fn version_json() -> String {
     )
 }
 
+fn run() -> ExitCode {
+    let mut input = String::new();
+    if let Err(error) = std::io::stdin().read_to_string(&mut input) {
+        eprintln!("digger-core: Standardeingabe nicht lesbar: {error}");
+        return ExitCode::from(2);
+    }
+    let response = protocol::handle(&input);
+    let text = serde_json::to_string(&response).expect("die Antwort ist als JSON darstellbar");
+    let mut stdout = std::io::stdout().lock();
+    if writeln!(stdout, "{text}")
+        .and_then(|_| stdout.flush())
+        .is_err()
+    {
+        return ExitCode::from(2);
+    }
+    if response.ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
@@ -25,9 +47,10 @@ fn main() -> ExitCode {
             println!("{}", version_json());
             ExitCode::SUCCESS
         }
+        Some("run") => run(),
         _ => {
             eprintln!("digger-core {VERSION}");
-            eprintln!("Aufruf: digger-core --version");
+            eprintln!("Aufruf: digger-core --version | run");
             ExitCode::from(2)
         }
     }

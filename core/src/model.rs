@@ -1,0 +1,190 @@
+//! Datenmodell der Platine, wie es das Plugin an den Kern übergibt.
+//!
+//! Längen sind Nanometer, Punkte Paare `[x, y]`, Lagen werden über ihren
+//! Namen angesprochen (`F.Cu`, `In1.Cu`, ...). Felder, die der Kern nicht
+//! kennt, überliest er. Neue Vorgaben lassen sich so ergänzen, ohne dass sich
+//! die Schnittstelle ändert (ARCH-009, ARCH-010, ARCH-011).
+
+use crate::geom::Pt;
+use serde::{Deserialize, Serialize};
+
+/// Version des Datenmodells und des Protokolls.
+pub const SCHEMA: u32 = 1;
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Board {
+    /// Kupferlagen in der Reihenfolge des Lagenaufbaus, oben zuerst.
+    pub layers: Vec<Layer>,
+    #[serde(default)]
+    pub nets: Vec<Net>,
+    #[serde(default)]
+    pub components: Vec<Component>,
+    #[serde(default)]
+    pub pads: Vec<Pad>,
+    #[serde(default)]
+    pub tracks: Vec<Track>,
+    #[serde(default)]
+    pub vias: Vec<Via>,
+    #[serde(default)]
+    pub zones: Vec<Zone>,
+    /// Grafik auf Kupferlagen, die zu einem Netz gehört.
+    #[serde(default)]
+    pub graphics: Vec<Graphic>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Layer {
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Net {
+    pub name: String,
+    /// Name der Netzklasse.
+    #[serde(default)]
+    pub class: Option<String>,
+    /// Zusätzliche Vorgaben für dieses Netz (ARCH-010).
+    #[serde(default)]
+    pub spec: NetSpec,
+}
+
+/// Vorgaben je Netz. Die erste Umsetzung wertet sie noch nicht aus.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct NetSpec {
+    /// Name des zweiten Netzes eines Paares.
+    #[serde(default)]
+    pub pair: Option<String>,
+    /// Längenvorgabe in Nanometern.
+    #[serde(default)]
+    pub length: Option<LengthSpec>,
+    /// Reihenfolge der Anschlüsse, als IDs von Pads.
+    #[serde(default)]
+    pub order: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct LengthSpec {
+    #[serde(default)]
+    pub min: Option<i64>,
+    #[serde(default)]
+    pub max: Option<i64>,
+}
+
+/// Ein Bauteil mit Rolle und Bezugsziel (ARCH-011). Beides darf leer sein.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Component {
+    /// Referenzbezeichner, zum Beispiel `U3`.
+    pub reference: String,
+    #[serde(default)]
+    pub role: Option<String>,
+    #[serde(default)]
+    pub target: Option<String>,
+}
+
+/// Ein Polygon: Umriss und Löcher als geschlossene Linienzüge.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct PolygonData {
+    pub outline: Vec<Pt>,
+    #[serde(default)]
+    pub holes: Vec<Vec<Pt>>,
+}
+
+/// Kupfer auf einer Lage.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct LayerShape {
+    pub layer: String,
+    pub polygons: Vec<PolygonData>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Pad {
+    pub id: String,
+    /// Leer, wenn das Pad zu keinem Netz gehört.
+    #[serde(default)]
+    pub net: String,
+    /// Referenzbezeichner des Bauteils.
+    #[serde(default)]
+    pub component: String,
+    /// Nummer oder Name des Pins.
+    #[serde(default)]
+    pub number: String,
+    pub position: Pt,
+    /// Im Schaltplan als nicht verbunden markiert (RTE-010).
+    #[serde(default)]
+    pub no_connect: bool,
+    /// Kupfer des Pads je Lage.
+    #[serde(default)]
+    pub shapes: Vec<LayerShape>,
+    /// Durchmesser der Bohrung in x und y, `None` ohne Bohrung.
+    #[serde(default)]
+    pub drill: Option<Pt>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Track {
+    pub id: String,
+    #[serde(default)]
+    pub net: String,
+    pub layer: String,
+    pub start: Pt,
+    pub end: Pt,
+    /// Mittlerer Punkt eines Bogens. Ohne ihn ist die Leiterbahn gerade.
+    #[serde(default)]
+    pub mid: Option<Pt>,
+    pub width: i64,
+    #[serde(default)]
+    pub locked: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Via {
+    pub id: String,
+    #[serde(default)]
+    pub net: String,
+    pub position: Pt,
+    pub diameter: i64,
+    #[serde(default)]
+    pub drill: i64,
+    /// Erste und letzte Lage, die das Via verbindet.
+    pub layers: (String, String),
+    #[serde(default)]
+    pub locked: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Zone {
+    pub id: String,
+    #[serde(default)]
+    pub net: String,
+    #[serde(default)]
+    pub name: String,
+    /// Gefülltes Kupfer je Lage. Jedes Polygon ist eine eigene Insel.
+    #[serde(default)]
+    pub fills: Vec<LayerShape>,
+    #[serde(default)]
+    pub locked: bool,
+}
+
+/// Ein Linienzug mit Breite.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Stroke {
+    pub points: Vec<Pt>,
+    pub width: i64,
+}
+
+/// Grafik auf einer Kupferlage: Linien, Bögen, Kreise, Rechtecke, Polygone.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Graphic {
+    pub id: String,
+    #[serde(default)]
+    pub net: String,
+    pub layer: String,
+    /// Gefüllte Flächen.
+    #[serde(default)]
+    pub polygons: Vec<PolygonData>,
+    /// Linien und Umrisse.
+    #[serde(default)]
+    pub strokes: Vec<Stroke>,
+    #[serde(default)]
+    pub locked: bool,
+}
