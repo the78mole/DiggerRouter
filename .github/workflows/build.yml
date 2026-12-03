@@ -68,10 +68,14 @@ jobs:
           python-version: "3.15"
       - name: Werkzeuge installieren
         run: pip install -r requirements-dev.txt
-      - name: Python-Tests
-        run: pytest tests
       - name: Rust-Tests
         run: cargo test --locked
+      - name: Kern für die Python-Tests bauen
+        run: cargo build --locked
+      - name: Python-Tests
+        # Die Tests des Protokolls starten den gebauten Kern. Fehlt er, schlagen
+        # sie im Workflow fehl, statt übersprungen zu werden.
+        run: pytest tests
 
   core:
     name: Routing-Kern (${{ matrix.platform }})

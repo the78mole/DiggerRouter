@@ -1,0 +1,331 @@
+"""Liest die Platine über die IPC-API von KiCad in das Datenmodell des Kerns.
+
+Das Ergebnis ist ein ``dict``, das sich als JSON an ``digger-core`` übergeben
+lässt. Der Aufbau steht in ``core/src/model.rs``: Längen in Nanometern, Punkte
+als ``[x, y]``, Lagen mit ihrem festen Namen (``F.Cu``, ``In1.Cu``, ...). Der
+feste Name ändert sich nicht, wenn der Nutzer eine Lage umbenennt.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Iterable
+
+#: Version des Datenmodells, muss zu ``SCHEMA`` im Kern passen.
+SCHEMA = 1
+
+#: Größte Abweichung zwischen einem Bogen und seinen Sehnen in Nanometern.
+ARC_ERROR_NM = 1_000.0
+
+#: So beginnen die Namen der Netze, die KiCad unverbundenen Pins gibt.
+UNCONNECTED_PREFIX = "unconnected-("
+
+Point = list  # [x, y]
+
+
+def flatten_arc(start: Point, mid: Point, end: Point, max_error: float = ARC_ERROR_NM) -> list[Point]:
+    """Nähert den Bogen von ``start`` über ``mid`` nach ``end`` durch Sehnen an."""
+    (ax, ay), (bx, by), (cx, cy) = start, mid, end
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) < 1.0:
+        return [list(start), list(end)]
+    a2, b2, c2 = ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy
+    ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d
+    uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d
+    radius = math.hypot(ax - ux, ay - uy)
+    a_start = math.atan2(ay - uy, ax - ux)
+    ccw_mid = (math.atan2(by - uy, bx - ux) - a_start) % math.tau
+    ccw_end = (math.atan2(cy - uy, cx - ux) - a_start) % math.tau
+    # Drehsinn so wählen, dass der Bogen über den mittleren Punkt läuft.
+    sweep = ccw_end if ccw_mid <= ccw_end else ccw_end - math.tau
+    step = 2.0 * math.acos(1.0 - max_error / radius) if max_error < radius else math.pi
+    segments = min(max(math.ceil(abs(sweep) / step), 2), 1 << 16)
+    points = [list(start)]
+    for i in range(1, segments):
+        angle = a_start + sweep * i / segments
+        points.append([round(ux + radius * math.cos(angle)), round(uy + radius * math.sin(angle))])
+    points.append(list(end))
+    return points
+
+
+def _xy(vector: Any) -> Point:
+    return [int(vector.x), int(vector.y)]
+
+
+def _ring(polyline: Any) -> list[Point]:
+    """Punkte eines Linienzugs von KiCad, Bögen werden zu Sehnen."""
+    points: list[Point] = []
+
+    def add(point: Point) -> None:
+        if not points or points[-1] != point:
+            points.append(point)
+
+    for node in polyline.nodes:
+        if node.has_arc:
+            arc = node.arc
+            for point in flatten_arc(_xy(arc.start), _xy(arc.mid), _xy(arc.end)):
+                add(point)
+        else:
+            add(_xy(node.point))
+    if len(points) > 1 and points[0] == points[-1]:
+        points.pop()
+    return points
+
+
+def polygon_to_model(polygon: Any) -> dict | None:
+    """Ein ``PolygonWithHoles`` von KiCad im Datenmodell des Kerns."""
+    outline = _ring(polygon.outline)
+    if len(outline) < 3:
+        return None
+    holes = [ring for ring in (_ring(hole) for hole in polygon.holes) if len(ring) >= 3]
+    return {"outline": outline, "holes": holes}
+
+
+def copper_layers(board: Any) -> list[tuple[int, str]]:
+    """Die Kupferlagen der Platine von oben nach unten: ``(Lage, fester Name)``."""
+    from kipy.board_types import BoardLayer
+    from kipy.util.board_layer import canonical_name, is_copper_layer
+
+    enabled = [layer for layer in board.get_enabled_layers() if is_copper_layer(layer)]
+    inner = sorted(
+        (layer for layer in enabled if layer not in (BoardLayer.BL_F_Cu, BoardLayer.BL_B_Cu)),
+        key=lambda layer: int(canonical_name(layer)[2:-3]),
+    )
+    ordered = [BoardLayer.BL_F_Cu, *inner, BoardLayer.BL_B_Cu]
+    return [(layer, canonical_name(layer)) for layer in ordered if layer in enabled]
+
+
+def _pad_polygons(board: Any, pads: list, layer: int) -> dict[str, Any]:
+    """Kupfer der Pads auf einer Lage, nach der ID des Pads.
+
+    ``Board.get_pad_shapes_as_polygons`` lässt Pads ohne Kupfer auf der Lage
+    aus der Liste fallen. Die Zuordnung geht damit verloren, deshalb wertet
+    diese Funktion die Antwort von KiCad selbst aus.
+    """
+    from kipy.geometry import PolygonWithHoles
+    from kipy.proto.board import board_commands_pb2
+
+    command = board_commands_pb2.GetPadShapeAsPolygon()
+    command.board.CopyFrom(board.document)
+    command.layer = layer
+    command.pads.extend(pad.id for pad in pads)
+    response = board.client.send(command, board_commands_pb2.PadShapeAsPolygonResponse)
+    return {
+        pad_id.value: PolygonWithHoles(polygon)
+        for pad_id, polygon in zip(response.pads, response.polygons)
+    }
+
+
+def _closed(points: list[Point]) -> list[Point]:
+    return [*points, points[0]] if points and points[0] != points[-1] else points
+
+
+def graphic_to_model(shape: Any, layer_name: str) -> dict | None:
+    """Grafik auf einer Kupferlage: gefüllte Flächen und Linien mit Breite."""
+    from kipy import board_types as bt
+
+    attributes = shape.attributes
+    width = max(int(attributes.stroke.width), 0)
+    filled = attributes.fill.filled
+    polygons: list[dict] = []
+    outlines: list[list[Point]] = []
+    if isinstance(shape, bt.BoardSegment):
+        outlines.append([_xy(shape.start), _xy(shape.end)])
+    elif isinstance(shape, bt.BoardArc):
+        outlines.append(flatten_arc(_xy(shape.start), _xy(shape.mid), _xy(shape.end)))
+    elif isinstance(shape, bt.BoardCircle):
+        (cx, cy), radius = _xy(shape.center), shape.radius()
+        ring = [
+            [round(cx + radius * math.cos(math.tau * i / 64)), round(cy + radius * math.sin(math.tau * i / 64))]
+            for i in range(64)
+        ]
+        outlines.append(_closed(ring))
+        if filled:
+            polygons.append({"outline": ring, "holes": []})
+    elif isinstance(shape, bt.BoardRectangle):
+        (x0, y0), (x1, y1) = _xy(shape.top_left), _xy(shape.bottom_right)
+        ring = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+        outlines.append(_closed(ring))
+        if filled:
+            polygons.append({"outline": ring, "holes": []})
+    elif isinstance(shape, bt.BoardPolygon):
+        for polygon in shape.polygons:
+            model = polygon_to_model(polygon)
+            if model is None:
+                continue
+            outlines.extend(_closed(ring) for ring in [model["outline"], *model["holes"]])
+            if filled:
+                polygons.append(model)
+    elif isinstance(shape, bt.BoardBezier):
+        p0, p1, p2, p3 = (_xy(p) for p in (shape.start, shape.control1, shape.control2, shape.end))
+        curve = []
+        for i in range(33):
+            t = i / 32
+            a, b, c, d = (1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t**3
+            curve.append(
+                [round(a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0]),
+                 round(a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1])]
+            )
+        outlines.append(curve)
+    else:
+        return None
+    return {
+        "id": shape.id.value,
+        "net": shape.net.name,
+        "layer": layer_name,
+        "polygons": polygons,
+        "strokes": [{"points": points, "width": width} for points in outlines if width > 0 or not filled],
+        "locked": _locked(shape),
+    }
+
+
+def _is_no_connect(pad: Any) -> bool:
+    """Ist das Pad im Schaltplan als nicht verbunden markiert (RTE-010)?"""
+    from kipy.proto.common.types import base_types_pb2
+
+    try:
+        pin = pad.symbol_pin
+        if pin.no_connect or pin.type == base_types_pb2.ElectricalPinType.EPT_NO_CONNECT:
+            return True
+    except AttributeError:
+        # Vor KiCad 10.0.7 liefert die API den Pin des Symbols nicht.
+        pass
+    return pad.net.name.startswith(UNCONNECTED_PREFIX)
+
+
+def _locked(item: Any) -> bool:
+    return bool(getattr(item, "locked", False))
+
+
+def read_board(board: Any) -> dict:
+    """Liest alles, was der Kern von der Platine braucht."""
+    from kipy.board_types import ArcTrack
+
+    layers = copper_layers(board)
+    layer_names = dict(layers)
+
+    references: dict[str, str] = {}
+    components = []
+    for footprint in board.get_footprints():
+        reference = footprint.reference_field.text.value
+        components.append({"reference": reference, "role": None, "target": None})
+        for pad in footprint.definition.pads:
+            references[pad.id.value] = reference
+
+    nets = [net for net in board.get_nets() if net.name]
+    classes = board.get_netclass_for_nets(nets) if nets else {}
+    net_models = [
+        {"name": net.name, "class": classes[net.name].name if net.name in classes else None}
+        for net in nets
+    ]
+
+    pads = list(board.get_pads())
+    shapes: dict[str, list[dict]] = {pad.id.value: [] for pad in pads}
+    for layer, name in layers:
+        # KiCad liefert die Form auch für Lagen, auf denen das Pad gar nicht
+        # liegt. Deshalb nur die Pads fragen, die die Lage im Padstack haben.
+        on_layer = [pad for pad in pads if layer in pad.padstack.layers]
+        if not on_layer:
+            continue
+        for pad_id, polygon in _pad_polygons(board, on_layer, layer).items():
+            model = polygon_to_model(polygon)
+            if model is not None:
+                shapes[pad_id].append({"layer": name, "polygons": [model]})
+    pad_models = []
+    for pad in pads:
+        drill = pad.padstack.drill.diameter
+        pad_models.append(
+            {
+                "id": pad.id.value,
+                "net": pad.net.name,
+                "component": references.get(pad.id.value, ""),
+                "number": pad.number,
+                "position": _xy(pad.position),
+                "no_connect": _is_no_connect(pad),
+                "shapes": shapes[pad.id.value],
+                "drill": _xy(drill) if drill.x > 0 and drill.y > 0 else None,
+            }
+        )
+
+    track_models = []
+    for track in board.get_tracks():
+        if track.layer not in layer_names:
+            continue
+        track_models.append(
+            {
+                "id": track.id.value,
+                "net": track.net.name,
+                "layer": layer_names[track.layer],
+                "start": _xy(track.start),
+                "end": _xy(track.end),
+                "mid": _xy(track.mid) if isinstance(track, ArcTrack) else None,
+                "width": int(track.width),
+                "locked": _locked(track),
+            }
+        )
+
+    first, last = layers[0][0], layers[-1][0]
+    via_models = []
+    for via in board.get_vias():
+        drill = via.padstack.drill
+        start = drill.start_layer if drill.start_layer in layer_names else first
+        end = drill.end_layer if drill.end_layer in layer_names else last
+        via_models.append(
+            {
+                "id": via.id.value,
+                "net": via.net.name,
+                "position": _xy(via.position),
+                "diameter": int(via.diameter),
+                "drill": int(via.drill_diameter),
+                "layers": [layer_names[start], layer_names[end]],
+                "locked": _locked(via),
+            }
+        )
+
+    zone_models = []
+    for zone in board.get_zones():
+        net = zone.net
+        if zone.is_rule_area() or net is None or not net.name:
+            continue
+        fills = []
+        for layer, polygons in zone.filled_polygons.items():
+            if layer not in layer_names:
+                continue
+            models = [m for m in (polygon_to_model(p) for p in polygons) if m is not None]
+            if models:
+                fills.append({"layer": layer_names[layer], "polygons": models})
+        zone_models.append(
+            {
+                "id": zone.id.value,
+                "net": net.name,
+                "name": zone.name,
+                "fills": fills,
+                "locked": _locked(zone),
+            }
+        )
+
+    graphic_models = []
+    for shape in board.get_shapes():
+        if shape.layer in layer_names and shape.net.name:
+            model = graphic_to_model(shape, layer_names[shape.layer])
+            if model is not None:
+                graphic_models.append(model)
+
+    return {
+        "layers": [{"name": name} for _, name in layers],
+        "nets": net_models,
+        "components": components,
+        "pads": pad_models,
+        "tracks": track_models,
+        "vias": via_models,
+        "zones": zone_models,
+        "graphics": graphic_models,
+    }
+
+
+def summarize(nets: Iterable[dict]) -> dict[str, int]:
+    """Zählt die Netze je Routing-Stand."""
+    counts = {"single": 0, "unrouted": 0, "partial": 0, "routed": 0}
+    for net in nets:
+        counts[net["state"]] += 1
+    return counts

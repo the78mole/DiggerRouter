@@ -11,7 +11,7 @@
     {
       "identifier": "diggerrouter-info",
       "name": "DiggerRouter",
-      "description": "Zeigt die Version von DiggerRouter und prüft den Routing-Kern",
+      "description": "Zeigt die Version von DiggerRouter und den Routing-Stand der Platine",
       "show-button": true,
       "scopes": ["pcb"],
       "entrypoint": "digger_info.py",

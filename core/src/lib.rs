@@ -1,0 +1,21 @@
+//! Routing-Kern von DiggerRouter.
+//!
+//! Das Python-Plugin liest die Platine über die IPC-API von KiCad, übergibt
+//! sie als JSON an diesen Kern und bekommt das Ergebnis als JSON zurück
+//! (siehe [`protocol`]). Der Kern kennt KiCad nicht.
+//!
+//! Aufbau:
+//! - [`geom`]: exakte Ganzzahl-Geometrie in Nanometern,
+//! - [`model`]: Datenmodell der Platine, wie es das Plugin liefert,
+//! - [`connectivity`]: welches Kupfer eines Netzes zusammenhängt,
+//! - [`status`]: Routing-Stand je Netz,
+//! - [`protocol`]: Anfragen und Antworten zwischen Plugin und Kern.
+
+pub mod connectivity;
+pub mod geom;
+pub mod model;
+pub mod protocol;
+pub mod status;
+
+/// Version des Kerns, beim Bauen festgelegt (siehe `build.rs`).
+pub const VERSION: &str = env!("DIGGER_CORE_VERSION");

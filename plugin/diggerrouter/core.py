@@ -15,6 +15,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+#: Version des Protokolls, muss zu ``SCHEMA`` im Kern passen.
+SCHEMA = 1
+
 #: Verzeichnis mit den Programmen des Kerns, je Plattform ein Unterverzeichnis.
 BIN_DIR = Path(__file__).resolve().parent.parent / "bin"
 
@@ -90,19 +93,74 @@ def _ensure_executable(path: Path) -> None:
         path.chmod(wanted)
 
 
+def _popen_kwargs() -> dict:
+    if os.name == "nt":
+        # Kein Konsolenfenster aufblitzen lassen.
+        return {"creationflags": subprocess.CREATE_NO_WINDOW}
+    return {}
+
+
 def core_version(path: Path | None = None, timeout: float = 10.0) -> dict:
     """Fragt den Kern nach seiner Version."""
     path = path or find_core()
-    kwargs = {}
-    if os.name == "nt":
-        # Kein Konsolenfenster aufblitzen lassen.
-        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
     result = subprocess.run(
         [str(path), "--version"],
         capture_output=True,
         text=True,
         timeout=timeout,
         check=True,
-        **kwargs,
+        **_popen_kwargs(),
     )
     return json.loads(result.stdout)
+
+
+class CoreError(RuntimeError):
+    """Der Kern hat eine Anfrage abgelehnt oder ist abgestürzt."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(f"{message} ({code})")
+        self.code = code
+        self.message = message
+
+
+def run_core(
+    command: str,
+    payload: dict | None = None,
+    *,
+    path: Path | None = None,
+    timeout: float | None = 120.0,
+) -> dict:
+    """Schickt eine Anfrage an den Kern und gibt das Ergebnis zurück.
+
+    Das Protokoll steht in ``core/src/protocol.rs``: eine Anfrage als JSON auf
+    der Standardeingabe, eine Antwort als JSON auf der Standardausgabe.
+    """
+    path = path or find_core()
+    request = {"schema": SCHEMA, "command": command, **(payload or {})}
+    result = subprocess.run(
+        [str(path), "run"],
+        input=json.dumps(request, separators=(",", ":")),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=timeout,
+        **_popen_kwargs(),
+    )
+    try:
+        response = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        detail = result.stderr.strip() or f"Rückgabewert {result.returncode}"
+        raise CoreError("no_response", f"Der Routing-Kern hat nicht geantwortet: {detail}") from None
+    if not response.get("ok"):
+        error = response.get("error") or {}
+        raise CoreError(error.get("code", "unknown"), error.get("message", "Unbekannter Fehler"))
+    return response["result"]
+
+
+def board_status(board: dict, *, detail: bool = False, **kwargs) -> list[dict]:
+    """Routing-Stand je Netz für eine Platine aus ``kicad_board.read_board``.
+
+    Mit ``detail`` nennt der Kern für unfertige Netze unter ``islands`` die
+    Gruppen verbundener Endpunkte als IDs der Pads.
+    """
+    return run_core("status", {"board": board, "detail": detail}, **kwargs)["nets"]

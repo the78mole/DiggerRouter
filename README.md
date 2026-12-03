@@ -17,8 +17,10 @@ Das Plugin besteht aus einem Python-Teil, der über die IPC-API von KiCad
 (`kicad-python`) mit dem PCB-Editor spricht, und einem Routing-Kern in Rust.
 
 Das Projekt steht am Anfang. Das Plugin lässt sich installieren, routet aber
-noch nicht. Die einzige Aktion zeigt die Versionen und prüft, ob der
-Routing-Kern auf der Plattform startet.
+noch nicht. Es liest die Platine und berechnet für jedes Netz den
+Routing-Stand: wie viele Endpunkte verbunden sind, die minimale und die
+geroutete Länge. Die einzige Aktion zeigt die Versionen, prüft den Routing-Kern
+und zählt die Netze je Routing-Stand.
 
 ## Installation in KiCad
 
@@ -52,8 +54,40 @@ passende Programm.
 | [`core`](core) | Routing-Kern in Rust, das Programm `digger-core` |
 | [`pcm`](pcm) | Metadaten und Icon für den Plugin-Manager |
 | [`tools/build_pcm.py`](tools/build_pcm.py) | Baut Paket, `packages.json` und `repository.json` |
-| [`tests`](tests) | Tests für Paketierung und Auswahl des Kerns |
+| [`tools/compare_connectivity.py`](tools/compare_connectivity.py) | Vergleicht den Routing-Stand des Kerns mit einer laufenden KiCad-Instanz |
+| [`tests`](tests) | Tests für Paketierung, Auslesen der Platine und Aufruf des Kerns |
 | [`req`](req) | Anforderungen |
+
+## Plugin und Routing-Kern
+
+Das Plugin liest die Platine über die IPC-API
+([`plugin/diggerrouter/kicad_board.py`](plugin/diggerrouter/kicad_board.py))
+und übergibt sie als JSON an das Programm `digger-core`. Der Kern kennt KiCad
+nicht. Er rechnet in Nanometern mit exakter Ganzzahl-Geometrie.
+
+```sh
+echo '{"schema": 1, "command": "status", "board": {...}}' | digger-core run
+```
+
+| Datei | Inhalt |
+| --- | --- |
+| [`core/src/model.rs`](core/src/model.rs) | Datenmodell der Platine: Lagen, Netze, Bauteile, Pads, Leiterbahnen, Vias, Kupferflächen, Grafik auf Kupfer |
+| [`core/src/protocol.rs`](core/src/protocol.rs) | Anfragen und Antworten |
+| [`core/src/connectivity.rs`](core/src/connectivity.rs) | Welches Kupfer eines Netzes zusammenhängt, nach den Regeln des Ratsnests von KiCad |
+| [`core/src/status.rs`](core/src/status.rs) | Routing-Stand je Netz |
+| [`core/src/geom.rs`](core/src/geom.rs) | Geometrie |
+
+Das Kommando `status` liefert je Netz die Zahl der Endpunkte, die Zahl der
+verbundenen Endpunkte, den Routing-Stand, die Länge des minimalen Spannbaums
+und die geroutete Länge. Mit `"detail": true` nennt es für unfertige Netze die
+Gruppen verbundener Pads.
+
+Der Routing-Stand ist gegen KiCad 10.0.8 geprüft: Auf elf Beispielplatinen
+von KiCad stimmen die Gruppen verbundener Pads mit der Antwort von KiCad
+überein, auch nachdem zufällig gewählte Leiterbahnen und Vias gelöscht wurden.
+Dazu kommt die größte Beispielplatine (10 Lagen, 22 000 Leiterbahnen) im
+unveränderten Zustand. Der Vergleich lässt sich mit
+`tools/compare_connectivity.py` wiederholen.
 
 ## Versionen und Releases
 
