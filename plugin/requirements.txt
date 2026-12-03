@@ -1,2 +1,3 @@
 # KiCad installiert diese Pakete in die virtuelle Umgebung des Plugins.
 kicad-python==0.9.3
+PySide6-Essentials==6.12.1

@@ -55,7 +55,7 @@ passende Programm.
 | [`pcm`](pcm) | Metadaten und Icon für den Plugin-Manager |
 | [`tools/build_pcm.py`](tools/build_pcm.py) | Baut Paket, `packages.json` und `repository.json` |
 | [`tools/compare_connectivity.py`](tools/compare_connectivity.py) | Vergleicht den Routing-Stand des Kerns mit einer laufenden KiCad-Instanz |
-| [`tests`](tests) | Tests für Paketierung, Auslesen der Platine und Aufruf des Kerns |
+| [`tests`](tests) | Tests für Paketierung, Auslesen der Platine, Aufruf des Kerns und Signalliste |
 | [`req`](req) | Anforderungen |
 
 ## Plugin und Routing-Kern
@@ -88,6 +88,36 @@ von KiCad stimmen die Gruppen verbundener Pads mit der Antwort von KiCad
 Dazu kommt die größte Beispielplatine (10 Lagen, 22 000 Leiterbahnen) im
 unveränderten Zustand. Der Vergleich lässt sich mit
 `tools/compare_connectivity.py` wiederholen.
+
+## Signalliste
+
+Der Knopf "Signalliste" im PCB-Editor öffnet ein eigenes Fenster mit allen
+Netzen der Platine. Es bleibt offen, während im PCB-Editor gearbeitet wird,
+und fragt die Platine laufend neu ab.
+
+![Signalliste](docs/signalliste.png)
+
+- Je Netz: Häkchen, Name, Fortschrittsbalken mit verbundenen Endpunkten `x/y`,
+  minimale Länge (minimaler Spannbaum) und geroutete Länge.
+- Sortieren über die Spaltenköpfe nach Name oder Vollständigkeit, Suchfeld
+  für den Namen. Netze mit nur einem Endpunkt sind ausgegraut.
+- "auflösen" löscht alle Leiterbahnen und Vias eines Netzes oder der
+  markierten Netze. Vor gesperrten Elementen fragt das Fenster nach. Jedes
+  Auflösen ist ein Undo-Schritt in KiCad.
+- "routen" ist sichtbar, aber noch ohne Funktion.
+
+Das Fenster nutzt Qt (PySide6). KiCad installiert es mit dem Plugin. Unter
+Linux mit X11 braucht Qt zwei Bibliotheken des Systems, die nicht überall
+vorhanden sind: `sudo apt install libxcb-cursor0 libxkbcommon-x11-0`.
+
+| Datei | Inhalt |
+| --- | --- |
+| [`plugin/digger_signals.py`](plugin/digger_signals.py) | Start des Fensters, nur ein Fenster je KiCad |
+| [`plugin/diggerrouter/signal_window.py`](plugin/diggerrouter/signal_window.py) | Fenster, Tabelle, Arbeits-Thread |
+| [`plugin/diggerrouter/signal_list.py`](plugin/diggerrouter/signal_list.py) | Zeilen, Sortierung, Filter, Texte (ohne Qt) |
+| [`plugin/diggerrouter/kicad_backend.py`](plugin/diggerrouter/kicad_backend.py) | Zugriff auf die offene Platine |
+| [`plugin/diggerrouter/actions.py`](plugin/diggerrouter/actions.py) | Auflösen in einem Undo-Schritt |
+| [`plugin/diggerrouter/kicad_theme.py`](plugin/diggerrouter/kicad_theme.py) | Farben aus dem Farbschema von KiCad |
 
 ## Versionen und Releases
 
