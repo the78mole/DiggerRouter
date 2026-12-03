@@ -1,0 +1,113 @@
+"""Zugriff der Signalliste auf die offene Platine über die IPC-API von KiCad."""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from . import actions
+from .actions import DissolveResult
+from .core import board_status
+from .kicad_board import read_board
+
+#: Wartezeit auf eine Antwort von KiCad in Millisekunden. Das Auslesen großer
+#: Platinen braucht mehrere Sekunden.
+TIMEOUT_MS = 15000
+
+IDENTIFIER = "com.github.the78mole.diggerrouter"
+
+
+class BackendUnavailable(Exception):
+    """KiCad ist nicht erreichbar oder hat keine Platine offen."""
+
+
+class BackendNoBoard(Exception):
+    """KiCad läuft, hat aber keine Platine offen."""
+
+
+class BackendBusy(Exception):
+    """KiCad kann gerade nicht antworten, zum Beispiel während der Nutzer routet."""
+
+
+def _connect() -> Any:
+    from kipy import KiCad
+
+    return KiCad(client_name=f"{IDENTIFIER}.signals", timeout_ms=TIMEOUT_MS)
+
+
+def _kipy_errors() -> tuple:
+    """Fehlerklassen von kicad-python und die Codes für "KiCad ist beschäftigt".
+
+    Ohne kicad-python (Tests mit einer Platzhalter-Verbindung) sind die
+    Klassen leer, ``except`` fängt dann nichts.
+    """
+    try:
+        from kipy.errors import ApiError
+        from kipy.errors import ConnectionError as KiCadConnectionError
+        from kipy.proto.common import ApiStatusCode
+    except ImportError:
+        return (), (), ()
+    busy = (ApiStatusCode.AS_BUSY, ApiStatusCode.AS_NOT_READY, ApiStatusCode.AS_TIMEOUT)
+    return ApiError, KiCadConnectionError, busy
+
+
+class KiCadBackend:
+    """Liest den Routing-Stand und führt Aktionen auf der Platine aus.
+
+    Die Verbindung entsteht beim ersten Zugriff, also im Arbeits-Thread des
+    Fensters, und wird nach einem Verbindungsfehler neu aufgebaut.
+    """
+
+    def __init__(self, connect: Callable[[], Any] = _connect, status: Callable[..., list] = board_status):
+        self._connect = connect
+        self._status = status
+        self._kicad: Any = None
+        #: Name der zuletzt gelesenen Platine. Daran erkennt das Fenster
+        #: einen Wechsel der Platine.
+        self.board_name: str | None = None
+
+    def _call(self, function: Callable[[Any], Any]) -> Any:
+        api_error, connection_error, busy_codes = _kipy_errors()
+        try:
+            if self._kicad is None:
+                self._kicad = self._connect()
+            board = self._kicad.get_board()
+            self.board_name = getattr(board, "name", None)
+            return function(board)
+        except connection_error as error:
+            self._kicad = None
+            raise BackendUnavailable(str(error)) from error
+        except api_error as error:
+            if error.code in busy_codes:
+                raise BackendBusy(str(error)) from error
+            if "at least one board" in str(error):
+                self.board_name = None
+                raise BackendNoBoard("In KiCad ist keine Platine offen.") from error
+            raise
+
+    def status(self) -> list[dict]:
+        return self._status(self._call(read_board))
+
+    def dissolve(self, nets: list[str], allow_locked: int) -> DissolveResult | int:
+        """Löst die Netze auf, wenn höchstens ``allow_locked`` Elemente gesperrt sind.
+
+        Sind es mehr, als der Nutzer bestätigt hat, löscht die Funktion nichts
+        und gibt die aktuelle Zahl zurück (RTE-007).
+        """
+
+        def run(board: Any) -> DissolveResult | int:
+            routing = actions.collect_routing(board, nets)
+            if routing.locked > allow_locked:
+                return routing.locked
+            return actions.dissolve(board, routing)
+
+        return self._call(run)
+
+
+def plugin_settings_path() -> str | None:
+    """Verzeichnis für Einstellungen des Plugins, wie KiCad es nennt."""
+    try:
+        from kipy import KiCad
+
+        return KiCad(timeout_ms=3000).get_plugin_settings_path(IDENTIFIER)
+    except Exception:  # noqa: BLE001 - ohne Pfad gelten die Vorgaben
+        return None

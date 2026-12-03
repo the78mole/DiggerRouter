@@ -1,0 +1,314 @@
+"""Tests für das Fenster der Signalliste.
+
+Sie brauchen wxPython und einen Bildschirm (im Workflow ``xvfb-run``). Für
+Linux gibt es wxPython nicht auf PyPI, die Tests laufen dort mit dem Python
+und dem wxPython der Distribution.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "plugin"))
+
+if os.environ.get("DIGGERROUTER_REQUIRE_WX"):
+    # Im Workflow dürfen die Tests des Fensters nicht still ausfallen.
+    import wx
+else:
+    wx = pytest.importorskip("wx")
+    if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        pytest.skip("kein Bildschirm", allow_module_level=True)
+
+from diggerrouter import signal_window  # noqa: E402
+from diggerrouter.actions import DissolveResult  # noqa: E402
+from diggerrouter.kicad_backend import BackendBusy, BackendNoBoard, BackendUnavailable  # noqa: E402
+from diggerrouter.signal_list import SORT_NAME, SORT_PROGRESS  # noqa: E402
+from diggerrouter.signal_window import CHECK, DISSOLVE, NAME, PROGRESS, ROUTE, Settings, SignalListWindow  # noqa: E402
+
+
+def net(name, connected, endpoints, state, tracks=0, locked=0):
+    return {
+        "name": name,
+        "endpoints": endpoints,
+        "connected": connected,
+        "state": state,
+        "min_length": 1_000_000 * endpoints,
+        "routed_length": 500_000 * tracks,
+        "tracks": tracks,
+        "vias": 0,
+        "locked": locked,
+    }
+
+
+NETS = [
+    net("GND", 3, 3, "routed", tracks=4),
+    net("D10", 0, 2, "unrouted"),
+    net("D2", 1, 2, "partial", tracks=1, locked=1),
+    net("NC1", 1, 1, "single"),
+]
+
+
+class FakeBackend:
+    def __init__(self, nets=NETS):
+        self.nets = [dict(n) for n in nets]
+        self.calls = []
+        self.error = None
+        self.board_name = "a.kicad_pcb"
+
+    def status(self):
+        if self.error:
+            raise self.error
+        return [dict(n) for n in self.nets]
+
+    def dissolve(self, nets, allow_locked):
+        self.calls.append((list(nets), allow_locked))
+        locked = sum(n["locked"] for n in self.nets if n["name"] in nets)
+        if locked > allow_locked:
+            return locked
+        removed = 0
+        for n in self.nets:
+            if n["name"] in nets:
+                removed += n["tracks"]
+                n.update(tracks=0, locked=0, routed_length=0, connected=0, state="unrouted")
+        return DissolveResult(removed=removed, locked=locked, nets=sorted(nets))
+
+
+@pytest.fixture(scope="module")
+def app():
+    app = wx.App(False)
+    yield app
+    app.Destroy()
+
+
+def pump(app):
+    app.ProcessPendingEvents()
+    loop = wx.GUIEventLoop()
+    active = wx.EventLoopActivator(loop)
+    while loop.Pending():
+        loop.Dispatch()
+    loop.ProcessIdle()
+    del active
+    app.ProcessPendingEvents()
+
+
+def wait_for(app, condition, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        pump(app)
+        if condition():
+            return
+        time.sleep(0.01)
+    raise AssertionError("Bedingung nicht erfüllt")
+
+
+def close(app, window):
+    if window:
+        window.Close()
+        pump(app)
+
+
+@pytest.fixture
+def window(app, monkeypatch):
+    backend = FakeBackend()
+    win = SignalListWindow(backend)
+    win.backend = backend
+    monkeypatch.setattr(win, "_show_error", lambda title, message: None)
+    wait_for(app, lambda: len(win.table.visible) == len(NETS))
+    yield win
+    close(app, win)
+
+
+def names(win):
+    return win.table.visible_names()
+
+
+def test_liste_zeigt_die_netze(app, window):
+    model = window.model
+    assert model.GetCount() == 4
+    assert names(window) == ["D2", "D10", "GND", "NC1"]
+    assert model.GetValueByRow(0, NAME).GetText() == "D2"
+    assert model.GetValueByRow(0, PROGRESS) == "1/2/0"
+    assert model.GetValueByRow(3, PROGRESS) == "1/1/1"
+    assert model.GetValueByRow(2, signal_window.MIN_LENGTH) == "3,00"
+    assert model.GetValueByRow(2, signal_window.ROUTED_LENGTH) == "2,00"
+    assert "4 Netze" in window.status.GetLabel()
+
+
+def test_knoepfe_je_zeile(app, window):
+    model = window.model
+    # "routen" kommt mit einer späteren Version.
+    assert [model.GetValueByRow(i, ROUTE) for i in range(4)] == ["0"] * 4
+    # "auflösen" nur, wo es Leiterbahnen gibt.
+    assert [model.GetValueByRow(i, DISSOLVE) for i in range(4)] == ["1", "0", "1", "0"]
+    assert not window.route_checked.IsEnabled()
+
+
+def test_haekchen_ueber_die_liste(app, window):
+    assert window.model.SetValueByRow(True, 0, CHECK)
+    assert window.table.checked_names() == ["D2"]
+    assert window.model.GetValueByRow(0, CHECK) is True
+    assert window.dissolve_checked.IsEnabled() and window.select_none.IsEnabled()
+    assert not window.model.SetValueByRow(True, 0, NAME)
+
+
+def test_sortieren_und_filtern(app, window):
+    window.sort_by(SORT_PROGRESS)
+    assert names(window) == ["D10", "D2", "GND", "NC1"]
+    window.sort_by(SORT_PROGRESS)
+    assert names(window) == ["GND", "D2", "D10", "NC1"]
+    assert window._columns[PROGRESS].GetTitle().endswith("▼")
+    window.sort_by(SORT_NAME, ascending=False)
+    assert names(window) == ["NC1", "GND", "D10", "D2"]
+    window.search.SetValue("d")
+    wait_for(app, lambda: names(window) == ["GND", "D10", "D2"])
+    window.search.SetValue("d1")
+    wait_for(app, lambda: names(window) == ["D10"])
+    assert window.model.GetCount() == 1
+
+
+def test_alle_auswaehlen_nimmt_nur_sichtbare(app, window):
+    window.search.SetValue("D")
+    wait_for(app, lambda: len(names(window)) == 3)
+    window.check(window.table.visible_names(), True)
+    assert sorted(window.table.checked_names()) == ["D10", "D2", "GND"]
+    window.search.SetValue("D1")
+    wait_for(app, lambda: len(names(window)) == 1)
+    window.check(window.table.checked_names(), False)
+    assert window.table.checked_names() == []
+    assert not window.dissolve_checked.IsEnabled()
+
+
+def test_aufloesen_aktualisiert_die_liste(app, window):
+    window.check(["GND"], True)
+    assert window.dissolve_checked.IsEnabled()
+    window.dissolve(window.table.checked_names())
+    wait_for(app, lambda: "aufgelöst" in window.message.GetLabel())
+    assert window.backend.calls == [(["GND"], 0)]
+    assert "4 Elemente" in window.message.GetLabel()
+    wait_for(app, lambda: not window.table.rows()[0].can_dissolve)
+    assert not window.dissolve_checked.IsEnabled()
+
+
+def test_gesperrte_elemente_erst_nach_rueckfrage(app, window, monkeypatch):
+    answers = []
+    monkeypatch.setattr(window, "_ask", lambda question: answers.append(question) or False)
+    window.dissolve(["D2"])
+    pump(app)
+    assert window.backend.calls == []
+    assert "D2" in answers[0]
+
+    monkeypatch.setattr(window, "_ask", lambda question: True)
+    window.dissolve(["D2"])
+    wait_for(app, lambda: "aufgelöst" in window.message.GetLabel())
+    assert window.backend.calls == [(["D2"], 1)]
+
+
+def test_rueckfrage_wenn_sperre_seit_der_letzten_abfrage_dazukam(app, window, monkeypatch):
+    for n in window.backend.nets:
+        if n["name"] == "GND":
+            n["locked"] = 2
+    asked = []
+    monkeypatch.setattr(window, "_ask", lambda question: asked.append(question) or True)
+    window.dissolve(["GND"])
+    wait_for(app, lambda: "aufgelöst" in window.message.GetLabel())
+    assert window.backend.calls == [(["GND"], 0), (["GND"], 2)]
+    assert "2 gesperrte Elemente" in asked[0]
+
+
+def test_bestaetigung_gilt_nur_fuer_die_genannte_zahl(app, window, monkeypatch):
+    asked = []
+
+    def ask(question):
+        asked.append(question)
+        if len(asked) == 1:
+            # Während der Rückfrage sperrt der Nutzer ein weiteres Element.
+            for n in window.backend.nets:
+                if n["name"] == "D2":
+                    n["locked"] = 3
+        return True
+
+    monkeypatch.setattr(window, "_ask", ask)
+    window.dissolve(["D2"])
+    wait_for(app, lambda: "aufgelöst" in window.message.GetLabel())
+    assert window.backend.calls == [(["D2"], 1), (["D2"], 3)]
+    assert len(asked) == 2 and "3 gesperrte Elemente" in asked[1]
+
+
+def test_fehler_beim_aufloesen_wird_gemeldet(app, window, monkeypatch):
+    shown = []
+    monkeypatch.setattr(window, "_show_error", lambda title, message: shown.append(message))
+    monkeypatch.setattr(window.backend, "dissolve", lambda nets, allow: (_ for _ in ()).throw(RuntimeError("kaputt")))
+    window.dissolve(["GND"])
+    wait_for(app, lambda: shown == ["kaputt"])
+    assert "fehlgeschlagen" in window.message.GetLabel()
+    assert window.model.GetValueByRow(2, DISSOLVE) == "1"
+
+
+def test_andere_platine_loescht_die_haekchen(app, window):
+    window.check(["GND"], True)
+    window._worker.refresh()
+    wait_for(app, lambda: window._timer.IsRunning())
+    assert window.table.checked_names() == ["GND"]
+    window.backend.board_name = "b.kicad_pcb"
+    window._worker.refresh()
+    wait_for(app, lambda: window.table.checked_names() == [])
+
+
+def test_liste_bleibt_stehen_wenn_kicad_beschaeftigt_ist(app, window):
+    window.backend.error = BackendBusy("busy")
+    window._worker.refresh()
+    wait_for(app, lambda: "beschäftigt" in window.status.GetLabel())
+    assert "letzten bekannten Stand" in window.status.GetLabel()
+    assert window.model.GetCount() == len(NETS)
+
+
+def test_ohne_platine_bleibt_das_fenster_offen(app, window, monkeypatch):
+    monkeypatch.setattr(signal_window, "GIVE_UP_AFTER_S", 0.0)
+    window.Show()
+    window.backend.error = BackendNoBoard("keine")
+    window._worker.refresh()
+    wait_for(app, lambda: "keine Platine" in window.status.GetLabel())
+    assert window.model.GetCount() == 0 and window.IsShown()
+    window.backend.error = None
+    window._worker.refresh()
+    wait_for(app, lambda: window.model.GetCount() == len(NETS))
+
+
+def test_fenster_schliesst_wenn_kicad_weg_bleibt(app, monkeypatch):
+    monkeypatch.setattr(signal_window, "GIVE_UP_AFTER_S", 0.05)
+    monkeypatch.setattr(signal_window, "MIN_POLL_MS", 20)
+    backend = FakeBackend()
+    backend.error = BackendUnavailable("weg")
+    win = SignalListWindow(backend)
+    win.Show()
+    wait_for(app, lambda: not win)
+
+
+def test_einstellungen_bleiben_erhalten(app, tmp_path):
+    path = tmp_path / "unter" / "signalliste.json"
+    win = SignalListWindow(FakeBackend(), settings=Settings(path))
+    assert win.on_top.GetValue() and win.HasFlag(wx.STAY_ON_TOP)
+    win.on_top.SetValue(False)
+    win._apply_on_top(False)
+    assert not win.HasFlag(wx.STAY_ON_TOP)
+    win.SetSize(wx.Rect(40, 50, 700, 400))
+    close(app, win)
+    saved = Settings(path)
+    assert saved.get("on_top") is False
+    assert saved.get("geometry")[2:] == [700, 400]
+    again = SignalListWindow(FakeBackend(), settings=saved)
+    assert not again.on_top.GetValue() and not again.HasFlag(wx.STAY_ON_TOP)
+    assert tuple(again.GetSize()) == (700, 400)
+    close(app, again)
+
+
+def test_kaputte_einstellungen_stoeren_nicht(app, tmp_path):
+    path = tmp_path / "signalliste.json"
+    path.write_text("{kaputt")
+    assert Settings(path).get("on_top", True) is True

@@ -1,0 +1,119 @@
+"""Aktion "Signalliste": öffnet das Fenster mit allen Netzen der Platine.
+
+Das Fenster läuft als eigener Prozess neben KiCad und bleibt offen, bis der
+Nutzer es schließt oder KiCad beendet wird. Ein zweiter Klick auf den Knopf
+holt das offene Fenster nach vorn, statt ein zweites zu öffnen.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import threading
+import zlib
+from multiprocessing.connection import Client, Listener
+from pathlib import Path
+
+from diggerrouter.wx_check import explain_missing_wx, wx_problem
+
+AUTHKEY = b"diggerrouter-signals"
+
+
+def instance_address() -> str:
+    """Adresse des offenen Fensters, je laufendem KiCad und Nutzer eine."""
+    socket = os.environ.get("KICAD_API_SOCKET", "")
+    suffix = f"{zlib.crc32(socket.encode('utf-8')):08x}"
+    if sys.platform == "win32":
+        return rf"\\.\pipe\diggerrouter-signals-{os.environ.get('USERNAME', 'user')}-{suffix}"
+    directory = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+    return str(Path(directory) / f"diggerrouter-signals-{os.getuid()}-{suffix}.sock")
+
+
+def raise_running(address: str) -> bool:
+    """Holt ein schon offenes Fenster nach vorn. Falsch, wenn keines antwortet."""
+    try:
+        with Client(address, authkey=AUTHKEY) as connection:
+            connection.send("raise")
+        return True
+    except (OSError, EOFError, ValueError):
+        return False
+
+
+def listen(address: str) -> Listener | None:
+    if sys.platform != "win32":
+        try:
+            os.unlink(address)  # Rest eines Fensters, das nicht mehr antwortet.
+        except OSError:
+            pass
+    try:
+        return Listener(address, authkey=AUTHKEY)
+    except OSError:
+        return None
+
+
+def serve(listener: Listener, on_raise) -> None:
+    """Wartet im Hintergrund auf weitere Starts der Aktion."""
+
+    def loop() -> None:
+        while True:
+            try:
+                with listener.accept() as connection:
+                    if connection.recv() == "raise":
+                        on_raise()
+            except EOFError:
+                continue
+            except OSError:
+                return  # geschlossen
+            except Exception:  # noqa: BLE001 - falsche Gegenstelle, weiter warten
+                continue
+
+    threading.Thread(target=loop, name="diggerrouter-instance", daemon=True).start()
+
+
+def main() -> int:
+    problem = wx_problem()
+    if problem:
+        explain_missing_wx(problem)
+        return 1
+
+    address = instance_address()
+    if raise_running(address):
+        return 0
+    listener = listen(address)
+    if listener is None and raise_running(address):
+        # Ein gleichzeitiger zweiter Start war schneller.
+        return 0
+
+    import wx
+
+    from diggerrouter.kicad_backend import KiCadBackend, plugin_settings_path
+    from diggerrouter.kicad_theme import config_dir_from_settings_path, load_theme
+    from diggerrouter.signal_window import Settings, SignalListWindow
+
+    app = wx.App(False)
+    app.SetAppName("DiggerRouter")
+
+    settings_path = plugin_settings_path()
+    settings = Settings(Path(settings_path) / "signalliste.json" if settings_path else None)
+    theme = load_theme(config_dir_from_settings_path(settings_path))
+    window = SignalListWindow(KiCadBackend(), theme, settings)
+
+    def bring_to_front() -> None:
+        if window:
+            window.Iconize(False)
+            window.Show()
+            window.Raise()
+            window.RequestUserAttention()
+
+    if listener is not None:
+        serve(listener, lambda: wx.CallAfter(bring_to_front))
+    window.Show()
+    app.MainLoop()
+    if listener is not None:
+        listener.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

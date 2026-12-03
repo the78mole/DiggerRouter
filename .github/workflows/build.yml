@@ -76,6 +76,15 @@ jobs:
         # Die Tests des Protokolls starten den gebauten Kern. Fehlt er, schlagen
         # sie im Workflow fehl, statt übersprungen zu werden.
         run: pytest tests
+      - name: wxPython der Distribution für die Tests des Fensters
+        # Für Linux gibt es wxPython nicht auf PyPI. Die Tests des Fensters
+        # laufen deshalb mit dem Python der Distribution, so wie das Plugin
+        # unter Linux auch.
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-wxgtk4.0 python3-pytest xvfb
+      - name: Tests des Fensters
+        env:
+          DIGGERROUTER_REQUIRE_WX: "1"
+        run: xvfb-run -a /usr/bin/python3 -m pytest tests/test_signal_window.py
 
   core:
     name: Routing-Kern (${{ matrix.platform }})

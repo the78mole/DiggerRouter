@@ -1,0 +1,688 @@
+"""Fenster "Signalliste": alle Netze der Platine mit ihrem Routing-Stand.
+
+Das Plugin läuft als eigener Prozess neben KiCad. Das Fenster ist damit von
+selbst nicht-modal, bleibt offen und lässt sich frei verschieben (SIG-001 bis
+SIG-003). Alle Zugriffe auf KiCad laufen in einem eigenen Thread, damit das
+Fenster bedienbar bleibt (SIG-006). Die IPC-API meldet keine Änderungen, das
+Fenster fragt die Platine deshalb in kurzen Abständen neu ab (SIG-004).
+
+Die Oberfläche nutzt wxPython wie KiCad selbst. Was ohne Oberfläche
+auskommt, steht in ``signal_list.py``.
+"""
+
+from __future__ import annotations
+
+import json
+import queue
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Protocol
+
+import wx
+import wx.dataview as dv
+
+from . import signal_list
+from .actions import DissolveResult
+from .kicad_backend import BackendBusy, BackendNoBoard, BackendUnavailable
+from .kicad_theme import Theme
+from .signal_list import NetTable, Row
+
+CHECK, NAME, PROGRESS, MIN_LENGTH, ROUTED_LENGTH, ROUTE, DISSOLVE = range(7)
+HEADERS = ["", "Netz", "Verbunden", "Minimal [mm]", "Geroutet [mm]", "", ""]
+
+#: Spalten, nach denen ein Klick auf den Spaltenkopf sortiert.
+SORT_COLUMNS = {
+    CHECK: signal_list.SORT_CHECK,
+    NAME: signal_list.SORT_NAME,
+    PROGRESS: signal_list.SORT_PROGRESS,
+    MIN_LENGTH: signal_list.SORT_MIN_LENGTH,
+    ROUTED_LENGTH: signal_list.SORT_ROUTED_LENGTH,
+}
+
+#: Kürzester Abstand zwischen zwei Abfragen der Platine in Millisekunden.
+MIN_POLL_MS = 1000
+#: Die Pause ist mindestens so viele Male so lang wie die Abfrage selbst.
+POLL_FACTOR = 4
+#: Nach so vielen Sekunden ohne Verbindung zu KiCad schließt sich das Fenster.
+GIVE_UP_AFTER_S = 30.0
+
+ROUTE_PENDING_HINT = "Das Routen folgt in einer späteren Version."
+
+
+class Backend(Protocol):
+    """Zugriff auf die Platine. Läuft im Arbeits-Thread."""
+
+    def status(self) -> list[dict]:
+        """Routing-Stand je Netz, wie ihn der Kern liefert."""
+
+    def dissolve(self, nets: list[str], allow_locked: int) -> DissolveResult | int:
+        """Löst die Netze auf.
+
+        ``allow_locked`` ist die Zahl gesperrter Elemente, deren Löschen der
+        Nutzer bestätigt hat. Sind mehr betroffen, löscht die Funktion nichts
+        und gibt die aktuelle Zahl zurück (RTE-007).
+        """
+
+
+@dataclass
+class Failure:
+    message: str
+    #: KiCad ist nicht erreichbar (im Unterschied zu beschäftigt oder Fehler).
+    unavailable: bool = False
+    #: KiCad läuft, hat aber keine Platine offen.
+    no_board: bool = False
+
+
+def failure_from(error: Exception) -> Failure:
+    if isinstance(error, BackendUnavailable):
+        return Failure("KiCad ist nicht erreichbar.", unavailable=True)
+    if isinstance(error, BackendNoBoard):
+        return Failure("In KiCad ist keine Platine offen.", no_board=True)
+    if isinstance(error, BackendBusy):
+        return Failure("KiCad ist beschäftigt.")
+    return Failure(str(error) or type(error).__name__)
+
+
+class Worker:
+    """Führt Abfragen und Aktionen nacheinander in einem eigenen Thread aus.
+
+    Ergebnisse gehen mit ``wx.CallAfter`` zurück an das Fenster.
+    """
+
+    def __init__(self, backend: Backend, window: "SignalListWindow"):
+        self._backend = backend
+        self._window = window
+        self._jobs: queue.Queue = queue.Queue()
+        self._refresh_pending = False
+        self._stopped = False
+        self._thread = threading.Thread(target=self._run, name="diggerrouter-kicad", daemon=True)
+        self._thread.start()
+
+    def refresh(self) -> None:
+        if not self._refresh_pending:
+            self._refresh_pending = True
+            self._jobs.put(self._refresh)
+
+    def dissolve(self, nets: list[str], allow_locked: int) -> None:
+        self._jobs.put(lambda: self._dissolve(list(nets), allow_locked))
+
+    def stop(self) -> None:
+        """Wartet, bis die laufende Aufgabe beendet ist, und beendet den Thread."""
+        self._stopped = True
+        self._jobs.put(None)
+        self._thread.join()
+
+    def _run(self) -> None:
+        while True:
+            job = self._jobs.get()
+            if job is None:
+                return
+            if not self._stopped:
+                job()
+
+    def _deliver(self, function: Callable, *args) -> None:
+        if not self._stopped:
+            wx.CallAfter(self._call, function, *args)
+
+    def _call(self, function: Callable, *args) -> None:
+        if not self._stopped:
+            function(*args)
+
+    def _refresh(self) -> None:
+        self._refresh_pending = False
+        started = time.monotonic()
+        try:
+            rows = signal_list.rows_from_status(self._backend.status())
+        except Exception as error:  # noqa: BLE001 - jede Ursache wird angezeigt
+            self._deliver(self._window.on_refresh_failed, failure_from(error))
+            return
+        board = getattr(self._backend, "board_name", None)
+        self._deliver(self._window.on_refreshed, rows, time.monotonic() - started, board)
+
+    def _dissolve(self, nets: list[str], allow_locked: int) -> None:
+        try:
+            result = self._backend.dissolve(nets, allow_locked)
+        except Exception as error:  # noqa: BLE001
+            self._deliver(self._window.on_action_failed, failure_from(error))
+            return
+        if isinstance(result, int):
+            self._deliver(self._window.on_confirmation_needed, nets, result)
+        else:
+            self._deliver(self._window.on_dissolved, result)
+
+
+def _colour(color: tuple) -> wx.Colour:
+    return wx.Colour(*color)
+
+
+def state_bitmaps(theme: Theme, size: int = 16) -> dict[str, wx.BitmapBundle]:
+    """Zeichen je Routing-Stand: leerer, halber und voller Kreis (SIG-018)."""
+    outline = wx.SystemSettings.GetColour(wx.SYS_COLOUR_WINDOWTEXT)
+    fill = _colour(theme.copper_front)
+    bitmaps = {}
+    states = ((signal_list.SINGLE, None), (signal_list.UNROUTED, 0), (signal_list.PARTIAL, 1), (signal_list.ROUTED, 2))
+    for state, share in states:
+        bitmap = wx.Bitmap(size, size, 32)
+        bitmap.UseAlpha()
+        dc = wx.MemoryDC(bitmap)
+        gc = wx.GraphicsContext.Create(dc)
+        gc.SetAntialiasMode(wx.ANTIALIAS_DEFAULT)
+        if share is not None:
+            radius = size / 2 - 2
+            centre = size / 2
+            if share:
+                gc.SetBrush(wx.Brush(fill))
+                gc.SetPen(wx.TRANSPARENT_PEN)
+                path = gc.CreatePath()
+                if share == 2:
+                    path.AddCircle(centre, centre, radius)
+                else:
+                    # Linke Hälfte gefüllt.
+                    path.MoveToPoint(centre, centre - radius)
+                    path.AddArc(centre, centre, radius, -1.5708, 1.5708, False)
+                    path.CloseSubpath()
+                gc.FillPath(path)
+            gc.SetBrush(wx.TRANSPARENT_BRUSH)
+            gc.SetPen(gc.CreatePen(wx.GraphicsPenInfo(fill if share == 2 else outline).Width(1.5)))
+            gc.DrawEllipse(centre - radius, centre - radius, 2 * radius, 2 * radius)
+        del gc
+        dc.SelectObject(wx.NullBitmap)
+        bitmaps[state] = wx.BitmapBundle.FromBitmap(bitmap)
+    return bitmaps
+
+
+class NetListModel(dv.DataViewIndexListModel):
+    """Zeigt die sichtbaren Zeilen einer ``NetTable`` in der Liste an."""
+
+    def __init__(self, table: NetTable, bitmaps: dict[str, wx.BitmapBundle], is_busy: Callable[[], bool]):
+        super().__init__(0)
+        self.table = table
+        self._bitmaps = bitmaps
+        self._is_busy = is_busy
+        #: Wird nach jeder Änderung eines Häkchens gerufen.
+        self.on_check: Callable[[], None] = lambda: None
+
+        self._shown: list[Row] = []
+        self._shown_checked: list[bool] = []
+
+    def refresh(self) -> None:
+        """Bringt die Liste auf den Stand der sichtbaren Zeilen.
+
+        Stehen dieselben Netze in derselben Reihenfolge da, ändern sich nur
+        einzelne Zeilen. Auswahl und Position der Liste bleiben dann erhalten.
+        """
+        visible = list(self.table.visible)
+        checked = [self.table.is_checked(row.name) for row in visible]
+        if [row.name for row in visible] == [row.name for row in self._shown]:
+            old = list(zip(self._shown, self._shown_checked))
+            self._shown, self._shown_checked = visible, checked
+            for index, state in enumerate(zip(visible, checked)):
+                if state != old[index]:
+                    self.RowChanged(index)
+        else:
+            self._shown, self._shown_checked = visible, checked
+            self.Reset(len(visible))
+
+    def row(self, index: int) -> Row | None:
+        return self.table.visible[index] if 0 <= index < len(self.table.visible) else None
+
+    # -- Schnittstelle von wxPython ---------------------------------------
+
+    def GetColumnCount(self) -> int:  # noqa: N802
+        return len(HEADERS)
+
+    def GetColumnType(self, col: int) -> str:  # noqa: N802
+        if col == CHECK:
+            return "bool"
+        if col == NAME:
+            return "wxDataViewIconText"
+        return "string"
+
+    def GetCount(self) -> int:  # noqa: N802
+        return len(self.table.visible)
+
+    def GetValueByRow(self, index: int, col: int):  # noqa: N802
+        row = self.row(index)
+        if row is None:
+            return False if col == CHECK else (dv.DataViewIconText("") if col == NAME else "")
+        if col == CHECK:
+            return self.table.is_checked(row.name)
+        if col == NAME:
+            return dv.DataViewIconText(signal_list.display_name(row.name), self._bitmaps[row.state])
+        if col == PROGRESS:
+            return f"{row.connected}/{row.endpoints}/{int(row.is_single)}"
+        if col == MIN_LENGTH:
+            return signal_list.format_length(row.min_length)
+        if col == ROUTED_LENGTH:
+            return signal_list.format_length(row.routed_length)
+        if col == ROUTE:
+            return "0"
+        return "1" if row.can_dissolve and not self._is_busy() else "0"
+
+    def SetValueByRow(self, value, index: int, col: int) -> bool:  # noqa: N802
+        row = self.row(index)
+        if row is None or col != CHECK:
+            return False
+        self.table.set_checked([row.name], bool(value))
+        if index < len(self._shown_checked):
+            self._shown_checked[index] = bool(value)
+        self.on_check()
+        return True
+
+    def GetAttrByRow(self, index: int, col: int, attr: dv.DataViewItemAttr) -> bool:  # noqa: N802
+        row = self.row(index)
+        if row is None:
+            return False
+        if row.is_single:
+            # Netze mit nur einem Endpunkt sind ausgegraut (SIG-011).
+            attr.SetColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_GRAYTEXT))
+            return True
+        if row.state == signal_list.PARTIAL and col == NAME:
+            attr.SetBold(True)
+            return True
+        return False
+
+
+class ProgressRenderer(dv.DataViewCustomRenderer):
+    """Kleiner Fortschrittsbalken mit der Beschriftung ``x/y`` (SIG-015 bis SIG-017)."""
+
+    def __init__(self, theme: Theme):
+        super().__init__("string", dv.DATAVIEW_CELL_INERT, wx.ALIGN_CENTER)
+        self._theme = theme
+        self._value = "0/0/0"
+
+    def SetValue(self, value) -> bool:  # noqa: N802
+        self._value = str(value)
+        return True
+
+    def GetValue(self):  # noqa: N802
+        return self._value
+
+    def GetSize(self) -> wx.Size:  # noqa: N802
+        return wx.Size(110, -1)
+
+    def Render(self, rect: wx.Rect, dc: wx.DC, state: int) -> bool:  # noqa: N802
+        try:
+            connected, endpoints, single = (int(part) for part in self._value.split("/"))
+        except ValueError:
+            return True
+        fraction = connected / endpoints if endpoints else 0.0
+        bar = wx.Rect(rect.x + 2, rect.y + 2, max(rect.width - 4, 1), max(rect.height - 4, 1))
+        fill = self._theme.copper_front
+        background = self._theme.background
+        text = self._theme.text
+        if single:
+            # Ausgegraut: Farben zum Hintergrund der Liste hin mischen.
+            base = wx.SystemSettings.GetColour(wx.SYS_COLOUR_LISTBOX)
+            mix = lambda c: tuple(round(0.35 * a + 0.65 * b) for a, b in zip(c, base.Get()[:3]))  # noqa: E731
+            fill, background, text = mix(fill), mix(background), mix(text)
+        dc.SetPen(wx.TRANSPARENT_PEN)
+        dc.SetBrush(wx.Brush(_colour(background)))
+        dc.DrawRectangle(bar)
+        # Der Balken wächst von links nach rechts.
+        dc.SetBrush(wx.Brush(_colour(fill)))
+        dc.DrawRectangle(bar.x, bar.y, round(bar.width * fraction), bar.height)
+        dc.SetBrush(wx.TRANSPARENT_BRUSH)
+        dc.SetPen(wx.Pen(_colour(fill)))
+        dc.DrawRectangle(bar)
+        label = f"{connected}/{endpoints}"
+        dc.SetFont(dc.GetFont().Bold())
+        dc.SetTextForeground(_colour(text))
+        width, height = dc.GetTextExtent(label)
+        dc.DrawText(label, bar.x + (bar.width - width) // 2, bar.y + (bar.height - height) // 2)
+        return True
+
+
+class ButtonRenderer(dv.DataViewCustomRenderer):
+    """Ein Knopf in jeder Zeile (SIG-021, SIG-022)."""
+
+    def __init__(self, label: str, on_click: Callable[[int], None], owner: dv.DataViewCtrl):
+        super().__init__("string", dv.DATAVIEW_CELL_ACTIVATABLE, wx.ALIGN_CENTER)
+        self._label = label
+        self._on_click = on_click
+        self._owner = owner
+        self._enabled = False
+
+    def SetValue(self, value) -> bool:  # noqa: N802
+        self._enabled = str(value) == "1"
+        return True
+
+    def GetValue(self):  # noqa: N802
+        return "1" if self._enabled else "0"
+
+    def GetSize(self) -> wx.Size:  # noqa: N802
+        width, height = self._owner.GetTextExtent(self._label)
+        return wx.Size(width + 24, height + 8)
+
+    def Render(self, rect: wx.Rect, dc: wx.DC, state: int) -> bool:  # noqa: N802
+        button = wx.Rect(rect.x + 1, rect.y + 1, max(rect.width - 2, 1), max(rect.height - 2, 1))
+        flags = 0 if self._enabled else wx.CONTROL_DISABLED
+        wx.RendererNative.Get().DrawPushButton(self._owner, dc, button, flags)
+        colour = wx.SYS_COLOUR_BTNTEXT if self._enabled else wx.SYS_COLOUR_GRAYTEXT
+        dc.SetFont(self._owner.GetFont())
+        dc.SetTextForeground(wx.SystemSettings.GetColour(colour))
+        width, height = dc.GetTextExtent(self._label)
+        dc.DrawText(self._label, button.x + (button.width - width) // 2, button.y + (button.height - height) // 2)
+        return True
+
+    def ActivateCell(self, cell, model, item, col, mouseEvent) -> bool:  # noqa: N802, N803
+        row = model.GetRow(item)
+        if model.GetValueByRow(row, col) != "1":
+            return False
+        # Erst nach dem Ereignis handeln: Die Aktion kann die Liste ändern.
+        wx.CallAfter(self._on_click, row)
+        return True
+
+
+class Settings:
+    """Größe, Position und "Im Vordergrund halten" des Fensters in einer Datei."""
+
+    def __init__(self, path: Path | str | None):
+        self._path = Path(path) if path else None
+        self._data: dict = {}
+        if self._path is not None:
+            try:
+                data = json.loads(self._path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                data = {}
+            self._data = data if isinstance(data, dict) else {}
+
+    def get(self, key: str, default=None):
+        return self._data.get(key, default)
+
+    def set(self, key: str, value) -> None:
+        self._data[key] = value
+
+    def save(self) -> None:
+        if self._path is None:
+            return
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            self._path.write_text(json.dumps(self._data, indent=2), encoding="utf-8")
+        except OSError:
+            pass  # Einstellungen sind nicht wichtig genug für eine Meldung.
+
+
+class SignalListWindow(wx.Frame):
+    """Das Fenster mit Suchfeld, Liste und den Knöpfen für markierte Netze."""
+
+    def __init__(self, backend: Backend, theme: Theme | None = None, settings: Settings | None = None):
+        self._settings = settings or Settings(None)
+        on_top = bool(self._settings.get("on_top", True))
+        style = wx.DEFAULT_FRAME_STYLE | (wx.STAY_ON_TOP if on_top else 0)
+        super().__init__(None, title="DiggerRouter: Signalliste", style=style)
+        self._theme = theme or Theme()
+        self._busy = False
+        self._closing = False
+        self._unavailable_since: float | None = None
+        #: Name der Platine, zu der Liste und Häkchen gehören.
+        self._board: object = None
+
+        panel = wx.Panel(self)
+        self.table = NetTable()
+        self.model = NetListModel(self.table, state_bitmaps(self._theme), lambda: self._busy)
+        self.model.on_check = self._update_buttons
+
+        self.search = wx.SearchCtrl(panel, style=wx.TE_PROCESS_ENTER)
+        self.search.SetDescriptiveText("Netze suchen")
+        self.search.ShowCancelButton(True)
+        self.search.Bind(wx.EVT_TEXT, self._on_search)
+        self.search.Bind(wx.EVT_SEARCHCTRL_CANCEL_BTN, lambda event: self.search.SetValue(""))
+
+        self.on_top = wx.CheckBox(panel, label="Im Vordergrund halten")
+        self.on_top.SetToolTip("Das Fenster bleibt über dem PCB-Editor sichtbar.")
+        self.on_top.SetValue(on_top)
+        self.on_top.Bind(wx.EVT_CHECKBOX, lambda event: self._apply_on_top(self.on_top.GetValue()))
+
+        self.list = dv.DataViewCtrl(panel, style=dv.DV_ROW_LINES | dv.DV_MULTIPLE)
+        self.list.AssociateModel(self.model)
+        self._columns: dict[int, dv.DataViewColumn] = {}
+        self._add_columns()
+        self.list.Bind(dv.EVT_DATAVIEW_COLUMN_HEADER_CLICK, self._on_header_click)
+        self._show_sort()
+
+        self.select_all = wx.Button(panel, label="alle auswählen")
+        self.select_none = wx.Button(panel, label="keine auswählen")
+        self.route_checked = wx.Button(panel, label="routen")
+        self.route_checked.Disable()
+        self.route_checked.SetToolTip(ROUTE_PENDING_HINT)
+        self.dissolve_checked = wx.Button(panel, label="auflösen")
+        self.dissolve_checked.SetToolTip("Löscht alle Leiterbahnen und Vias der markierten Netze.")
+        self.select_all.Bind(wx.EVT_BUTTON, lambda event: self.check(self.table.visible_names(), True))
+        self.select_none.Bind(wx.EVT_BUTTON, lambda event: self.check(self.table.checked_names(), False))
+        self.dissolve_checked.Bind(wx.EVT_BUTTON, lambda event: self.dissolve(self.table.checked_names()))
+
+        #: Rückmeldung zur letzten Aktion (UR-011).
+        self.message = wx.StaticText(panel, label="")
+        self.message.Hide()
+        #: Überblick über die Netze oder der Grund, warum er fehlt.
+        self.status = wx.StaticText(panel, label="Lese die Platine …")
+
+        top = wx.BoxSizer(wx.HORIZONTAL)
+        top.Add(self.search, 1, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
+        top.Add(self.on_top, 0, wx.ALIGN_CENTER_VERTICAL)
+        bottom = wx.BoxSizer(wx.HORIZONTAL)
+        bottom.Add(self.select_all, 0, wx.RIGHT, 6)
+        bottom.Add(self.select_none, 0)
+        bottom.AddStretchSpacer(1)
+        bottom.Add(wx.StaticText(panel, label="Markierte Netze:"), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+        bottom.Add(self.route_checked, 0, wx.RIGHT, 6)
+        bottom.Add(self.dissolve_checked, 0)
+        layout = wx.BoxSizer(wx.VERTICAL)
+        layout.Add(top, 0, wx.EXPAND | wx.ALL, 8)
+        layout.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
+        layout.Add(bottom, 0, wx.EXPAND | wx.ALL, 8)
+        layout.Add(self.message, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        layout.Add(self.status, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        panel.SetSizer(layout)
+        self._panel = panel
+
+        self.SetSize(self.FromDIP(wx.Size(840, 560)))
+        self._restore_geometry()
+
+        self._timer = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, lambda event: self._worker.refresh(), self._timer)
+        self.Bind(wx.EVT_CLOSE, self._on_close)
+
+        self._worker = Worker(backend, self)
+        self._update_buttons()
+        self._worker.refresh()
+
+    # -- Aufbau ---------------------------------------------------------
+
+    def _add_columns(self) -> None:
+        dip = lambda width: self.FromDIP(width)  # noqa: E731
+        add = self._columns.__setitem__
+        add(CHECK, self.list.AppendToggleColumn("", CHECK, dv.DATAVIEW_CELL_ACTIVATABLE, dip(36), wx.ALIGN_CENTER))
+        add(NAME, self.list.AppendIconTextColumn(HEADERS[NAME], NAME, width=dip(220)))
+        progress = dv.DataViewColumn(HEADERS[PROGRESS], ProgressRenderer(self._theme), PROGRESS, dip(120), wx.ALIGN_CENTER)
+        self.list.AppendColumn(progress)
+        add(PROGRESS, progress)
+        for col in (MIN_LENGTH, ROUTED_LENGTH):
+            add(col, self.list.AppendTextColumn(HEADERS[col], col, width=dip(110), align=wx.ALIGN_RIGHT))
+        route = ButtonRenderer("routen", lambda index: None, self.list)
+        dissolve = ButtonRenderer("auflösen", self._on_row_dissolve, self.list)
+        for col, renderer in ((ROUTE, route), (DISSOLVE, dissolve)):
+            column = dv.DataViewColumn("", renderer, col, dip(90), wx.ALIGN_CENTER, 0)
+            self.list.AppendColumn(column)
+            add(col, column)
+
+    def _show_sort(self) -> None:
+        """Zeigt Spalte und Richtung der Sortierung im Spaltenkopf."""
+        for col, key in SORT_COLUMNS.items():
+            title = HEADERS[col]
+            if key == self.table.sort_column:
+                title = f"{title} {'▲' if self.table.ascending else '▼'}".strip()
+            self._columns[col].SetTitle(title)
+
+    # -- Einstellungen ----------------------------------------------------
+
+    def _restore_geometry(self) -> None:
+        geometry = self._settings.get("geometry")
+        if isinstance(geometry, list) and len(geometry) == 4 and all(isinstance(v, int) for v in geometry):
+            rect = wx.Rect(*geometry)
+            # Nur übernehmen, wenn das Fenster noch auf einem Bildschirm liegt.
+            if rect.width > 200 and rect.height > 150 and wx.Display.GetFromPoint(rect.GetTopLeft()) != wx.NOT_FOUND:
+                self.SetSize(rect)
+                return
+        self.CentreOnScreen()
+
+    def _apply_on_top(self, on_top: bool) -> None:
+        style = self.GetWindowStyle()
+        self.SetWindowStyle(style | wx.STAY_ON_TOP if on_top else style & ~wx.STAY_ON_TOP)
+
+    def _on_close(self, event: wx.CloseEvent) -> None:
+        if self._closing:
+            return
+        self._closing = True
+        if not self.IsIconized() and not self.IsMaximized():
+            self._settings.set("geometry", list(self.GetRect().Get()))
+        self._settings.set("on_top", self.on_top.GetValue())
+        self._settings.save()
+        self._timer.Stop()
+        # Das Fenster verschwindet sofort. Zerstört wird es erst, wenn die
+        # laufende Abfrage oder Aktion in KiCad beendet ist.
+        self.Hide()
+        self._worker.stop()
+        self.Destroy()
+
+    # -- Liste ------------------------------------------------------------
+
+    def _refresh_list(self) -> None:
+        self.model.refresh()
+        self._update_buttons()
+
+    def _on_search(self, event: wx.CommandEvent) -> None:
+        if self.table.set_search(self.search.GetValue()):
+            self._refresh_list()
+
+    def _on_header_click(self, event: dv.DataViewEvent) -> None:
+        column = event.GetDataViewColumn()
+        key = SORT_COLUMNS.get(column.GetModelColumn()) if column else None
+        if key is not None:
+            self.sort_by(key)
+
+    def sort_by(self, key: str, ascending: bool | None = None) -> None:
+        self.table.sort_by(key, ascending)
+        self._show_sort()
+        self._refresh_list()
+
+    def check(self, names: list[str], checked: bool) -> None:
+        self.table.set_checked(names, checked)
+        self._refresh_list()
+
+    def _on_row_dissolve(self, index: int) -> None:
+        row = self.model.row(index)
+        if row is not None:
+            self.dissolve([row.name])
+
+    # -- Aktualisierung ---------------------------------------------------
+
+    def on_refreshed(self, rows: list, duration: float, board: object = None) -> None:
+        self._unavailable_since = None
+        if board != self._board:
+            # Eine andere Platine: Häkchen gelten nicht für deren Netze.
+            self._board = board
+            self.table.clear_checked()
+        self.table.set_rows(rows)
+        self.model.refresh()
+        self.status.SetLabel(signal_list.summary(rows))
+        self._update_buttons()
+        self._timer.StartOnce(max(MIN_POLL_MS, round(duration * 1000 * POLL_FACTOR)))
+
+    def on_refresh_failed(self, failure: Failure) -> None:
+        if failure.no_board:
+            self._unavailable_since = None
+            self._board = None
+            self.table.set_rows([])
+            self._refresh_list()
+            self.status.SetLabel(failure.message)
+            self._timer.StartOnce(MIN_POLL_MS)
+            return
+        if failure.unavailable:
+            now = time.monotonic()
+            if self._unavailable_since is None:
+                self._unavailable_since = now
+            elif now - self._unavailable_since > GIVE_UP_AFTER_S:
+                # KiCad ist beendet: Das Fenster hat nichts mehr anzuzeigen.
+                self.Close()
+                return
+        text = failure.message
+        if self.table.rows():
+            text += " Die Liste zeigt den letzten bekannten Stand."
+        self.status.SetLabel(text)
+        self._timer.StartOnce(MIN_POLL_MS)
+
+    # -- Aktionen ---------------------------------------------------------
+
+    def _set_busy(self, busy: bool, text: str = "") -> None:
+        self._busy = busy
+        self.message.SetLabel(text)
+        self.message.Show(bool(text))
+        self._panel.Layout()
+        self._update_buttons()
+        # Die Knöpfe in den Zeilen hängen davon ab, ob gerade eine Aktion läuft.
+        for index in range(len(self.table.visible)):
+            self.model.RowValueChanged(index, DISSOLVE)
+
+    def _update_buttons(self) -> None:
+        checked = self.table.checked_rows()
+        self.dissolve_checked.Enable(not self._busy and any(row.can_dissolve for row in checked))
+        self.select_all.Enable(bool(self.table.visible))
+        self.select_none.Enable(bool(checked))
+
+    def dissolve(self, names: list[str], confirmed: int | None = None) -> None:
+        """Löst die Netze auf, nach Rückfrage bei gesperrten Elementen (RTE-007)."""
+        rows = {row.name: row for row in self.table.rows()}
+        targets = [rows[name] for name in names if name in rows and rows[name].can_dissolve]
+        if not targets or self._busy:
+            return
+        if confirmed is None:
+            # Die Bestätigung gilt für die Zahl gesperrter Elemente, die die
+            # Rückfrage genannt hat. Kommen danach welche dazu, fragt das
+            # Fenster erneut.
+            question = signal_list.locked_question(targets)
+            if question is not None and not self._ask(question):
+                return
+            confirmed = sum(row.locked for row in targets) if question is not None else 0
+        label = signal_list.display_name(targets[0].name) if len(targets) == 1 else f"{len(targets)} Netze"
+        self._set_busy(True, f"Löse {label} auf …")
+        self._worker.dissolve([row.name for row in targets], confirmed)
+
+    def _ask(self, question: str) -> bool:
+        dialog = wx.MessageDialog(
+            self, question, "Gesperrte Elemente löschen?", wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING
+        )
+        dialog.SetYesNoLabels("Löschen", "Abbrechen")
+        try:
+            return dialog.ShowModal() == wx.ID_YES
+        finally:
+            dialog.Destroy()
+
+    def on_confirmation_needed(self, names: list, locked: int) -> None:
+        # Seit der letzten Abfrage sind gesperrte Elemente dazugekommen.
+        self._set_busy(False)
+        elements = "ein gesperrtes Element" if locked == 1 else f"{locked} gesperrte Elemente"
+        if self._ask(f"Die gewählten Netze enthalten {elements}. Auch diese löschen?"):
+            self.dissolve(names, confirmed=locked)
+
+    def on_dissolved(self, result: DissolveResult) -> None:
+        if result.removed == 0:
+            text = "Es gab nichts aufzulösen."
+        else:
+            nets = signal_list.display_name(result.nets[0]) if len(result.nets) == 1 else f"{len(result.nets)} Netze"
+            elements = "1 Element" if result.removed == 1 else f"{result.removed} Elemente"
+            text = f"{nets} aufgelöst: {elements} gelöscht. Rückgängig mit Strg+Z im PCB-Editor."
+        self._set_busy(False, text)
+        self._timer.Stop()
+        self._worker.refresh()
+
+    def on_action_failed(self, failure: Failure) -> None:
+        # Der Nutzer muss erfahren, wenn eine Aktion nicht ausgeführt wurde (UR-011).
+        self._set_busy(False, f"Auflösen fehlgeschlagen: {failure.message}")
+        self._show_error("Auflösen fehlgeschlagen", failure.message)
+
+    def _show_error(self, title: str, message: str) -> None:
+        wx.MessageBox(message, title, wx.OK | wx.ICON_ERROR, self)
