@@ -1,7 +1,7 @@
 """Inhalt der Signalliste ohne Bedienoberfläche: Zeilen, Sortierung, Filter.
 
 Das Fenster in ``signal_window.py`` zeigt diese Zeilen an. Die Logik steht
-hier getrennt, damit sie sich ohne Qt und ohne KiCad prüfen lässt.
+hier getrennt, damit sie sich ohne wxPython und ohne KiCad prüfen lässt.
 """
 
 from __future__ import annotations
@@ -166,3 +166,103 @@ def locked_question(rows: Iterable[Row]) -> str | None:
         where = f"Die Netze {names} enthalten"
     count = "eine" if total == 1 else str(total)
     return f"{where} {count} {elements}. Auch diese löschen?"
+
+
+#: Sortierbare Spalten der Liste.
+SORT_CHECK, SORT_NAME, SORT_PROGRESS, SORT_MIN_LENGTH, SORT_ROUTED_LENGTH = (
+    "check",
+    "name",
+    "progress",
+    "min_length",
+    "routed_length",
+)
+
+
+class NetTable:
+    """Die sichtbaren Zeilen der Liste: gefiltert, sortiert, mit Häkchen (SIG-012).
+
+    Die Klasse kennt keine Bedienoberfläche. Das Fenster zeigt ``visible`` an.
+    """
+
+    def __init__(self) -> None:
+        self._rows: list[Row] = []
+        self._checked: set[str] = set()
+        self._search = ""
+        self.sort_column = SORT_NAME
+        self.ascending = True
+        self.visible: list[Row] = []
+
+    # -- Inhalt ---------------------------------------------------------
+
+    def rows(self) -> list[Row]:
+        return list(self._rows)
+
+    def set_rows(self, rows: Iterable[Row]) -> bool:
+        """Übernimmt einen neuen Stand. Häkchen bleiben am Netz hängen.
+
+        Gibt zurück, ob sich die sichtbaren Zeilen geändert haben.
+        """
+        self._rows = list(rows)
+        self._checked &= {row.name for row in self._rows}
+        return self._update()
+
+    def set_search(self, text: str) -> bool:
+        self._search = text
+        return self._update()
+
+    def sort_by(self, column: str, ascending: bool | None = None) -> bool:
+        """Sortiert nach der Spalte. Ohne Richtung dreht ein zweiter Aufruf sie um."""
+        if ascending is None:
+            ascending = not self.ascending if column == self.sort_column else True
+        self.sort_column, self.ascending = column, ascending
+        return self._update()
+
+    # -- Häkchen --------------------------------------------------------
+
+    def is_checked(self, name: str) -> bool:
+        return name in self._checked
+
+    def checked_names(self) -> list[str]:
+        return [row.name for row in self._rows if row.name in self._checked]
+
+    def checked_rows(self) -> list[Row]:
+        return [row for row in self._rows if row.name in self._checked]
+
+    def set_checked(self, names: Iterable[str], checked: bool) -> None:
+        if checked:
+            self._checked |= set(names) & {row.name for row in self._rows}
+        else:
+            self._checked -= set(names)
+        if self.sort_column == SORT_CHECK:
+            self._update()
+
+    def clear_checked(self) -> None:
+        self.set_checked(list(self._checked), False)
+
+    def visible_names(self) -> list[str]:
+        return [row.name for row in self.visible]
+
+    # -- Reihenfolge ----------------------------------------------------
+
+    def _key(self, row: Row) -> tuple:
+        name = name_key(row.name)
+        if self.sort_column == SORT_PROGRESS:
+            return (row.fraction, name)
+        if self.sort_column == SORT_MIN_LENGTH:
+            return (row.min_length, name)
+        if self.sort_column == SORT_ROUTED_LENGTH:
+            return (row.routed_length, name)
+        if self.sort_column == SORT_CHECK:
+            return (row.name not in self._checked, name)
+        return name
+
+    def _update(self) -> bool:
+        rows = [row for row in self._rows if matches(row, self._search)]
+        rows.sort(key=self._key, reverse=not self.ascending)
+        if self.sort_column == SORT_PROGRESS:
+            # Netze mit nur einem Endpunkt stehen in beiden Richtungen am
+            # Ende: Bei ihnen gibt es nichts zu routen (SIG-031).
+            rows.sort(key=lambda row: row.is_single)
+        changed = rows != self.visible
+        self.visible = rows
+        return changed

@@ -1,6 +1,6 @@
 """Tests für die Logik der Signalliste, das Auflösen und den Zugriff auf KiCad.
 
-Die Tests brauchen weder Qt noch KiCad.
+Die Tests brauchen weder wxPython noch KiCad.
 """
 
 from __future__ import annotations
@@ -314,3 +314,87 @@ def test_namen_wie_kicad_sie_anzeigt():
     assert signal_list.display_name("/VPP{slash}MCLR") == "/VPP/MCLR"
     assert signal_list.display_name("GND") == "GND"
     assert signal_list.matches(row("/VPP{slash}MCLR"), "vpp/m")
+
+
+# -- Sichtbare Zeilen ---------------------------------------------------------
+
+
+def table_with(*rows):
+    table = signal_list.NetTable()
+    table.set_rows(rows)
+    return table
+
+
+def sample_rows():
+    return [
+        row("GND", 3, 3, "routed", tracks=4, min_length=3, routed_length=9),
+        row("D10", 0, 2, "unrouted", min_length=2),
+        row("D2", 1, 2, "partial", tracks=1, min_length=5, routed_length=1),
+        row("NC1", 1, 1, "single", min_length=0),
+    ]
+
+
+def test_tabelle_sortiert_nach_name_und_dreht_um():
+    table = table_with(*sample_rows())
+    assert table.visible_names() == ["D2", "D10", "GND", "NC1"]
+    assert table.sort_by(signal_list.SORT_NAME)
+    assert (table.ascending, table.visible_names()) == (False, ["NC1", "GND", "D10", "D2"])
+
+
+def test_tabelle_haelt_einzelne_netze_in_beiden_richtungen_am_ende():
+    table = table_with(*sample_rows())
+    table.sort_by(signal_list.SORT_PROGRESS)
+    assert table.visible_names() == ["D10", "D2", "GND", "NC1"]
+    table.sort_by(signal_list.SORT_PROGRESS)
+    assert table.visible_names() == ["GND", "D2", "D10", "NC1"]
+
+
+def test_tabelle_sortiert_nach_laengen_und_haekchen():
+    table = table_with(*sample_rows())
+    table.sort_by(signal_list.SORT_MIN_LENGTH)
+    assert table.visible_names() == ["NC1", "D10", "GND", "D2"]
+    table.sort_by(signal_list.SORT_ROUTED_LENGTH, ascending=False)
+    assert table.visible_names()[:2] == ["GND", "D2"]
+    table.sort_by(signal_list.SORT_CHECK)
+    table.set_checked(["GND"], True)
+    assert table.visible_names() == ["GND", "D2", "D10", "NC1"]
+
+
+def test_tabelle_filtert_und_meldet_aenderungen():
+    table = table_with(*sample_rows())
+    assert table.set_search("d1")
+    assert table.visible_names() == ["D10"]
+    assert not table.set_search("D1 ")
+    assert len(table.rows()) == 4
+
+
+def test_haekchen_bleiben_am_netz():
+    table = table_with(*sample_rows())
+    table.set_checked(["GND", "gibt es nicht"], True)
+    assert table.checked_names() == ["GND"] and table.is_checked("GND")
+    table.set_rows(sample_rows()[:2])
+    assert [r.name for r in table.checked_rows()] == ["GND"]
+    table.set_rows(sample_rows()[1:])
+    assert table.checked_names() == []
+    table.set_checked(["D2", "D10"], True)
+    table.clear_checked()
+    assert table.checked_names() == []
+
+
+# -- wxPython vorhanden? ------------------------------------------------------
+
+
+def test_hinweis_wenn_wxpython_fehlt(monkeypatch, capsys):
+    from diggerrouter import wx_check
+
+    monkeypatch.setitem(sys.modules, "wx", None)
+    monkeypatch.setitem(sys.modules, "tkinter", None)
+    problem = wx_check.wx_problem()
+    assert problem and "wx" in problem
+    assert wx_check.wx_summary().startswith("fehlt")
+    monkeypatch.setattr(sys, "platform", "linux")
+    wx_check.explain_missing_wx(problem)
+    text = capsys.readouterr().err
+    assert "python3-wxgtk4.0" in text and "Recreate Plugin Environment" in text and sys.executable in text
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert "apt install" not in wx_check.missing_wx_text(problem)

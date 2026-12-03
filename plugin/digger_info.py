@@ -11,6 +11,7 @@ from __future__ import annotations
 import sys
 
 from diggerrouter import __version__
+from diggerrouter.wx_check import wx_summary
 from diggerrouter.core import (
     CoreNotFoundError,
     board_status,
@@ -51,6 +52,8 @@ def main() -> int:
     print(f"DiggerRouter {__version__}")
     print(f"KiCad: {kicad_version()}")
     print(f"Plattform: {platform_tag()}")
+    print(f"Python: {sys.version.split()[0]} ({sys.executable})")
+    print(f"wxPython: {wx_summary()}")
     try:
         path = find_core()
         info = core_version(path)

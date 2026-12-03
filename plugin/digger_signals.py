@@ -9,100 +9,110 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
+import threading
+import zlib
+from multiprocessing.connection import Client, Listener
 from pathlib import Path
 
-SERVER_NAME = "diggerrouter-signals"
+from diggerrouter.wx_check import explain_missing_wx, wx_problem
+
+AUTHKEY = b"diggerrouter-signals"
 
 
-def instance_name() -> str:
-    """Name der Verbindung zum offenen Fenster, je laufendem KiCad einer."""
+def instance_address() -> str:
+    """Adresse des offenen Fensters, je laufendem KiCad und Nutzer eine."""
     socket = os.environ.get("KICAD_API_SOCKET", "")
-    suffix = f"-{abs(hash_text(socket)):x}" if socket else ""
-    return SERVER_NAME + suffix
+    suffix = f"{zlib.crc32(socket.encode('utf-8')):08x}"
+    if sys.platform == "win32":
+        return rf"\\.\pipe\diggerrouter-signals-{os.environ.get('USERNAME', 'user')}-{suffix}"
+    directory = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+    return str(Path(directory) / f"diggerrouter-signals-{os.getuid()}-{suffix}.sock")
 
 
-def hash_text(text: str) -> int:
-    """Stabiler Hash, unabhängig von der Zufallszahl des Python-Starts."""
-    import zlib
+def raise_running(address: str) -> bool:
+    """Holt ein schon offenes Fenster nach vorn. Falsch, wenn keines antwortet."""
+    try:
+        with Client(address, authkey=AUTHKEY) as connection:
+            connection.send("raise")
+        return True
+    except (OSError, EOFError, ValueError):
+        return False
 
-    return zlib.crc32(text.encode("utf-8"))
+
+def listen(address: str) -> Listener | None:
+    if sys.platform != "win32":
+        try:
+            os.unlink(address)  # Rest eines Fensters, das nicht mehr antwortet.
+        except OSError:
+            pass
+    try:
+        return Listener(address, authkey=AUTHKEY)
+    except OSError:
+        return None
 
 
-def missing_libraries() -> list[str]:
-    """Bibliotheken des Systems, die Qt unter Linux mit X11 braucht und die fehlen.
+def serve(listener: Listener, on_raise) -> None:
+    """Wartet im Hintergrund auf weitere Starts der Aktion."""
 
-    Ohne sie bricht Qt den Start ohne brauchbare Meldung ab.
-    """
-    if not sys.platform.startswith("linux"):
-        return []
-    platform = os.environ.get("QT_QPA_PLATFORM", "").split(":")[0]
-    if platform and platform != "xcb":
-        return []
-    if not platform and os.environ.get("WAYLAND_DISPLAY") and os.environ.get("XDG_SESSION_TYPE") == "wayland":
-        return []
-    import ctypes.util
+    def loop() -> None:
+        while True:
+            try:
+                with listener.accept() as connection:
+                    if connection.recv() == "raise":
+                        on_raise()
+            except EOFError:
+                continue
+            except OSError:
+                return  # geschlossen
+            except Exception:  # noqa: BLE001 - falsche Gegenstelle, weiter warten
+                continue
 
-    return [name for name in ("xcb-cursor", "xkbcommon-x11") if ctypes.util.find_library(name) is None]
+    threading.Thread(target=loop, name="diggerrouter-instance", daemon=True).start()
 
 
 def main() -> int:
-    missing = missing_libraries()
-    if missing:
-        packages = ", ".join(f"lib{name}" for name in missing)
-        print(f"DiggerRouter: Für die Signalliste fehlen Bibliotheken des Systems: {packages}.")
-        print("Unter Debian und Ubuntu: sudo apt install libxcb-cursor0 libxkbcommon-x11-0")
+    problem = wx_problem()
+    if problem:
+        explain_missing_wx(problem)
         return 1
-    from PySide6 import QtCore, QtNetwork, QtWidgets
+
+    address = instance_address()
+    if raise_running(address):
+        return 0
+    listener = listen(address)
+    if listener is None and raise_running(address):
+        # Ein gleichzeitiger zweiter Start war schneller.
+        return 0
+
+    import wx
 
     from diggerrouter.kicad_backend import KiCadBackend, plugin_settings_path
     from diggerrouter.kicad_theme import config_dir_from_settings_path, load_theme
-    from diggerrouter.signal_window import SignalListWindow
+    from diggerrouter.signal_window import Settings, SignalListWindow
 
-    app = QtWidgets.QApplication(sys.argv)
-    app.setApplicationName("DiggerRouter")
-
-    name = instance_name()
-
-    def raise_running() -> bool:
-        """Holt ein schon offenes Fenster nach vorn."""
-        probe = QtNetwork.QLocalSocket()
-        probe.connectToServer(name)
-        if not probe.waitForConnected(300):
-            return False
-        probe.write(b"raise\n")
-        probe.waitForBytesWritten(300)
-        probe.disconnectFromServer()
-        return True
-
-    if raise_running():
-        return 0
-    QtNetwork.QLocalServer.removeServer(name)
-    server = QtNetwork.QLocalServer()
-    if not server.listen(name):
-        # Ein gleichzeitiger zweiter Start war schneller.
-        if raise_running():
-            return 0
-        print(f"DiggerRouter: {server.errorString()}")
+    app = wx.App(False)
+    app.SetAppName("DiggerRouter")
 
     settings_path = plugin_settings_path()
-    settings = None
-    if settings_path:
-        Path(settings_path).mkdir(parents=True, exist_ok=True)
-        settings = QtCore.QSettings(str(Path(settings_path) / "signalliste.ini"), QtCore.QSettings.Format.IniFormat)
+    settings = Settings(Path(settings_path) / "signalliste.json" if settings_path else None)
     theme = load_theme(config_dir_from_settings_path(settings_path))
-
     window = SignalListWindow(KiCadBackend(), theme, settings)
 
     def bring_to_front() -> None:
-        while server.hasPendingConnections():
-            server.nextPendingConnection().deleteLater()
-        window.showNormal()
-        window.raise_()
-        window.activateWindow()
+        if window:
+            window.Iconize(False)
+            window.Show()
+            window.Raise()
+            window.RequestUserAttention()
 
-    server.newConnection.connect(bring_to_front)
-    window.show()
-    return app.exec()
+    if listener is not None:
+        serve(listener, lambda: wx.CallAfter(bring_to_front))
+    window.Show()
+    app.MainLoop()
+    if listener is not None:
+        listener.close()
+    return 0
 
 
 if __name__ == "__main__":

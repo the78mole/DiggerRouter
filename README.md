@@ -106,15 +106,22 @@ und fragt die Platine laufend neu ab.
   Auflösen ist ein Undo-Schritt in KiCad.
 - "routen" ist sichtbar, aber noch ohne Funktion.
 
-Das Fenster nutzt Qt (PySide6). KiCad installiert es mit dem Plugin. Unter
-Linux mit X11 braucht Qt zwei Bibliotheken des Systems, die nicht überall
-vorhanden sind: `sudo apt install libxcb-cursor0 libxkbcommon-x11-0`.
+Das Fenster nutzt wxPython wie KiCad selbst. Unter Windows und macOS
+installiert KiCad es mit dem Plugin. Für Linux gibt es auf PyPI kein fertiges
+wxPython, dort nutzt das Plugin das wxPython der Distribution (unter Debian,
+Ubuntu und Mint das Paket `python3-wxgtk4.0`, im Flatpak von KiCad ist es
+enthalten). Das setzt voraus, dass KiCad das Python der Distribution
+verwendet (Einstellungen, Plugins). Lässt sich wxPython nicht laden, öffnet
+sich kein Fenster. Die Aktion nennt dann in den Meldungen rechts unten in der
+Statusleiste von KiCad den Grund und die Schritte zur Abhilfe. Die Aktion
+"DiggerRouter" zeigt, welches Python läuft und ob wxPython gefunden wurde.
 
 | Datei | Inhalt |
 | --- | --- |
 | [`plugin/digger_signals.py`](plugin/digger_signals.py) | Start des Fensters, nur ein Fenster je KiCad |
 | [`plugin/diggerrouter/signal_window.py`](plugin/diggerrouter/signal_window.py) | Fenster, Tabelle, Arbeits-Thread |
-| [`plugin/diggerrouter/signal_list.py`](plugin/diggerrouter/signal_list.py) | Zeilen, Sortierung, Filter, Texte (ohne Qt) |
+| [`plugin/diggerrouter/signal_list.py`](plugin/diggerrouter/signal_list.py) | Zeilen, Sortierung, Filter, Häkchen, Texte (ohne Oberfläche) |
+| [`plugin/diggerrouter/wx_check.py`](plugin/diggerrouter/wx_check.py) | Prüfung und Hinweis, wenn wxPython fehlt |
 | [`plugin/diggerrouter/kicad_backend.py`](plugin/diggerrouter/kicad_backend.py) | Zugriff auf die offene Platine |
 | [`plugin/diggerrouter/actions.py`](plugin/diggerrouter/actions.py) | Auflösen in einem Undo-Schritt |
 | [`plugin/diggerrouter/kicad_theme.py`](plugin/diggerrouter/kicad_theme.py) | Farben aus dem Farbschema von KiCad |
