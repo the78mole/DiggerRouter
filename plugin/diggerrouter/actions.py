@@ -100,6 +100,10 @@ class RouteResult:
     crossed_zones: list[str] = field(default_factory=list)
 
 
+class BoardChanged(Exception):
+    """Die Platine ist nicht mehr die, für die die Aktion gedacht war."""
+
+
 #: Routing-Stände, bei denen es für "routen" etwas zu tun gibt.
 UNFINISHED = ("unrouted", "partial")
 
@@ -172,6 +176,9 @@ def route(
     build = build or build_items
 
     model = read(board)
+    # Woran sich erkennen lässt, ob während der Rechnung jemand anderes
+    # Leiterbahnen verlegt oder gelöscht hat.
+    before = (len(model.get("tracks", ())), len(model.get("vias", ())))
     todo = unfinished_nets(status(model), nets)
     result = RouteResult(nets=todo)
     if not todo:
@@ -183,6 +190,11 @@ def route(
     result.crossed_zones = list(solved.get("crossed_zones", []))
     if result.tracks + result.vias == 0:
         return result
+    if (len(board.get_tracks()), len(board.get_vias())) != before:
+        # Das Ergebnis passt nicht mehr zur Platine, es könnte Abstände verletzen.
+        raise BoardChanged(
+            "Die Platine hat sich während des Routens geändert. Es wurde nichts verlegt. Bitte noch einmal routen."
+        )
     items = build(board, solved)
     commit = board.begin_commit()
     try:
@@ -212,7 +224,11 @@ def open_connections(incomplete: list[dict], display: Callable[[str], str] = str
         pairs = [f"{_pad_name(c['from'])} – {_pad_name(c['to'])}" for c in net["open"][:4]]
         if len(net["open"]) > 4:
             pairs.append("…")
-        lines.append(f"{display(net['name'])}: {', '.join(pairs)}")
+        line = f"{display(net['name'])}: {', '.join(pairs)}"
+        if net.get("search_limit"):
+            # Kein Beweis, dass es keinen Weg gibt.
+            line += " (Suche an ihrer Grenze abgebrochen)"
+        lines.append(line)
     if len(incomplete) > limit:
         lines.append(f"… und {len(incomplete) - limit} weitere Netze")
     return "\n".join(lines)
@@ -256,21 +272,19 @@ def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
 def nets_of_selection(items: Iterable[Any]) -> list[str]:
     """Die Netze der Auswahl im PCB-Editor (PCB-002).
 
-    Pads, Leiterbahnen, Vias und Kupferflächen nennen ihr Netz selbst. Sind
-    nur Bauteile ausgewählt, zählen die Netze ihrer Pads: So kommt eine
-    Auswahl aus dem Schaltplan im PCB-Editor an.
+    Pads, Leiterbahnen, Vias und Kupferflächen nennen ihr Netz selbst. Bei
+    Bauteilen zählen die Netze ihrer Pads: So kommt eine Auswahl aus dem
+    Schaltplan im PCB-Editor an.
     """
-    direct: set[str] = set()
-    via_footprints: set[str] = set()
+    names: set[str] = set()
     for item in items:
-        net = getattr(item, "net", None)
-        name = getattr(net, "name", "")
+        name = getattr(getattr(item, "net", None), "name", "")
         if name:
-            direct.add(name)
+            names.add(name)
             continue
         definition = getattr(item, "definition", None)
         for pad in getattr(definition, "pads", None) or ():
             name = getattr(getattr(pad, "net", None), "name", "")
             if name:
-                via_footprints.add(name)
-    return sorted(direct or via_footprints)
+                names.add(name)
+    return sorted(names)

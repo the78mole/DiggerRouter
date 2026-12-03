@@ -59,6 +59,7 @@ class FakeBackend:
         self.nets = [dict(n) for n in nets]
         self.calls = []
         self.routed = []
+        self.route_boards = []
         self.blocked = set()
         self.crossed = []
         self.error = None
@@ -69,8 +70,9 @@ class FakeBackend:
             raise self.error
         return [dict(n) for n in self.nets]
 
-    def route(self, nets):
+    def route(self, nets, board_name=None):
         self.routed.append(list(nets))
+        self.route_boards.append(board_name)
         incomplete = []
         for n in self.nets:
             if n["name"] in nets:
@@ -183,6 +185,8 @@ def test_routen_aktualisiert_die_liste(app, window):
 def test_routen_einer_zeile(app, window):
     window._on_row_route(1)
     wait_for(app, lambda: window.backend.routed == [["D10"]])
+    # Die Netze gelten für die Platine, die die Liste zeigt.
+    assert window.backend.route_boards == ["a.kicad_pcb"]
     wait_for(app, lambda: "D10 geroutet" in window.message.GetLabel())
 
 
@@ -211,7 +215,7 @@ def test_unvollstaendiges_netz_wird_gemeldet(app, window, monkeypatch):
 def test_fehler_beim_routen_wird_gemeldet(app, window, monkeypatch):
     shown = []
     monkeypatch.setattr(window, "_show_error", lambda title, message: shown.append((title, message)))
-    monkeypatch.setattr(window.backend, "route", lambda nets: (_ for _ in ()).throw(RuntimeError("kaputt")))
+    monkeypatch.setattr(window.backend, "route", lambda nets, board: (_ for _ in ()).throw(RuntimeError("kaputt")))
     window.route(["D10"])
     wait_for(app, lambda: shown == [("Routen fehlgeschlagen", "kaputt")])
     assert window.model.GetValueByRow(1, ROUTE) == "1"

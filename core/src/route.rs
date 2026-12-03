@@ -110,8 +110,13 @@ pub struct OpenConnection {
 #[derive(Clone, Debug, Serialize)]
 pub struct NetReport {
     pub name: String,
+    /// Die Platine kennt das Netz. Sonst gilt es nicht als vollständig.
+    pub found: bool,
     /// Alle Endpunkte des Netzes sind verbunden.
     pub complete: bool,
+    /// Mindestens eine Suche endete an ihrer Grenze, nicht mit dem Beweis,
+    /// dass es keinen Weg gibt.
+    pub search_limit: bool,
     /// Zahl der neuen Leiterbahnen und Vias.
     pub tracks: usize,
     pub vias: usize,
@@ -540,11 +545,7 @@ fn net_params(board: &Board) -> Nets {
             clearance: pick(|c| c.clearance, DEFAULT_CLEARANCE).max(rules.min_clearance),
             width: pick(|c| c.track_width, DEFAULT_TRACK_WIDTH).max(rules.min_track_width),
             via_diameter,
-            via_drill: match pick(|c| c.via_drill, DEFAULT_VIA_DRILL) {
-                // Eine Bohrung, die das Via aufzehrt, ist ein Fehler der Vorgaben.
-                drill if drill >= via_diameter => via_diameter / 2,
-                drill => drill,
-            },
+            via_drill: pick(|c| c.via_drill, DEFAULT_VIA_DRILL),
         }
     };
     let mut nets = Nets {
@@ -571,29 +572,31 @@ fn net_params(board: &Board) -> Nets {
 
 fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, ModelError> {
     let rules = &board.rules;
-    let widest = nets
+    // Der größte Abstand, um den ein Hindernis je vergrößert wird: der
+    // größte Abstand irgendeiner Klasse oder Regel plus der größte Radius.
+    // Beides kann aus verschiedenen Klassen stammen.
+    let clearance = nets
         .params
         .iter()
-        .map(|p| p.clearance + p.width.max(p.via_diameter) / 2 + 1)
+        .map(|p| p.clearance)
         .max()
-        .unwrap_or(DEFAULT_CLEARANCE + DEFAULT_VIA_DIAMETER);
-    let rule_reach = rules
-        .min_copper_edge_clearance
+        .unwrap_or(DEFAULT_CLEARANCE)
+        .max(rules.min_copper_edge_clearance)
         .max(rules.min_hole_clearance)
         .max(rules.min_hole_to_hole)
-        .max(rules.min_clearance)
-        + nets
-            .params
-            .iter()
-            .map(|p| p.width.max(p.via_diameter) / 2 + 1)
-            .max()
-            .unwrap_or(DEFAULT_VIA_DIAMETER);
+        .max(rules.min_clearance);
+    let radius = nets
+        .params
+        .iter()
+        .map(|p| p.width.max(p.via_diameter) / 2 + 1)
+        .max()
+        .unwrap_or(DEFAULT_VIA_DIAMETER);
     let layer_count = board.layers.len();
     let all = range_mask(0, layer_count.max(1) - 1);
     let mut world = World {
         obstacles: Vec::new(),
         grid: FxMap::default(),
-        reach: widest.max(rule_reach) + MARGIN,
+        reach: clearance + radius + MARGIN,
         clearance: nets.params.iter().map(|p| p.clearance).collect(),
         min_clearance: rules.min_clearance,
         edge_clearance: rules.min_copper_edge_clearance,
@@ -770,6 +773,15 @@ const EVERYWHERE: BBox = BBox {
     max: Pt::new(i64::MAX, i64::MAX),
 };
 
+/// Ergebnis einer Suche.
+enum Outcome {
+    Found(Vec<(Pt, usize)>),
+    /// Es gibt keinen Weg.
+    Blocked,
+    /// Die Suche hat ihr Budget an Knoten verbraucht.
+    Limit,
+}
+
 struct Search<'a> {
     world: &'a World,
     params: Params,
@@ -929,12 +941,7 @@ impl<'a> Search<'a> {
     /// Der günstigste Weg von einem der Startpunkte zu einem Ziel, als Folge
     /// von Punkten mit Lage. `None`, wenn es keinen gibt oder die Suche zu
     /// groß wird.
-    fn run(
-        &mut self,
-        sources: &[Anchor],
-        allow_via: bool,
-        budget: usize,
-    ) -> Option<Vec<(Pt, usize)>> {
+    fn run(&mut self, sources: &[Anchor], allow_via: bool, budget: usize) -> Outcome {
         let layer_count = self.world.layer_count;
         let mut nodes: FxMap<Key, Node> = FxMap::default();
         let mut heap: BinaryHeap<Reverse<(u64, u64, Key)>> = BinaryHeap::new();
@@ -981,13 +988,13 @@ impl<'a> Search<'a> {
                             path.push((Pt::new(at.0, at.1), (at.2 >> 4) as usize));
                         }
                         path.reverse();
-                        return Some(path);
+                        return Outcome::Found(path);
                     }
                 }
             }
             expanded += 1;
             if expanded > budget {
-                return None;
+                return Outcome::Limit;
             }
 
             let c = coords(p);
@@ -1049,12 +1056,21 @@ impl<'a> Search<'a> {
                 }
             }
         }
-        None
+        Outcome::Blocked
     }
 }
 
 // ---------------------------------------------------------------------------
 // Netze
+
+/// Warum eine Gruppe keinen Anschluss fand.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stuck {
+    /// Die Suche hat alle Wege geprüft.
+    Blocked,
+    /// Die Suche hat ihr Budget verbraucht. Es kann einen Weg geben.
+    Limit,
+}
 
 /// Kupfer eines Netzes, das schon zusammenhängt.
 struct Component {
@@ -1062,7 +1078,7 @@ struct Component {
     /// Endpunkte als Index in die Pads der Platine.
     pads: Vec<usize>,
     /// Von hier aus fand die Suche keinen Weg mehr.
-    stuck: bool,
+    stuck: Option<Stuck>,
 }
 
 fn components(
@@ -1075,20 +1091,24 @@ fn components(
         let component = by_group.entry(group).or_insert_with(|| Component {
             anchors: Vec::new(),
             pads: Vec::new(),
-            stuck: false,
+            stuck: None,
         });
         match item.source {
             Source::Pad(i) => {
                 let pad = &board.pads[i];
-                let mut mask = 0;
+                // Der Anschlusspunkt muss im Kupfer liegen. Bei Pads, deren
+                // Kupfer neben ihrem Ursprung liegt, ist es die Mitte der Form.
                 for shape in &pad.shapes {
-                    mask |= 1 << layers.get(&shape.layer, &pad.id)?;
-                }
-                if mask != 0 {
-                    component.anchors.push(Anchor {
-                        at: pad.position,
-                        layers: mask,
-                    });
+                    let layer = layers.get(&shape.layer, &pad.id)?;
+                    if let Some(at) = pad_anchor(pad.position, &shape.polygons) {
+                        match component.anchors.iter_mut().find(|a| a.at == at) {
+                            Some(anchor) => anchor.layers |= 1 << layer,
+                            None => component.anchors.push(Anchor {
+                                at,
+                                layers: 1 << layer,
+                            }),
+                        }
+                    }
                 }
                 if !pad.no_connect {
                     component.pads.push(i);
@@ -1099,9 +1119,15 @@ fn components(
                 let mask = 1 << layers.get(&track.layer, &track.id)?;
                 if track.mid.is_none() {
                     track_anchors(track.start, track.end, mask, &mut component.anchors);
-                } else {
-                    for at in [track.start, track.end] {
-                        component.anchors.push(Anchor { at, layers: mask });
+                } else if let Some(mid) = track.mid {
+                    // Auf einem Bogen die Punkte der Näherung, höchstens 17.
+                    let points = flatten_arc(track.start, mid, track.end, ARC_ERROR_NM).points;
+                    let step = points.len().div_ceil(16).max(1);
+                    let last = points.len() - 1;
+                    for (i, &at) in points.iter().enumerate() {
+                        if i % step == 0 || i == last {
+                            component.anchors.push(Anchor { at, layers: mask });
+                        }
                     }
                 }
             }
@@ -1124,10 +1150,34 @@ fn components(
         .collect())
 }
 
+/// Ein Punkt im Kupfer eines Pads auf einer Lage: sein Ursprung, wenn der im
+/// Kupfer liegt, sonst die Mitte einer Form.
+fn pad_anchor(position: Pt, polygons: &[crate::model::PolygonData]) -> Option<Pt> {
+    let shapes: Vec<Polygon> = polygons
+        .iter()
+        .filter_map(|p| {
+            let mut rings = vec![p.outline.clone()];
+            rings.extend(p.holes.iter().cloned());
+            Polygon::new(&rings)
+        })
+        .collect();
+    if shapes.iter().any(|s| s.contains(position)) {
+        return Some(position);
+    }
+    polygons.iter().zip(&shapes).find_map(|(data, shape)| {
+        let n = data.outline.len() as i64;
+        let middle = Pt::new(
+            data.outline.iter().map(|p| p.x).sum::<i64>() / n,
+            data.outline.iter().map(|p| p.y).sum::<i64>() / n,
+        );
+        shape.contains(middle).then_some(middle)
+    })
+}
+
 /// Anschlusspunkte einer geraden Leiterbahn: die Enden und Punkte unterwegs,
 /// damit ein Abzweig nicht bis zum Ende laufen muss (RK-004).
 fn track_anchors(start: Pt, end: Pt, layers: u32, out: &mut Vec<Anchor>) {
-    let pieces = ((start.dist(end) / 1e6) as i64).clamp(1, 8);
+    let pieces = ((start.dist(end) / 1e6) as i64).clamp(1, 64);
     for i in 0..=pieces {
         out.push(Anchor {
             at: Pt::new(
@@ -1143,17 +1193,34 @@ fn anchor_bbox(anchors: &[Anchor]) -> BBox {
     BBox::of_points(anchors.iter().map(|a| a.at)).expect("mindestens ein Anschlusspunkt")
 }
 
-/// Die `MAX_ANCHORS` Punkte, die `target` am nächsten liegen.
-fn nearest(mut anchors: Vec<Anchor>, target: Pt) -> Vec<Anchor> {
+/// Die `MAX_ANCHORS` Punkte, die einem der Punkte in `targets` am nächsten
+/// liegen.
+fn nearest(mut anchors: Vec<Anchor>, targets: &[Anchor]) -> Vec<Anchor> {
     if anchors.len() > MAX_ANCHORS {
-        anchors.sort_by_key(|a| (a.at.dist2(target), a.at.x, a.at.y));
+        anchors.sort_by_cached_key(|a| {
+            let distance = targets.iter().map(|t| a.at.dist2(t.at)).min().unwrap_or(0);
+            (distance, a.at.x, a.at.y)
+        });
         anchors.truncate(MAX_ANCHORS);
     }
     anchors
 }
 
-fn center(bbox: BBox) -> Pt {
-    Pt::new((bbox.min.x + bbox.max.x) / 2, (bbox.min.y + bbox.max.y) / 2)
+/// Kürzt den Weg auf das Stück zwischen dem letzten Punkt, der noch zum
+/// Start gehört, und dem ersten, der schon zum Ziel gehört. Sonst läge
+/// neues Kupfer auf vorhandenem desselben Netzes.
+fn trim(path: Vec<(Pt, usize)>, sources: &[Anchor], goals: &[Anchor]) -> Vec<(Pt, usize)> {
+    let on = |anchors: &[Anchor], (at, layer): (Pt, usize)| {
+        anchors
+            .iter()
+            .any(|a| a.at == at && a.layers & 1 << layer != 0)
+    };
+    let start = path.iter().rposition(|&p| on(sources, p)).unwrap_or(0);
+    let end = path[start..]
+        .iter()
+        .position(|&p| on(goals, p))
+        .map_or(path.len() - 1, |i| start + i);
+    path[start..=end].to_vec()
 }
 
 fn pad_ref(board: &Board, index: usize) -> PadRef {
@@ -1179,23 +1246,25 @@ impl<'a> Router<'a> {
         params: Params,
         parts: &[Component],
         source: usize,
-    ) -> Option<(Vec<(Pt, usize)>, usize)> {
+    ) -> Result<(Vec<(Pt, usize)>, usize), Stuck> {
         let source_box = anchor_bbox(&parts[source].anchors);
-        let others: Vec<Anchor> = parts
+        let all_goals: Vec<Anchor> = parts
             .iter()
             .enumerate()
             .filter(|&(i, _)| i != source)
             .flat_map(|(_, c)| c.anchors.iter().copied())
             .collect();
-        let goals = nearest(others, center(source_box));
-        let sources = nearest(parts[source].anchors.clone(), center(anchor_bbox(&goals)));
-        let span = source_box.union(anchor_bbox(&goals));
-        let extent = (span.max.x - span.min.x).max(span.max.y - span.min.y);
-        let window = span.expanded((extent / 3).max(3_000_000));
+        let all_sources = &parts[source].anchors;
+        let goals = nearest(all_goals.clone(), all_sources);
+        let sources = nearest(all_sources.clone(), &goals);
+        let span = source_box.union(anchor_bbox(&all_goals));
+        let near = source_box.union(anchor_bbox(&goals));
+        let extent = (near.max.x - near.min.x).max(near.max.y - near.min.y);
+        let window = near.expanded((extent / 3).max(3_000_000));
         let board_window = self
             .world
             .bounds
-            .map_or(window, |b| b.union(window))
+            .map_or(span, |b| b.union(span))
             .expanded(1_000_000);
 
         let same_layer = sources
@@ -1203,37 +1272,40 @@ impl<'a> Router<'a> {
             .any(|s| goals.iter().any(|g| s.layers & g.layers != 0));
         let multilayer = self.world.layer_count > 1;
         // Erst ohne Via (RK-012), dann mit, zuletzt auf der ganzen Platine.
+        // Der letzte Versuch nimmt alle Anschlusspunkte, nicht nur die nächsten.
         let mut attempts = Vec::new();
         if same_layer {
-            attempts.push((window, false, BUDGET_WINDOW, LOCAL));
+            attempts.push((window, false, BUDGET_WINDOW, LOCAL, false));
         }
         if multilayer {
-            attempts.push((window, true, BUDGET_WINDOW, LOCAL));
+            attempts.push((window, true, BUDGET_WINDOW, LOCAL, false));
         }
-        attempts.push((board_window, multilayer, BUDGET_BOARD, 3 * LOCAL));
+        attempts.push((board_window, multilayer, BUDGET_BOARD, 3 * LOCAL, true));
 
-        for (window, allow_via, budget, local) in attempts {
-            let mut search = Search::new(
-                &self.world,
-                params,
-                &sources,
-                &goals,
-                window,
-                allow_via,
-                local,
-            );
-            let found = search.run(&sources, allow_via, budget);
-            if let Some(path) = found {
-                let end = path.last().expect("ein Weg hat ein Ende").0;
-                let reached = parts
-                    .iter()
-                    .enumerate()
-                    .position(|(i, c)| i != source && c.anchors.iter().any(|a| a.at == end))
-                    .expect("das Ziel gehört zu einer Gruppe");
-                return Some((path, reached));
+        let mut stuck = Stuck::Blocked;
+        for (window, allow_via, budget, local, everything) in attempts {
+            let (from, to) = if everything {
+                (all_sources.as_slice(), all_goals.as_slice())
+            } else {
+                (sources.as_slice(), goals.as_slice())
+            };
+            let mut search = Search::new(&self.world, params, from, to, window, allow_via, local);
+            match search.run(from, allow_via, budget) {
+                Outcome::Found(path) => {
+                    let path = trim(path, all_sources, &all_goals);
+                    let end = path.last().expect("ein Weg hat ein Ende").0;
+                    let reached = parts
+                        .iter()
+                        .enumerate()
+                        .position(|(i, c)| i != source && c.anchors.iter().any(|a| a.at == end))
+                        .expect("das Ziel gehört zu einer Gruppe");
+                    return Ok((path, reached));
+                }
+                Outcome::Limit => stuck = Stuck::Limit,
+                Outcome::Blocked => {}
             }
         }
-        None
+        Err(stuck)
     }
 
     /// Trägt den Weg als Leiterbahnen und Vias ein. Liefert die neuen
@@ -1319,11 +1391,11 @@ impl<'a> Router<'a> {
     fn route_net(&mut self, name: &str, params: Params, mut parts: Vec<Component>) -> NetReport {
         let (mut tracks, mut vias) = (0, 0);
         while parts.len() > 1 {
-            let Some(source) = parts.iter().position(|c| !c.stuck) else {
+            let Some(source) = parts.iter().position(|c| c.stuck.is_none()) else {
                 break;
             };
             match self.connect(params, &parts, source) {
-                Some((path, reached)) => {
+                Ok((path, reached)) => {
                     let (anchors, t, v) = self.lay(name, params, &path);
                     tracks += t;
                     vias += v;
@@ -1334,7 +1406,7 @@ impl<'a> Router<'a> {
                     merged.anchors.extend(anchors);
                     merged.pads.extend(other.pads);
                 }
-                None => parts[source].stuck = true,
+                Err(stuck) => parts[source].stuck = Some(stuck),
             }
         }
         // Jede übrige Gruppe meldet ihre kürzeste Luftlinie zu einer Gruppe davor.
@@ -1367,7 +1439,9 @@ impl<'a> Router<'a> {
         }
         NetReport {
             name: name.to_string(),
+            found: true,
             complete: parts.len() <= 1,
+            search_limit: parts.len() > 1 && parts.iter().any(|c| c.stuck == Some(Stuck::Limit)),
             tracks,
             vias,
             open,
@@ -1397,12 +1471,24 @@ pub fn route_nets(board: &Board, names: &[String]) -> Result<RouteResult, ModelE
     for name in names {
         let report = match (copper.remove(name), nets.ids.get(name)) {
             (Some(items), Some(&id)) if !board.layers.is_empty() => {
+                let p = nets.params[id as usize];
+                if p.via_drill >= p.via_diameter {
+                    return Err(ModelError::InvalidVia {
+                        net: name.clone(),
+                        diameter: p.via_diameter,
+                        drill: p.via_drill,
+                    });
+                }
                 let parts = components(board, &connectivity::group(items), &layers)?;
                 router.route_net(name, nets.params[id as usize], parts)
             }
             _ => NetReport {
                 name: name.clone(),
-                complete: true,
+                // Ein Netz ohne Kupfer hat nichts zu verbinden. Ein Name, den
+                // die Platine nicht kennt, ist dagegen nicht geroutet.
+                found: nets.ids.contains_key(name),
+                complete: nets.ids.contains_key(name),
+                search_limit: false,
                 tracks: 0,
                 vias: 0,
                 open: Vec::new(),

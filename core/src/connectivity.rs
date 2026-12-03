@@ -18,7 +18,16 @@ const ARC_ERROR_NM: f64 = 1_000.0;
 
 #[derive(Debug)]
 pub enum ModelError {
-    UnknownLayer { layer: String, item: String },
+    UnknownLayer {
+        layer: String,
+        item: String,
+    },
+    /// Die Bohrung eines Vias ist nicht kleiner als sein Durchmesser.
+    InvalidVia {
+        net: String,
+        diameter: i64,
+        drill: i64,
+    },
 }
 
 impl std::fmt::Display for ModelError {
@@ -27,6 +36,17 @@ impl std::fmt::Display for ModelError {
             ModelError::UnknownLayer { layer, item } => {
                 write!(f, "Element {item} liegt auf der unbekannten Lage {layer:?}")
             }
+            ModelError::InvalidVia {
+                net,
+                diameter,
+                drill,
+            } => write!(
+                f,
+                "Die Netzklasse von {net:?} verlangt Vias mit {} mm Durchmesser und {} mm Bohrung. \
+                 Die Bohrung muss kleiner sein als das Via.",
+                *diameter as f64 / 1e6,
+                *drill as f64 / 1e6
+            ),
         }
     }
 }

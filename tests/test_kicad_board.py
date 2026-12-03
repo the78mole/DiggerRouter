@@ -155,6 +155,33 @@ def test_vorgaben_der_platine_aus_der_projektdatei():
     assert kicad_board.rules_from_project({"board": None}) == kicad_board.DEFAULT_RULES
 
 
+def board_with_project(directory, classes=()):
+    project = SimpleNamespace(path=str(directory), name="demo", get_net_classes=lambda: list(classes))
+    return SimpleNamespace(get_project=lambda: project)
+
+
+def test_vorgaben_aus_der_datei_des_projekts(tmp_path):
+    board = board_with_project(tmp_path)
+    # Ohne Projektdatei gelten die Vorgaben von KiCad.
+    assert kicad_board.read_rules(board) == kicad_board.DEFAULT_RULES
+    (tmp_path / "demo.kicad_pro").write_text('{"board": {"design_settings": {"rules": {"min_clearance": 0.3}}}}')
+    assert kicad_board.read_rules(board)["min_clearance"] == 300_000
+
+
+def test_kaputte_projektdatei_ist_ein_fehler(tmp_path):
+    # Sonst routete das Plugin mit schwächeren Vorgaben als eingestellt.
+    (tmp_path / "demo.kicad_pro").write_text("{kaputt")
+    with pytest.raises(kicad_board.ProjectFileError):
+        kicad_board.read_rules(board_with_project(tmp_path))
+
+
+def test_netzklassen_des_projekts():
+    default = SimpleNamespace(name="Default")
+    assert kicad_board.project_classes(board_with_project(".", [default])) == [default]
+    broken = SimpleNamespace(get_project=lambda: (_ for _ in ()).throw(RuntimeError("alt")))
+    assert kicad_board.project_classes(broken) == []
+
+
 def test_vorgaben_der_netzklasse():
     netclass = SimpleNamespace(name="Power", clearance=200_000, track_width=500_000, via_diameter=None, via_drill=0)
     assert kicad_board.netclass_to_model(netclass) == {
@@ -197,7 +224,9 @@ def test_kern_routet_ein_netz(core_path):
         "pads": [pad("R1", 0), pad("R2", 10 * MM)],
     }
     result = core.route(board, ["A"], path=core_path)
-    assert result["nets"] == [{"name": "A", "complete": True, "tracks": 1, "vias": 0, "open": []}]
+    assert result["nets"] == [
+        {"name": "A", "found": True, "complete": True, "search_limit": False, "tracks": 1, "vias": 0, "open": []}
+    ]
     assert result["tracks"] == [
         {"net": "A", "layer": "F.Cu", "start": [0, 0], "end": [10 * MM, 0], "width": 300_000}
     ]

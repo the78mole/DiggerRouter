@@ -579,10 +579,100 @@ fn nothing_to_do_is_complete() {
     );
     let result = route(&b, &["A", "B", "gibt es nicht"]);
     assert_eq!(result["tracks"].as_array().unwrap().len(), 0);
-    for report in result["nets"].as_array().unwrap() {
+    for report in &result["nets"].as_array().unwrap()[..2] {
+        assert_eq!(report["found"], true);
         assert_eq!(report["complete"], true);
         assert_eq!(report["open"].as_array().unwrap().len(), 0);
     }
+    // Ein Name, den die Platine nicht kennt, gilt nicht als geroutet.
+    let unknown = &result["nets"][2];
+    assert_eq!(unknown["found"], false);
+    assert_eq!(unknown["complete"], false);
+}
+
+#[test]
+fn clearance_and_width_may_come_from_different_classes() {
+    // Der große Abstand gehört zum Hindernis, die große Breite zum Netz.
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "W", 0, 0, "F.Cu"),
+            pad("R2.1", "W", 20 * MM, 0, "F.Cu"),
+            pad("R3.1", "F", 10 * MM, 0, "F.Cu"),
+        ],
+        vec![],
+    );
+    b["classes"] = json!([
+        {"name": "Default", "clearance": CLEARANCE, "track_width": WIDTH},
+        {"name": "Wide", "clearance": CLEARANCE, "track_width": 3 * MM},
+        {"name": "Far", "clearance": 2 * MM, "track_width": WIDTH}
+    ]);
+    b["nets"] = json!([{"name": "W", "class": "Wide"}, {"name": "F", "class": "Far"}]);
+    let result = route(&b, &["W"]);
+    assert_eq!(result["nets"][0]["complete"], true);
+    let ring = pad_ring(&b["pads"][2], "F.Cu").unwrap();
+    for t in result["tracks"].as_array().unwrap() {
+        let gap = segment_ring(point(&t["start"]), point(&t["end"]), &ring) - 1.5e6;
+        assert!(gap >= 2e6, "Abstand {gap}");
+    }
+}
+
+#[test]
+fn via_drill_must_be_smaller_than_the_via() {
+    let mut b = board(
+        &["F.Cu", "B.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "B.Cu"),
+        ],
+        vec![],
+    );
+    b["classes"][0]["via_drill"] = json!(VIA);
+    let request = json!({"schema": 1, "command": "route", "board": b, "nets": ["A"]});
+    let response = serde_json::to_value(handle(&request.to_string())).unwrap();
+    assert_eq!(response["ok"], false);
+    assert_eq!(response["error"]["code"], "invalid_board");
+    assert!(response["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("Bohrung"));
+}
+
+#[test]
+fn pad_with_copper_beside_its_origin_is_reached_in_the_copper() {
+    let mut offset = pad("R2.1", "A", 10 * MM, 0, "F.Cu");
+    offset["shapes"][0]["polygons"] = json!([rect(10 * MM, 3 * MM, MM, MM)]);
+    let b = board(
+        &["F.Cu"],
+        vec![pad("R1.1", "A", 0, 0, "F.Cu"), offset],
+        vec![],
+    );
+    let result = route(&b, &["A"]);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+}
+
+#[test]
+fn blocked_search_is_not_a_search_limit() {
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.2", "A", 10 * MM, 0, "F.Cu"),
+        ],
+        vec![track(
+            "t1",
+            "B",
+            "F.Cu",
+            (5 * MM, -6 * MM),
+            (5 * MM, 6 * MM),
+        )],
+    );
+    b["outline"] = json!([{"points": [[-5 * MM, -6 * MM], [15 * MM, -6 * MM], [15 * MM, 6 * MM],
+                                      [-5 * MM, 6 * MM], [-5 * MM, -6 * MM]], "width": 0}]);
+    let result = route(&b, &["A"]);
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["nets"][0]["search_limit"], false);
 }
 
 #[test]

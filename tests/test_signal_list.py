@@ -319,20 +319,42 @@ def test_netze_der_auswahl():
     footprint = SimpleNamespace(definition=SimpleNamespace(pads=[item("B"), item("C"), item("")]))
     assert actions.nets_of_selection([]) == []
     assert actions.nets_of_selection([item("B"), item("A"), item(""), item("A")]) == ["A", "B"]
-    # Bauteile zählen nur, wenn sonst nichts mit Netz ausgewählt ist.
     assert actions.nets_of_selection([footprint]) == ["B", "C"]
-    assert actions.nets_of_selection([footprint, item("A")]) == ["A"]
+    assert actions.nets_of_selection([footprint, item("A")]) == ["A", "B", "C"]
 
 
 def test_backend_routet_und_liest_die_auswahl(monkeypatch):
     board = sample_board()
-    board.get_selection = lambda: [FakeBoard.item("VCC")]
+    board.name = "a.kicad_pcb"
+    board.get_selection = lambda: [FakeBoard.item("VCC"), FakeBoard.item("")]
     backend = backend_for(board)
-    assert backend.selected_nets() == ["VCC"]
+    assert backend.selection() == (2, ["VCC"])
     seen = []
     monkeypatch.setattr(actions, "route", lambda board, nets: seen.append(nets) or actions.RouteResult(nets=nets))
     assert backend.route(["VCC"]).nets == ["VCC"]
-    assert seen == [["VCC"]]
+    assert backend.route(["VCC"], "a.kicad_pcb").nets == ["VCC"]
+    assert seen == [["VCC"], ["VCC"]]
+
+
+def test_backend_routet_nicht_auf_einer_anderen_platine(monkeypatch):
+    board = sample_board()
+    board.name = "b.kicad_pcb"
+    monkeypatch.setattr(actions, "route", lambda board, nets: pytest.fail("darf nicht routen"))
+    with pytest.raises(actions.BoardChanged):
+        backend_for(board).route(["VCC"], "a.kicad_pcb")
+
+
+def test_aenderung_waehrend_des_routens_verwirft_das_ergebnis():
+    # Ein zweites Routen oder der Nutzer hat inzwischen Leiterbahnen verlegt.
+    board = FakeBoard(tracks=[FakeBoard.item("X")])
+    with pytest.raises(actions.BoardChanged):
+        route(board, ["LANG"], solved())
+    assert board.log == []
+
+
+def test_abgebrochene_suche_wird_genannt():
+    report = {"name": "N", "search_limit": True, "open": [connection("R1", "1", "R2", "2")]}
+    assert actions.open_connections([report]) == "N: R1.1 – R2.2 (Suche an ihrer Grenze abgebrochen)"
 
 
 # -- Zugriff auf KiCad ------------------------------------------------------

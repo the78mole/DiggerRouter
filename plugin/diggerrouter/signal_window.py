@@ -55,8 +55,8 @@ class Backend(Protocol):
     def status(self) -> list[dict]:
         """Routing-Stand je Netz, wie ihn der Kern liefert."""
 
-    def route(self, nets: list[str]) -> RouteResult:
-        """Ergänzt die fehlenden Verbindungen der Netze."""
+    def route(self, nets: list[str], board_name: str | None = None) -> RouteResult:
+        """Ergänzt die fehlenden Verbindungen der Netze auf der genannten Platine."""
 
     def dissolve(self, nets: list[str], allow_locked: int) -> DissolveResult | int:
         """Löst die Netze auf.
@@ -109,8 +109,8 @@ class Worker:
     def dissolve(self, nets: list[str], allow_locked: int) -> None:
         self._jobs.put(lambda: self._dissolve(list(nets), allow_locked))
 
-    def route(self, nets: list[str]) -> None:
-        self._jobs.put(lambda: self._route(list(nets)))
+    def route(self, nets: list[str], board: object = None) -> None:
+        self._jobs.put(lambda: self._route(list(nets), board))
 
     def stop(self) -> None:
         """Wartet, bis die laufende Aufgabe beendet ist, und beendet den Thread."""
@@ -156,9 +156,9 @@ class Worker:
         else:
             self._deliver(self._window.on_dissolved, result)
 
-    def _route(self, nets: list[str]) -> None:
+    def _route(self, nets: list[str], board: object) -> None:
         try:
-            result = self._backend.route(nets)
+            result = self._backend.route(nets, board)
         except Exception as error:  # noqa: BLE001
             self._deliver(self._window.on_action_failed, failure_from(error), "Routen")
             return
@@ -666,7 +666,8 @@ class SignalListWindow(wx.Frame):
             return
         label = signal_list.display_name(targets[0].name) if len(targets) == 1 else f"{len(targets)} Netze"
         self._set_busy(True, f"Route {label} …")
-        self._worker.route([row.name for row in targets])
+        # Die Netze gehören zu der Platine, die die Liste gerade zeigt.
+        self._worker.route([row.name for row in targets], self._board)
 
     def on_routed(self, result: RouteResult) -> None:
         text = actions.route_summary(result, signal_list.display_name)

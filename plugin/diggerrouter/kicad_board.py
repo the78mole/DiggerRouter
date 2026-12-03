@@ -236,18 +236,44 @@ def rules_from_project(project: dict | None) -> dict:
     return rules
 
 
+class ProjectFileError(Exception):
+    """Die Projektdatei ist da, lässt sich aber nicht lesen."""
+
+
 def read_rules(board: Any) -> dict:
-    """Vorgaben der Platine aus der Projektdatei, sonst die Vorgaben von KiCad."""
+    """Vorgaben der Platine aus der Projektdatei.
+
+    Ohne Projektdatei gelten die Vorgaben von KiCad. Eine Projektdatei, die
+    sich nicht lesen lässt, ist ein Fehler: Sonst routete das Plugin mit
+    schwächeren Vorgaben, als der Nutzer eingestellt hat.
+    """
     import json
     from pathlib import Path
 
     try:
         project = board.get_project()
         path = Path(project.path) / f"{project.name}.kicad_pro"
+    except Exception:  # noqa: BLE001 - Platine ohne Projekt
+        return rules_from_project(None)
+    if not path.is_file():
+        return rules_from_project(None)
+    try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001 - ohne Projektdatei gelten die Vorgaben
-        data = None
+    except (OSError, ValueError) as error:
+        raise ProjectFileError(f"Die Projektdatei {path} lässt sich nicht lesen: {error}") from error
     return rules_from_project(data if isinstance(data, dict) else None)
+
+
+def project_classes(board: Any) -> list:
+    """Alle Netzklassen des Projekts, auch die, die kein Netz gerade nutzt.
+
+    Eine Klasse ohne eigenen Wert erbt ihn von ``Default``. Die muss der
+    Kern deshalb auch dann kennen, wenn ihr kein Netz angehört.
+    """
+    try:
+        return list(board.get_project().get_net_classes())
+    except Exception:  # noqa: BLE001 - dann bleiben die Klassen der Netze
+        return []
 
 
 def text_models(board: Any, layer_names: dict) -> list[dict]:
@@ -308,7 +334,7 @@ def read_board(board: Any) -> dict:
         for net in nets
     ]
     class_models = {}
-    for netclass in classes.values():
+    for netclass in [*classes.values(), *project_classes(board)]:
         if netclass.name not in class_models:
             class_models[netclass.name] = netclass_to_model(netclass)
 

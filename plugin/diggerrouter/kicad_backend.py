@@ -102,13 +102,28 @@ class KiCadBackend:
 
         return self._call(run)
 
-    def route(self, nets: list[str]) -> RouteResult:
-        """Ergänzt die fehlenden Verbindungen der Netze (RTE-001)."""
-        return self._call(lambda board: actions.route(board, nets))
+    def route(self, nets: list[str], board_name: str | None = None) -> RouteResult:
+        """Ergänzt die fehlenden Verbindungen der Netze (RTE-001).
 
-    def selected_nets(self) -> list[str]:
-        """Die Netze der Auswahl im PCB-Editor (PCB-002)."""
-        return self._call(lambda board: actions.nets_of_selection(board.get_selection()))
+        ``board_name`` ist die Platine, auf der der Nutzer die Netze gewählt
+        hat. Ist inzwischen eine andere offen, routet die Funktion nichts.
+        """
+
+        def run(board: Any) -> RouteResult:
+            if board_name is not None and getattr(board, "name", None) != board_name:
+                raise actions.BoardChanged("In KiCad ist inzwischen eine andere Platine offen. Es wurde nichts geroutet.")
+            return actions.route(board, nets)
+
+        return self._call(run)
+
+    def selection(self) -> tuple[int, list[str]]:
+        """Zahl der ausgewählten Elemente im PCB-Editor und ihre Netze (PCB-002)."""
+
+        def run(board: Any) -> tuple[int, list[str]]:
+            items = list(board.get_selection())
+            return len(items), actions.nets_of_selection(items)
+
+        return self._call(run)
 
     def unfinished_nets(self) -> list[str]:
         return actions.unfinished_nets(self.status())

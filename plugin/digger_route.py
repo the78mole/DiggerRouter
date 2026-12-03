@@ -40,7 +40,12 @@ def main() -> int:
 
     backend = KiCadBackend()
     try:
-        nets = backend.selected_nets()
+        selected, nets = backend.selection()
+        # Die Netze gelten für diese Platine, auch wenn die Rückfrage dauert.
+        board_name = backend.board_name
+        if selected and not nets:
+            say("Die Auswahl enthält kein Netz. Bitte ein Pad, eine Leiterbahn, ein Via oder ein Bauteil auswählen.")
+            return 0
         if not nets:
             unfinished = backend.unfinished_nets()
             if not unfinished:
@@ -76,10 +81,10 @@ def main() -> int:
             busy = wx.BusyInfo(f"DiggerRouter routet {label} …")
             wx.YieldIfNeeded()
         try:
-            result = backend.route(nets)
+            result = backend.route(nets, board_name)
         finally:
             del busy
-    except (BackendUnavailable, BackendNoBoard, BackendBusy) as error:
+    except (BackendUnavailable, BackendNoBoard, BackendBusy, actions.BoardChanged) as error:
         say(f"Routen nicht möglich: {error}", error=True)
         return 1
     except Exception as error:  # noqa: BLE001 - der Nutzer muss es erfahren (UR-011)
