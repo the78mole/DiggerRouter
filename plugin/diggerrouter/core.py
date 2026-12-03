@@ -164,3 +164,12 @@ def board_status(board: dict, *, detail: bool = False, **kwargs) -> list[dict]:
     Gruppen verbundener Endpunkte als IDs der Pads.
     """
     return run_core("status", {"board": board, "detail": detail}, **kwargs)["nets"]
+
+
+def route(board: dict, nets: list[str], *, timeout: float | None = 600.0, **kwargs) -> dict:
+    """Routet die Netze in der gegebenen Reihenfolge.
+
+    Das Ergebnis nennt die neuen ``tracks`` und ``vias`` und je Netz unter
+    ``nets``, ob es vollständig ist und welche Verbindungen offen bleiben.
+    """
+    return run_core("route", {"board": board, "nets": list(nets)}, timeout=timeout, **kwargs)

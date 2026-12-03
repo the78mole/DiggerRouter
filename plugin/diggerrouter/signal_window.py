@@ -23,8 +23,8 @@ from typing import Callable, Protocol
 import wx
 import wx.dataview as dv
 
-from . import signal_list
-from .actions import DissolveResult
+from . import actions, signal_list
+from .actions import DissolveResult, RouteResult
 from .kicad_backend import BackendBusy, BackendNoBoard, BackendUnavailable
 from .kicad_theme import Theme
 from .signal_list import NetTable, Row
@@ -48,14 +48,15 @@ POLL_FACTOR = 4
 #: Nach so vielen Sekunden ohne Verbindung zu KiCad schließt sich das Fenster.
 GIVE_UP_AFTER_S = 30.0
 
-ROUTE_PENDING_HINT = "Das Routen folgt in einer späteren Version."
-
 
 class Backend(Protocol):
     """Zugriff auf die Platine. Läuft im Arbeits-Thread."""
 
     def status(self) -> list[dict]:
         """Routing-Stand je Netz, wie ihn der Kern liefert."""
+
+    def route(self, nets: list[str]) -> RouteResult:
+        """Ergänzt die fehlenden Verbindungen der Netze."""
 
     def dissolve(self, nets: list[str], allow_locked: int) -> DissolveResult | int:
         """Löst die Netze auf.
@@ -108,6 +109,9 @@ class Worker:
     def dissolve(self, nets: list[str], allow_locked: int) -> None:
         self._jobs.put(lambda: self._dissolve(list(nets), allow_locked))
 
+    def route(self, nets: list[str]) -> None:
+        self._jobs.put(lambda: self._route(list(nets)))
+
     def stop(self) -> None:
         """Wartet, bis die laufende Aufgabe beendet ist, und beendet den Thread."""
         self._stopped = True
@@ -145,12 +149,20 @@ class Worker:
         try:
             result = self._backend.dissolve(nets, allow_locked)
         except Exception as error:  # noqa: BLE001
-            self._deliver(self._window.on_action_failed, failure_from(error))
+            self._deliver(self._window.on_action_failed, failure_from(error), "Auflösen")
             return
         if isinstance(result, int):
             self._deliver(self._window.on_confirmation_needed, nets, result)
         else:
             self._deliver(self._window.on_dissolved, result)
+
+    def _route(self, nets: list[str]) -> None:
+        try:
+            result = self._backend.route(nets)
+        except Exception as error:  # noqa: BLE001
+            self._deliver(self._window.on_action_failed, failure_from(error), "Routen")
+            return
+        self._deliver(self._window.on_routed, result)
 
 
 def _colour(color: tuple) -> wx.Colour:
@@ -258,7 +270,7 @@ class NetListModel(dv.DataViewIndexListModel):
         if col == ROUTED_LENGTH:
             return signal_list.format_length(row.routed_length)
         if col == ROUTE:
-            return "0"
+            return "1" if row.can_route and not self._is_busy() else "0"
         return "1" if row.can_dissolve and not self._is_busy() else "0"
 
     def SetValueByRow(self, value, index: int, col: int) -> bool:  # noqa: N802
@@ -446,15 +458,18 @@ class SignalListWindow(wx.Frame):
         self.select_all = wx.Button(panel, label="alle auswählen")
         self.select_none = wx.Button(panel, label="keine auswählen")
         self.route_checked = wx.Button(panel, label="routen")
-        self.route_checked.Disable()
-        self.route_checked.SetToolTip(ROUTE_PENDING_HINT)
+        self.route_checked.SetToolTip(
+            "Ergänzt die fehlenden Verbindungen der markierten Netze. Vorhandene Leiterbahnen bleiben."
+        )
         self.dissolve_checked = wx.Button(panel, label="auflösen")
         self.dissolve_checked.SetToolTip("Löscht alle Leiterbahnen und Vias der markierten Netze.")
         self.select_all.Bind(wx.EVT_BUTTON, lambda event: self.check(self.table.visible_names(), True))
         self.select_none.Bind(wx.EVT_BUTTON, lambda event: self.check(self.table.checked_names(), False))
+        self.route_checked.Bind(wx.EVT_BUTTON, lambda event: self.route(self.table.checked_names()))
         self.dissolve_checked.Bind(wx.EVT_BUTTON, lambda event: self.dissolve(self.table.checked_names()))
 
-        #: Rückmeldung zur letzten Aktion (UR-011).
+        #: Rückmeldung zur letzten Aktion (UR-011), ohne Zeilenumbrüche der Anzeige.
+        self.last_message = ""
         self.message = wx.StaticText(panel, label="")
         self.message.Hide()
         #: Überblick über die Netze oder der Grund, warum er fehlt.
@@ -502,7 +517,7 @@ class SignalListWindow(wx.Frame):
         add(PROGRESS, progress)
         for col in (MIN_LENGTH, ROUTED_LENGTH):
             add(col, self.list.AppendTextColumn(HEADERS[col], col, width=dip(110), align=wx.ALIGN_RIGHT))
-        route = ButtonRenderer("routen", lambda index: None, self.list)
+        route = ButtonRenderer("routen", self._on_row_route, self.list)
         dissolve = ButtonRenderer("auflösen", self._on_row_dissolve, self.list)
         for col, renderer in ((ROUTE, route), (DISSOLVE, dissolve)):
             column = dv.DataViewColumn("", renderer, col, dip(90), wx.ALIGN_CENTER, 0)
@@ -573,6 +588,11 @@ class SignalListWindow(wx.Frame):
         self.table.set_checked(names, checked)
         self._refresh_list()
 
+    def _on_row_route(self, index: int) -> None:
+        row = self.model.row(index)
+        if row is not None:
+            self.route([row.name])
+
     def _on_row_dissolve(self, index: int) -> None:
         row = self.model.row(index)
         if row is not None:
@@ -619,19 +639,48 @@ class SignalListWindow(wx.Frame):
 
     def _set_busy(self, busy: bool, text: str = "") -> None:
         self._busy = busy
+        self.last_message = text
         self.message.SetLabel(text)
+        # Lange Meldungen umbrechen, statt sie am Rand abzuschneiden.
+        self.message.Wrap(max(self._panel.GetClientSize().width - 2 * self.FromDIP(8), 100))
         self.message.Show(bool(text))
         self._panel.Layout()
         self._update_buttons()
         # Die Knöpfe in den Zeilen hängen davon ab, ob gerade eine Aktion läuft.
         for index in range(len(self.table.visible)):
+            self.model.RowValueChanged(index, ROUTE)
             self.model.RowValueChanged(index, DISSOLVE)
 
     def _update_buttons(self) -> None:
         checked = self.table.checked_rows()
+        self.route_checked.Enable(not self._busy and any(row.can_route for row in checked))
         self.dissolve_checked.Enable(not self._busy and any(row.can_dissolve for row in checked))
         self.select_all.Enable(bool(self.table.visible))
         self.select_none.Enable(bool(checked))
+
+    def route(self, names: list[str]) -> None:
+        """Ergänzt die fehlenden Verbindungen der Netze (SIG-021)."""
+        rows = {row.name: row for row in self.table.rows()}
+        targets = [rows[name] for name in names if name in rows and rows[name].can_route]
+        if not targets or self._busy:
+            return
+        label = signal_list.display_name(targets[0].name) if len(targets) == 1 else f"{len(targets)} Netze"
+        self._set_busy(True, f"Route {label} …")
+        self._worker.route([row.name for row in targets])
+
+    def on_routed(self, result: RouteResult) -> None:
+        text = actions.route_summary(result, signal_list.display_name)
+        # Wie nach dem Routen von Hand füllt KiCad die Flächen nicht von
+        # selbst neu. Der Hinweis steht deshalb in der Meldung.
+        hint = actions.zone_hint(result, signal_list.display_name)
+        self._set_busy(False, "\n".join(part for part in (text, hint) if part))
+        self._timer.Stop()
+        self._worker.refresh()
+        if result.incomplete:
+            # Der Nutzer muss erfahren, welche Netze offen bleiben (RTE-006).
+            details = actions.open_connections(result.incomplete, signal_list.display_name)
+            parts = (text, f"Offene Verbindungen:\n{details}", hint)
+            self._show_info("Routen unvollständig", "\n\n".join(part for part in parts if part))
 
     def dissolve(self, names: list[str], confirmed: int | None = None) -> None:
         """Löst die Netze auf, nach Rückfrage bei gesperrten Elementen (RTE-007)."""
@@ -679,10 +728,15 @@ class SignalListWindow(wx.Frame):
         self._timer.Stop()
         self._worker.refresh()
 
-    def on_action_failed(self, failure: Failure) -> None:
+    def on_action_failed(self, failure: Failure, action: str = "Auflösen") -> None:
         # Der Nutzer muss erfahren, wenn eine Aktion nicht ausgeführt wurde (UR-011).
-        self._set_busy(False, f"Auflösen fehlgeschlagen: {failure.message}")
-        self._show_error("Auflösen fehlgeschlagen", failure.message)
+        self._set_busy(False, f"{action} fehlgeschlagen: {failure.message}")
+        self._show_error(f"{action} fehlgeschlagen", failure.message)
+        self._timer.Stop()
+        self._worker.refresh()
+
+    def _show_info(self, title: str, message: str) -> None:
+        wx.MessageBox(message, title, wx.OK | wx.ICON_WARNING, self)
 
     def _show_error(self, title: str, message: str) -> None:
         wx.MessageBox(message, title, wx.OK | wx.ICON_ERROR, self)

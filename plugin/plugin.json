@@ -19,9 +19,19 @@
       "icons-dark": ["icons/icon-24.png", "icons/icon-48.png"]
     },
     {
+      "identifier": "diggerrouter-route",
+      "name": "Ausgewähltes Netz routen",
+      "description": "Routet die fehlenden Verbindungen der ausgewählten Netze. Vorhandene Leiterbahnen bleiben.",
+      "show-button": true,
+      "scopes": ["pcb"],
+      "entrypoint": "digger_route.py",
+      "icons-light": ["icons/route-24.png", "icons/route-48.png"],
+      "icons-dark": ["icons/route-24.png", "icons/route-48.png"]
+    },
+    {
       "identifier": "diggerrouter-signals",
       "name": "Signalliste",
-      "description": "Zeigt alle Netze der Platine mit ihrem Routing-Stand und löst Netze auf",
+      "description": "Zeigt alle Netze der Platine mit ihrem Routing-Stand, routet Netze und löst sie auf",
       "show-button": true,
       "scopes": ["pcb"],
       "entrypoint": "digger_signals.py",

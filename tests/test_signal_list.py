@@ -54,6 +54,11 @@ class FakeBoard:
         self.tracks = [t for t in self.tracks if all(t is not i for i in items)]
         self.vias = [v for v in self.vias if all(v is not i for i in items)]
 
+    def create_items(self, items):
+        if self.fail_remove:
+            raise RuntimeError("kaputt")
+        self.log.append(("create", len(items)))
+
     def push_commit(self, commit, message):
         if self.fail_push:
             raise RuntimeError("kaputt")
@@ -186,6 +191,148 @@ def test_fehler_beim_abschluss_verwirft_den_commit():
 
 def test_text_des_undo_schritts():
     assert actions.commit_message("auflösen", ["A", "B"]) == "DiggerRouter: 2 Netze auflösen"
+
+
+# -- Routen -----------------------------------------------------------------
+
+
+def net_status(name, state, min_length=0):
+    return {"name": name, "state": state, "min_length": min_length}
+
+
+STATUS = [
+    net_status("LANG", "unrouted", 50),
+    net_status("FERTIG", "routed", 5),
+    net_status("KURZ", "partial", 10),
+    net_status("EINZELN", "single"),
+]
+
+
+def solved(tracks=2, vias=1, open_nets=()):
+    return {
+        "tracks": [{}] * tracks,
+        "vias": [{}] * vias,
+        "nets": [
+            {"name": name, "complete": False, "open": [connection("R1", "1", "R2", "2")]}
+            for name in open_nets
+        ]
+        + [{"name": "KURZ", "complete": True, "open": []}],
+    }
+
+
+def connection(a, pin_a, b, pin_b):
+    return {
+        "from": {"pad": "x", "component": a, "pin": pin_a},
+        "to": {"pad": "y", "component": b, "pin": pin_b},
+    }
+
+
+def route(board, nets, result, calls=None):
+    def solve(model, todo):
+        if calls is not None:
+            calls.append(list(todo))
+        return result
+
+    return actions.route(
+        board,
+        nets,
+        read=lambda board: {"model": True},
+        status=lambda model: STATUS,
+        solve=solve,
+        build=lambda board, solved: ["item"] * (len(solved["tracks"]) + len(solved["vias"])),
+    )
+
+
+def test_unfertige_netze_kurze_zuerst():
+    assert actions.unfinished_nets(STATUS) == ["KURZ", "LANG"]
+    assert actions.unfinished_nets(STATUS, ["LANG", "FERTIG", "fehlt"]) == ["LANG"]
+
+
+def test_routen_ist_ein_undo_schritt():
+    board, calls = FakeBoard(), []
+    result = route(board, ["LANG", "KURZ", "FERTIG"], solved(), calls)
+    assert calls == [["KURZ", "LANG"]]
+    assert (result.nets, result.tracks, result.vias, result.incomplete) == (["KURZ", "LANG"], 2, 1, [])
+    assert board.log == ["begin", ("create", 3), ("push", "commit", "DiggerRouter: 2 Netze routen")]
+
+
+def test_routen_ohne_unfertiges_netz_ruft_den_kern_nicht():
+    board, calls = FakeBoard(), []
+    result = route(board, ["FERTIG", "EINZELN"], solved(), calls)
+    assert calls == [] and board.log == []
+    assert result.nets == []
+    assert actions.route_summary(result) == "Es gab nichts zu routen."
+
+
+def test_routen_ohne_ergebnis_legt_keinen_undo_schritt_an():
+    board = FakeBoard()
+    result = route(board, ["LANG"], solved(tracks=0, vias=0, open_nets=["LANG"]))
+    assert board.log == []
+    assert [net["name"] for net in result.incomplete] == ["LANG"]
+    assert actions.route_summary(result) == "LANG ist unvollständig geblieben: 0 Leiterbahnen verlegt."
+
+
+def test_unvollstaendiges_netz_behaelt_die_verlegten_teile():
+    # RTE-006
+    board = FakeBoard()
+    result = route(board, ["LANG", "KURZ"], solved(tracks=1, vias=0, open_nets=["LANG"]))
+    assert board.log[1] == ("create", 1)
+    assert actions.route_summary(result) == (
+        "1 von 2 Netzen vollständig geroutet: 1 Leiterbahn verlegt. Rückgängig mit Strg+Z im PCB-Editor."
+    )
+    assert actions.open_connections(result.incomplete) == "LANG: R1.1 – R2.2"
+
+
+def test_fehler_beim_eintragen_verwirft_den_commit():
+    board = FakeBoard()
+    board.fail_remove = True
+    with pytest.raises(RuntimeError):
+        route(board, ["LANG"], solved())
+    assert board.log == ["begin", ("drop", "commit")]
+
+
+def test_rueckmeldung_nach_dem_routen():
+    result = actions.RouteResult(nets=["/A{slash}B"], tracks=3, vias=2)
+    assert actions.route_summary(result, signal_list.display_name) == (
+        "/A/B geroutet: 3 Leiterbahnen und 2 Vias verlegt. Rückgängig mit Strg+Z im PCB-Editor."
+    )
+
+
+def test_hinweis_auf_durchquerte_kupferflaechen():
+    assert actions.zone_hint(actions.RouteResult()) == ""
+    result = route(FakeBoard(), ["LANG"], {**solved(), "crossed_zones": ["GND"]})
+    assert result.crossed_zones == ["GND"]
+    assert actions.zone_hint(result).startswith("Neue Leiterbahnen laufen durch die Kupferfläche von GND. Bitte")
+    many = actions.RouteResult(crossed_zones=[f"Z{i}" for i in range(7)])
+    assert "Kupferflächen von Z0, Z1, Z2, Z3, Z4 …" in actions.zone_hint(many)
+
+
+def test_offene_verbindungen_bleiben_lesbar():
+    many = [{"name": f"N{i}", "open": [connection("U1", str(n), "", "") for n in range(6)]} for i in range(10)]
+    text = actions.open_connections(many).splitlines()
+    assert text[0] == "N0: U1.0 – ?.?, U1.1 – ?.?, U1.2 – ?.?, U1.3 – ?.?, …"
+    assert len(text) == 9 and text[-1] == "… und 2 weitere Netze"
+
+
+def test_netze_der_auswahl():
+    item = FakeBoard.item
+    footprint = SimpleNamespace(definition=SimpleNamespace(pads=[item("B"), item("C"), item("")]))
+    assert actions.nets_of_selection([]) == []
+    assert actions.nets_of_selection([item("B"), item("A"), item(""), item("A")]) == ["A", "B"]
+    # Bauteile zählen nur, wenn sonst nichts mit Netz ausgewählt ist.
+    assert actions.nets_of_selection([footprint]) == ["B", "C"]
+    assert actions.nets_of_selection([footprint, item("A")]) == ["A"]
+
+
+def test_backend_routet_und_liest_die_auswahl(monkeypatch):
+    board = sample_board()
+    board.get_selection = lambda: [FakeBoard.item("VCC")]
+    backend = backend_for(board)
+    assert backend.selected_nets() == ["VCC"]
+    seen = []
+    monkeypatch.setattr(actions, "route", lambda board, nets: seen.append(nets) or actions.RouteResult(nets=nets))
+    assert backend.route(["VCC"]).nets == ["VCC"]
+    assert seen == [["VCC"]]
 
 
 # -- Zugriff auf KiCad ------------------------------------------------------

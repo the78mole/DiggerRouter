@@ -67,6 +67,7 @@ nicht. Er rechnet in Nanometern mit exakter Ganzzahl-Geometrie.
 
 ```sh
 echo '{"schema": 1, "command": "status", "board": {...}}' | digger-core run
+echo '{"schema": 1, "command": "route", "board": {...}, "nets": ["GND"]}' | digger-core run
 ```
 
 | Datei | Inhalt |
@@ -75,6 +76,7 @@ echo '{"schema": 1, "command": "status", "board": {...}}' | digger-core run
 | [`core/src/protocol.rs`](core/src/protocol.rs) | Anfragen und Antworten |
 | [`core/src/connectivity.rs`](core/src/connectivity.rs) | Welches Kupfer eines Netzes zusammenhängt, nach den Regeln des Ratsnests von KiCad |
 | [`core/src/status.rs`](core/src/status.rs) | Routing-Stand je Netz |
+| [`core/src/route.rs`](core/src/route.rs) | Wegsuche ohne Raster für neue Leiterbahnen und Vias |
 | [`core/src/geom.rs`](core/src/geom.rs) | Geometrie |
 
 Das Kommando `status` liefert je Netz die Zahl der Endpunkte, die Zahl der
@@ -104,7 +106,8 @@ und fragt die Platine laufend neu ab.
 - "auflösen" löscht alle Leiterbahnen und Vias eines Netzes oder der
   markierten Netze. Vor gesperrten Elementen fragt das Fenster nach. Jedes
   Auflösen ist ein Undo-Schritt in KiCad.
-- "routen" ist sichtbar, aber noch ohne Funktion.
+- "routen" ergänzt die fehlenden Verbindungen eines Netzes oder der
+  markierten Netze, siehe [Routen](#routen).
 
 Das Fenster nutzt wxPython wie KiCad selbst. Unter Windows und macOS
 installiert KiCad es mit dem Plugin. Für Linux gibt es auf PyPI kein fertiges
@@ -118,13 +121,51 @@ Statusleiste von KiCad den Grund und die Schritte zur Abhilfe. Die Aktion
 
 | Datei | Inhalt |
 | --- | --- |
+| [`plugin/digger_route.py`](plugin/digger_route.py) | Knopf "Ausgewähltes Netz routen" |
 | [`plugin/digger_signals.py`](plugin/digger_signals.py) | Start des Fensters, nur ein Fenster je KiCad |
 | [`plugin/diggerrouter/signal_window.py`](plugin/diggerrouter/signal_window.py) | Fenster, Tabelle, Arbeits-Thread |
 | [`plugin/diggerrouter/signal_list.py`](plugin/diggerrouter/signal_list.py) | Zeilen, Sortierung, Filter, Häkchen, Texte (ohne Oberfläche) |
 | [`plugin/diggerrouter/wx_check.py`](plugin/diggerrouter/wx_check.py) | Prüfung und Hinweis, wenn wxPython fehlt |
 | [`plugin/diggerrouter/kicad_backend.py`](plugin/diggerrouter/kicad_backend.py) | Zugriff auf die offene Platine |
-| [`plugin/diggerrouter/actions.py`](plugin/diggerrouter/actions.py) | Auflösen in einem Undo-Schritt |
+| [`plugin/diggerrouter/actions.py`](plugin/diggerrouter/actions.py) | Routen und Auflösen, je ein Undo-Schritt |
 | [`plugin/diggerrouter/kicad_theme.py`](plugin/diggerrouter/kicad_theme.py) | Farben aus dem Farbschema von KiCad |
+
+## Routen
+
+Der Knopf "Ausgewähltes Netz routen" im PCB-Editor routet die Netze der
+Auswahl: Pads, Leiterbahnen, Vias, Kupferflächen oder Bauteile. Eine Auswahl
+aus dem Schaltplan kommt über das Cross-Probing von KiCad im PCB-Editor an.
+Ist nichts ausgewählt, fragt die Aktion, ob sie alle unfertigen Netze routen
+soll. In der Signalliste routet "routen" ein Netz oder die markierten Netze.
+
+- Stufe "kein Eingriff": Vorhandene Leiterbahnen und Vias bleiben unverändert
+  und werden mitbenutzt. Der Kern ergänzt nur, was fehlt.
+- Ohne Raster, in 45°-Schritten. Abstände, Leiterbahnbreite und Via-Größe
+  kommen aus den Netzklassen und den Vorgaben der Platine.
+- Jedes Routen ist ein Undo-Schritt in KiCad.
+- Findet der Kern für eine Verbindung keinen Weg, bleibt das Verlegte stehen,
+  und die Aktion nennt die offenen Verbindungen mit Bauteil und Pin.
+
+Der Kern beschreibt jedes Hindernis durch ein umschließendes Achteck, um den
+nötigen Abstand vergrößert. Die Seiten dieser Achtecke und die Geraden durch
+die Anschlusspunkte sind die Linien, auf denen eine Leiterbahn laufen kann,
+ihre Schnittpunkte die Knoten einer A*-Suche. Eine Leiterbahn kann so genau im
+kleinsten Abstand an einem Hindernis entlanglaufen.
+
+Geprüft mit KiCad 10.0.8: Auf der Beispielplatine `pic_programmer` verlegt der
+Kern von 33 Netzen 32 vollständig, in rund vier Sekunden. Der DRC von KiCad
+meldet für die neuen Leiterbahnen keinen Abstandsfehler.
+
+Noch offen in dieser Ausbaustufe:
+
+- Ein nur hervorgehobenes Netz erkennt der Knopf nicht. Die IPC-API von KiCad
+  nennt nur die Auswahl.
+- Neue Leiterbahnen dürfen durch fremde Kupferflächen laufen. Die Aktion
+  weist darauf hin, die Flächen neu zu füllen. Das Plugin füllt sie nicht
+  selbst, weil KiCad dafür einen zweiten Undo-Schritt anlegt.
+- Text auf Kupferlagen zählt mit seinem umschließenden Rechteck als Hindernis.
+- Sperrflächen, Einstellungen, mehrere Durchgänge und das Verdrängen
+  vorhandener Leiterbahnen folgen in späteren Schritten.
 
 ## Versionen und Releases
 

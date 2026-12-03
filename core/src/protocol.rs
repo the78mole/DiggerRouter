@@ -6,11 +6,13 @@
 //!
 //! ```json
 //! {"schema": 1, "command": "status", "board": { ... }}
+//! {"schema": 1, "command": "route", "board": { ... }, "nets": ["GND"]}
 //! {"schema": 1, "ok": true, "result": { ... }}
 //! {"schema": 1, "ok": false, "error": {"code": "...", "message": "..."}}
 //! ```
 
 use crate::model::{Board, SCHEMA};
+use crate::route;
 use crate::status;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -24,6 +26,9 @@ pub struct Request {
     /// `status`: zusätzlich die Gruppen verbundener Endpunkte liefern.
     #[serde(default)]
     pub detail: bool,
+    /// `route`: Namen der Netze, die zu routen sind, in dieser Reihenfolge.
+    #[serde(default)]
+    pub nets: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -86,6 +91,17 @@ pub fn handle(input: &str) -> Response {
                 Ok(result) => Response::success(
                     serde_json::to_value(result)
                         .expect("der Routing-Stand ist als JSON darstellbar"),
+                ),
+                Err(error) => Response::failure("invalid_board", error.to_string()),
+            }
+        }
+        "route" => {
+            let Some(board) = request.board else {
+                return Response::failure("invalid_request", "Feld \"board\" fehlt".to_string());
+            };
+            match route::route_nets(&board, &request.nets) {
+                Ok(result) => Response::success(
+                    serde_json::to_value(result).expect("das Ergebnis ist als JSON darstellbar"),
                 ),
                 Err(error) => Response::failure("invalid_board", error.to_string()),
             }

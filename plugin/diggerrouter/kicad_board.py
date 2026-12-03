@@ -193,13 +193,102 @@ def _is_no_connect(pad: Any) -> bool:
     return pad.net.name.startswith(UNCONNECTED_PREFIX)
 
 
+def _nm(value: Any) -> int | None:
+    """Länge in Nanometern oder ``None``, wenn KiCad keinen Wert nennt."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+def netclass_to_model(netclass: Any) -> dict:
+    """Vorgaben einer Netzklasse für das Routen (RTE-005)."""
+    return {
+        "name": netclass.name,
+        "clearance": _nm(netclass.clearance),
+        "track_width": _nm(netclass.track_width),
+        "via_diameter": _nm(netclass.via_diameter),
+        "via_drill": _nm(netclass.via_drill),
+    }
+
+
+#: Vorgaben der Platine, wie KiCad sie in der Projektdatei ablegt. Die IPC-API
+#: liefert sie nicht. Die Werte hier sind die Vorgaben von KiCad für neue Platinen.
+DEFAULT_RULES = {
+    "min_clearance": 0,
+    "min_copper_edge_clearance": 500_000,
+    "min_hole_to_hole": 250_000,
+    "min_hole_clearance": 250_000,
+    "min_track_width": 0,
+    "min_via_diameter": 0,
+}
+
+
+def rules_from_project(project: dict | None) -> dict:
+    """Liest die Vorgaben der Platine aus dem Inhalt einer ``.kicad_pro``-Datei."""
+    rules = dict(DEFAULT_RULES)
+    found = (((project or {}).get("board") or {}).get("design_settings") or {}).get("rules") or {}
+    for key in rules:
+        value = found.get(key)
+        if isinstance(value, (int, float)) and value >= 0:
+            rules[key] = round(value * 1_000_000)  # Millimeter in der Datei
+    return rules
+
+
+def read_rules(board: Any) -> dict:
+    """Vorgaben der Platine aus der Projektdatei, sonst die Vorgaben von KiCad."""
+    import json
+    from pathlib import Path
+
+    try:
+        project = board.get_project()
+        path = Path(project.path) / f"{project.name}.kicad_pro"
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 - ohne Projektdatei gelten die Vorgaben
+        data = None
+    return rules_from_project(data if isinstance(data, dict) else None)
+
+
+def text_models(board: Any, layer_names: dict) -> list[dict]:
+    """Text auf Kupferlagen als Grafik ohne Netz.
+
+    Die IPC-API liefert die Striche eines Textes nicht einzeln. Der Kern
+    bekommt deshalb das umschließende Rechteck und hält davon Abstand.
+    """
+    texts = [text for text in board.get_text() if getattr(text, "layer", None) in layer_names]
+    if not texts:
+        return []
+    boxes = board.get_item_bounding_box(texts)
+    models = []
+    # Ohne Rechteck fehlt der Eintrag in der Antwort. Dann passt die
+    # Zuordnung nicht mehr, und jeder Text wird einzeln gefragt.
+    if len(boxes) != len(texts):
+        boxes = [board.get_item_bounding_box(text) for text in texts]
+    for text, box in zip(texts, boxes):
+        if box is None:
+            continue
+        (x0, y0), (w, h) = _xy(box.pos), _xy(box.size)
+        models.append(
+            {
+                "id": text.id.value,
+                "net": "",
+                "layer": layer_names[text.layer],
+                "polygons": [{"outline": [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]], "holes": []}],
+                "strokes": [],
+                "locked": _locked(text),
+            }
+        )
+    return models
+
+
 def _locked(item: Any) -> bool:
     return bool(getattr(item, "locked", False))
 
 
 def read_board(board: Any) -> dict:
     """Liest alles, was der Kern von der Platine braucht."""
-    from kipy.board_types import ArcTrack
+    from kipy.board_types import ArcTrack, BoardLayer
 
     layers = copper_layers(board)
     layer_names = dict(layers)
@@ -218,6 +307,10 @@ def read_board(board: Any) -> dict:
         {"name": net.name, "class": classes[net.name].name if net.name in classes else None}
         for net in nets
     ]
+    class_models = {}
+    for netclass in classes.values():
+        if netclass.name not in class_models:
+            class_models[netclass.name] = netclass_to_model(netclass)
 
     pads = list(board.get_pads())
     shapes: dict[str, list[dict]] = {pad.id.value: [] for pad in pads}
@@ -305,14 +398,26 @@ def read_board(board: Any) -> dict:
         )
 
     graphic_models = []
+    outline: list[dict] = []
     for shape in board.get_shapes():
-        if shape.layer in layer_names and shape.net.name:
+        if shape.layer in layer_names:
+            # Auch Grafik ohne Netz: Neue Leiterbahnen müssen ihr ausweichen.
             model = graphic_to_model(shape, layer_names[shape.layer])
             if model is not None:
                 graphic_models.append(model)
+        elif shape.layer == BoardLayer.BL_Edge_Cuts:
+            # Platinenrand und Ausschnitte: nur der Verlauf zählt.
+            model = graphic_to_model(shape, "Edge.Cuts")
+            if model is not None:
+                outline.extend({"points": stroke["points"], "width": 0} for stroke in model["strokes"])
+
+    graphic_models.extend(text_models(board, layer_names))
 
     return {
         "layers": [{"name": name} for _, name in layers],
+        "rules": read_rules(board),
+        "classes": list(class_models.values()),
+        "outline": outline,
         "nets": net_models,
         "components": components,
         "pads": pad_models,
