@@ -23,10 +23,12 @@
 use crate::connectivity::{self, ModelError, NetCopper, Source};
 use crate::geom::{flatten_arc, BBox, Polygon, Pt};
 use crate::model::Board;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::hash::{BuildHasherDefault, Hasher};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 /// Zuschlag auf jeden Abstand, damit Rundungen in KiCad nichts verletzen.
 const MARGIN: i64 = 1_000;
@@ -53,6 +55,12 @@ const MAX_ANCHORS: usize = 96;
 /// Höchstzahl untersuchter Knoten je Suche im Fenster und auf der Platine.
 const BUDGET_WINDOW: usize = 250_000;
 const BUDGET_BOARD: usize = 1_000_000;
+/// So oft versucht der Kern dieselbe Verbindung höchstens (RK-073). Jeder
+/// weitere Versuch sucht gründlicher: mit doppeltem Budget und mit Linien,
+/// die doppelt so weit um ihr Hindernis herum gelten.
+const MAX_TRIES: u32 = 3;
+/// Nach so vielen Knoten prüft die Suche, ob sie enden soll.
+const STOP_CHECK: usize = 4096;
 /// So weit um ein Hindernis bilden seine Linien Knoten der Suche.
 const LOCAL: i64 = 2_000_000;
 
@@ -124,11 +132,79 @@ pub struct NetReport {
     pub open: Vec<OpenConnection>,
 }
 
+/// Warum das Routing geendet hat (RK-070).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum End {
+    /// Alle Verbindungen sind hergestellt.
+    #[default]
+    Complete,
+    /// Die größte Zahl von Durchgängen ist erreicht, oder jede offene
+    /// Verbindung ist so oft versucht, wie der Kern es zulässt (RK-073).
+    Passes,
+    /// Mehrere Durchgänge in Folge haben nichts verbessert.
+    Stagnation,
+    /// Das Zeitlimit ist abgelaufen.
+    TimeLimit,
+    /// Der Nutzer hat abgebrochen (RTE-041).
+    Cancelled,
+}
+
+/// Einstellungen eines Laufs.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default)]
+pub struct Options {
+    /// Größte Zahl von Durchgängen.
+    pub max_passes: u32,
+    /// Nach so vielen Durchgängen in Folge ohne neue Verbindung endet der Lauf.
+    pub stagnation_passes: u32,
+    /// Zeitlimit in Millisekunden, ohne Angabe keines.
+    pub time_limit_ms: Option<u64>,
+}
+
+impl Default for Options {
+    fn default() -> Options {
+        Options {
+            max_passes: 4,
+            stagnation_passes: 1,
+            time_limit_ms: None,
+        }
+    }
+}
+
+/// Stand des Laufs, gemeldet vor jedem Netz (SIG-006).
+#[derive(Clone, Debug, Serialize)]
+pub struct Progress<'a> {
+    /// Nummer des Durchgangs, ab 1.
+    pub pass: u32,
+    /// Das Netz, das der Kern jetzt routet.
+    pub net: &'a str,
+    /// Stelle des Netzes in diesem Durchgang, ab 1, und ihre Zahl.
+    pub index: usize,
+    pub count: usize,
+    /// Zahl der Netze, die schon vollständig sind, und Zahl aller Netze.
+    pub complete: usize,
+    pub total: usize,
+}
+
+/// Verbindung des Laufs nach außen: Abbruch und Meldungen zum Stand.
+pub struct Control<'a> {
+    /// Auf `true` gesetzt, beendet der Kern den Lauf mit dem erreichten Stand.
+    pub cancel: &'a AtomicBool,
+    pub progress: &'a mut dyn FnMut(&Progress),
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct RouteResult {
     pub tracks: Vec<NewTrack>,
     pub vias: Vec<NewVia>,
     pub nets: Vec<NetReport>,
+    /// Zahl der begonnenen Durchgänge (RK-050).
+    pub passes: u32,
+    pub end: End,
+    /// Das Netz, an dem der Kern arbeitete, als der Lauf vorzeitig endete,
+    /// wenn es unvollständig geblieben ist (RTE-042).
+    pub active: Option<String>,
     /// Netze fremder Kupferflächen, durch die neue Leiterbahnen oder Vias
     /// laufen. Nach dem nächsten Füllen weicht die Fläche dort aus, was
     /// ihre Verbindungen trennen kann.
@@ -780,6 +856,8 @@ enum Outcome {
     Blocked,
     /// Die Suche hat ihr Budget an Knoten verbraucht.
     Limit,
+    /// Der Lauf soll enden.
+    Stopped,
 }
 
 struct Search<'a> {
@@ -941,7 +1019,13 @@ impl<'a> Search<'a> {
     /// Der günstigste Weg von einem der Startpunkte zu einem Ziel, als Folge
     /// von Punkten mit Lage. `None`, wenn es keinen gibt oder die Suche zu
     /// groß wird.
-    fn run(&mut self, sources: &[Anchor], allow_via: bool, budget: usize) -> Outcome {
+    fn run(
+        &mut self,
+        sources: &[Anchor],
+        allow_via: bool,
+        budget: usize,
+        stop: &dyn Fn() -> bool,
+    ) -> Outcome {
         let layer_count = self.world.layer_count;
         let mut nodes: FxMap<Key, Node> = FxMap::default();
         let mut heap: BinaryHeap<Reverse<(u64, u64, Key)>> = BinaryHeap::new();
@@ -995,6 +1079,9 @@ impl<'a> Search<'a> {
             expanded += 1;
             if expanded > budget {
                 return Outcome::Limit;
+            }
+            if expanded % STOP_CHECK == 0 && stop() {
+                return Outcome::Stopped;
             }
 
             let c = coords(p);
@@ -1070,6 +1157,8 @@ enum Stuck {
     Blocked,
     /// Die Suche hat ihr Budget verbraucht. Es kann einen Weg geben.
     Limit,
+    /// Der Lauf endete während der Suche.
+    Stopped,
 }
 
 /// Kupfer eines Netzes, das schon zusammenhängt.
@@ -1077,8 +1166,12 @@ struct Component {
     anchors: Vec<Anchor>,
     /// Endpunkte als Index in die Pads der Platine.
     pads: Vec<usize>,
-    /// Von hier aus fand die Suche keinen Weg mehr.
+    /// Von hier aus fand die Suche zuletzt keinen Weg.
     stuck: Option<Stuck>,
+    /// Zahl der Versuche ohne Erfolg (RK-073).
+    tries: u32,
+    /// In diesem Durchgang nicht mehr versuchen.
+    skip: bool,
 }
 
 fn components(
@@ -1092,6 +1185,8 @@ fn components(
             anchors: Vec::new(),
             pads: Vec::new(),
             stuck: None,
+            tries: 0,
+            skip: false,
         });
         match item.source {
             Source::Pad(i) => {
@@ -1232,15 +1327,90 @@ fn pad_ref(board: &Board, index: usize) -> PadRef {
     }
 }
 
+/// Ein Netz, das zu routen ist, mit seinem Stand.
+struct Job {
+    name: String,
+    params: Params,
+    parts: Vec<Component>,
+    tracks: usize,
+    vias: usize,
+}
+
+impl Job {
+    fn complete(&self) -> bool {
+        self.parts.len() <= 1
+    }
+
+    /// Die Gruppe, die als nächste einen Anschluss suchen soll.
+    ///
+    /// Eine Gruppe, deren eigene Suche alle Wege geprüft hat, ist auch von
+    /// außen nicht zu erreichen. Sind alle anderen Gruppen so, lohnt die
+    /// Suche von dieser aus nicht.
+    fn next(&self) -> Option<usize> {
+        let reachable = |c: &Component| c.stuck != Some(Stuck::Blocked);
+        let count = self.parts.iter().filter(|c| reachable(c)).count();
+        self.parts
+            .iter()
+            .position(|c| !c.skip && c.tries < MAX_TRIES && count > usize::from(reachable(c)))
+    }
+
+    /// Es gibt eine Gruppe, die der Kern noch versuchen darf.
+    fn open(&self) -> bool {
+        !self.complete() && self.next().is_some()
+    }
+
+    /// Mindestens eine offene Verbindung ist nicht als unmöglich erkannt.
+    fn search_limit(&self) -> bool {
+        let unproven = self
+            .parts
+            .iter()
+            .filter(|c| c.stuck != Some(Stuck::Blocked))
+            .count();
+        !self.complete() && unproven > 1
+    }
+
+    /// Summe der kürzesten Luftlinien jeder Gruppe zu einer anderen.
+    fn gap(&self, board: &Board) -> u64 {
+        let at = |&i: &usize| board.pads[i].position;
+        self.parts
+            .iter()
+            .enumerate()
+            .map(|(i, part)| {
+                self.parts
+                    .iter()
+                    .enumerate()
+                    .filter(|&(j, _)| j != i)
+                    .flat_map(|(_, other)| other.pads.iter().map(at))
+                    .flat_map(|b| part.pads.iter().map(move |a| at(a).dist(b) as u64))
+                    .min()
+                    .unwrap_or(0)
+            })
+            .sum()
+    }
+}
+
 struct Router<'a> {
     board: &'a Board,
     world: World,
     result: RouteResult,
+    cancel: &'a AtomicBool,
+    deadline: Option<Instant>,
 }
 
 impl<'a> Router<'a> {
     /// Sucht einen Weg von `source` zu einer der anderen Gruppen. Liefert den
     /// Weg und die Gruppe, die er erreicht.
+    /// Warum der Lauf jetzt enden soll, wenn er es soll.
+    fn stop(&self) -> Option<End> {
+        if self.cancel.load(Ordering::Relaxed) {
+            Some(End::Cancelled)
+        } else if self.deadline.is_some_and(|d| Instant::now() >= d) {
+            Some(End::TimeLimit)
+        } else {
+            None
+        }
+    }
+
     fn connect(
         &self,
         params: Params,
@@ -1273,15 +1443,27 @@ impl<'a> Router<'a> {
         let multilayer = self.world.layer_count > 1;
         // Erst ohne Via (RK-012), dann mit, zuletzt auf der ganzen Platine.
         // Der letzte Versuch nimmt alle Anschlusspunkte, nicht nur die nächsten.
+        // Nach einem Fehlschlag nur noch die ganze Platine, gründlicher als
+        // zuvor (RK-050): Die Versuche im Fenster sind schon gescheitert.
+        let level = parts[source].tries.min(MAX_TRIES - 1);
         let mut attempts = Vec::new();
-        if same_layer {
-            attempts.push((window, false, BUDGET_WINDOW, LOCAL, false));
+        if level == 0 {
+            if same_layer {
+                attempts.push((window, false, BUDGET_WINDOW, LOCAL, false));
+            }
+            if multilayer {
+                attempts.push((window, true, BUDGET_WINDOW, LOCAL, false));
+            }
         }
-        if multilayer {
-            attempts.push((window, true, BUDGET_WINDOW, LOCAL, false));
-        }
-        attempts.push((board_window, multilayer, BUDGET_BOARD, 3 * LOCAL, true));
+        attempts.push((
+            board_window,
+            multilayer,
+            BUDGET_BOARD << level,
+            (3 * LOCAL) << level,
+            true,
+        ));
 
+        let stop = || self.stop().is_some();
         let mut stuck = Stuck::Blocked;
         for (window, allow_via, budget, local, everything) in attempts {
             let (from, to) = if everything {
@@ -1290,7 +1472,7 @@ impl<'a> Router<'a> {
                 (sources.as_slice(), goals.as_slice())
             };
             let mut search = Search::new(&self.world, params, from, to, window, allow_via, local);
-            match search.run(from, allow_via, budget) {
+            match search.run(from, allow_via, budget, &stop) {
                 Outcome::Found(path) => {
                     let path = trim(path, all_sources, &all_goals);
                     let end = path.last().expect("ein Weg hat ein Ende").0;
@@ -1303,6 +1485,10 @@ impl<'a> Router<'a> {
                 }
                 Outcome::Limit => stuck = Stuck::Limit,
                 Outcome::Blocked => {}
+                Outcome::Stopped => return Err(Stuck::Stopped),
+            }
+            if stop() {
+                return Err(Stuck::Stopped);
             }
         }
         Err(stuck)
@@ -1388,27 +1574,40 @@ impl<'a> Router<'a> {
         (anchors, tracks, vias)
     }
 
-    fn route_net(&mut self, name: &str, params: Params, mut parts: Vec<Component>) -> NetReport {
-        let (mut tracks, mut vias) = (0, 0);
-        while parts.len() > 1 {
-            let Some(source) = parts.iter().position(|c| c.stuck.is_none()) else {
+    /// Verbindet die Gruppen des Netzes, soweit es in diesem Durchgang geht.
+    /// Endet vorzeitig, wenn der Lauf enden soll.
+    fn route_job(&mut self, job: &mut Job) {
+        while job.parts.len() > 1 && self.stop().is_none() {
+            let Some(source) = job.next() else {
                 break;
             };
-            match self.connect(params, &parts, source) {
+            match self.connect(job.params, &job.parts, source) {
                 Ok((path, reached)) => {
-                    let (anchors, t, v) = self.lay(name, params, &path);
-                    tracks += t;
-                    vias += v;
-                    let other = parts.remove(reached);
+                    let (anchors, t, v) = self.lay(&job.name, job.params, &path);
+                    job.tracks += t;
+                    job.vias += v;
+                    let other = job.parts.remove(reached);
                     let source = if reached < source { source - 1 } else { source };
-                    let merged = &mut parts[source];
+                    let merged = &mut job.parts[source];
                     merged.anchors.extend(other.anchors);
                     merged.anchors.extend(anchors);
                     merged.pads.extend(other.pads);
+                    merged.stuck = None;
                 }
-                Err(stuck) => parts[source].stuck = Some(stuck),
+                // Die Suche ist nicht zu Ende gekommen: kein Fehlschlag.
+                Err(Stuck::Stopped) => break,
+                Err(stuck) => {
+                    let part = &mut job.parts[source];
+                    part.stuck = Some(stuck);
+                    part.tries += 1;
+                    part.skip = true;
+                }
             }
         }
+    }
+
+    fn report(&self, job: &Job) -> NetReport {
+        let parts = &job.parts;
         // Jede übrige Gruppe meldet ihre kürzeste Luftlinie zu einer Gruppe davor.
         let mut open = Vec::new();
         for (i, part) in parts.iter().enumerate().skip(1) {
@@ -1438,20 +1637,49 @@ impl<'a> Router<'a> {
             }
         }
         NetReport {
-            name: name.to_string(),
+            name: job.name.clone(),
             found: true,
-            complete: parts.len() <= 1,
-            search_limit: parts.len() > 1 && parts.iter().any(|c| c.stuck == Some(Stuck::Limit)),
-            tracks,
-            vias,
+            complete: job.complete(),
+            search_limit: job.search_limit(),
+            tracks: job.tracks,
+            vias: job.vias,
             open,
         }
     }
 }
 
-/// Routet die genannten Netze in der gegebenen Reihenfolge. Vorhandenes
-/// Kupfer bleibt unverändert (RTE-001) und wird mitbenutzt (RTE-002).
+/// Routet die genannten Netze mit den Vorgaben für die Einstellungen und
+/// ohne Abbruch. Siehe `route_nets_with`.
 pub fn route_nets(board: &Board, names: &[String]) -> Result<RouteResult, ModelError> {
+    let cancel = AtomicBool::new(false);
+    route_nets_with(
+        board,
+        names,
+        &Options::default(),
+        Control {
+            cancel: &cancel,
+            progress: &mut |_| {},
+        },
+    )
+}
+
+/// Routet die genannten Netze. Vorhandenes Kupfer bleibt unverändert
+/// (RTE-001) und wird mitbenutzt (RTE-002).
+///
+/// Der Kern legt die Reihenfolge selbst fest (RK-051): Netze mit kurzen
+/// Verbindungen zuerst. Sie haben die wenigsten Ausweichmöglichkeiten, und
+/// sie versperren den anderen am wenigsten. Bei Gleichstand entscheidet der
+/// Name, damit die Reihenfolge der Eingabe das Ergebnis nicht ändert (RK-075).
+///
+/// Was in einem Durchgang offen bleibt, versucht der nächste gründlicher
+/// (RK-050). Der Lauf endet nach RK-070. Diese Stufe entfernt nie etwas:
+/// Der letzte Stand ist deshalb immer auch der beste (RK-071).
+pub fn route_nets_with(
+    board: &Board,
+    names: &[String],
+    options: &Options,
+    control: Control,
+) -> Result<RouteResult, ModelError> {
     let layers = Layers {
         index: board
             .layers
@@ -1467,22 +1695,37 @@ pub fn route_nets(board: &Board, names: &[String]) -> Result<RouteResult, ModelE
         board,
         world,
         result: RouteResult::default(),
+        cancel: control.cancel,
+        deadline: options
+            .time_limit_ms
+            .map(|ms| Instant::now() + Duration::from_millis(ms)),
     };
+    let progress = control.progress;
+
+    // Je Name der Eingabe ein Netz zum Routen oder gleich seine Meldung.
+    let mut jobs: Vec<Job> = Vec::new();
+    let mut slots: Vec<Result<usize, NetReport>> = Vec::new();
     for name in names {
-        let report = match (copper.remove(name), nets.ids.get(name)) {
+        let slot = match (copper.remove(name), nets.ids.get(name)) {
             (Some(items), Some(&id)) if !board.layers.is_empty() => {
-                let p = nets.params[id as usize];
-                if p.via_drill >= p.via_diameter {
+                let params = nets.params[id as usize];
+                if params.via_drill >= params.via_diameter {
                     return Err(ModelError::InvalidVia {
                         net: name.clone(),
-                        diameter: p.via_diameter,
-                        drill: p.via_drill,
+                        diameter: params.via_diameter,
+                        drill: params.via_drill,
                     });
                 }
-                let parts = components(board, &connectivity::group(items), &layers)?;
-                router.route_net(name, nets.params[id as usize], parts)
+                jobs.push(Job {
+                    name: name.clone(),
+                    params,
+                    parts: components(board, &connectivity::group(items), &layers)?,
+                    tracks: 0,
+                    vias: 0,
+                });
+                Ok(jobs.len() - 1)
             }
-            _ => NetReport {
+            _ => Err(NetReport {
                 name: name.clone(),
                 // Ein Netz ohne Kupfer hat nichts zu verbinden. Ein Name, den
                 // die Platine nicht kennt, ist dagegen nicht geroutet.
@@ -1492,10 +1735,78 @@ pub fn route_nets(board: &Board, names: &[String]) -> Result<RouteResult, ModelE
                 tracks: 0,
                 vias: 0,
                 open: Vec::new(),
-            },
+            }),
         };
-        router.result.nets.push(report);
+        slots.push(slot);
     }
+
+    let total = jobs.len();
+    let mut end = None;
+    let mut stagnant = 0;
+    while end.is_none() {
+        for part in jobs.iter_mut().flat_map(|job| job.parts.iter_mut()) {
+            part.skip = false;
+        }
+        let mut order: Vec<(u64, usize)> = jobs
+            .iter()
+            .enumerate()
+            .filter(|(_, job)| job.open())
+            .map(|(i, job)| (job.gap(board), i))
+            .collect();
+        if order.is_empty() {
+            end = Some(if jobs.iter().all(Job::complete) {
+                End::Complete
+            } else {
+                End::Passes
+            });
+            break;
+        }
+        if router.result.passes >= options.max_passes {
+            end = Some(End::Passes);
+            break;
+        }
+        if router.result.passes > 0 && stagnant >= options.stagnation_passes.max(1) {
+            end = Some(End::Stagnation);
+            break;
+        }
+        order.sort_by(|a, b| (a.0, &jobs[a.1].name).cmp(&(b.0, &jobs[b.1].name)));
+        router.result.passes += 1;
+        let mut improved = false;
+        for (index, &(_, i)) in order.iter().enumerate() {
+            if let Some(reason) = router.stop() {
+                end = Some(reason);
+                break;
+            }
+            progress(&Progress {
+                pass: router.result.passes,
+                net: &jobs[i].name,
+                index: index + 1,
+                count: order.len(),
+                complete: jobs.iter().filter(|job| job.complete()).count(),
+                total,
+            });
+            let job = &mut jobs[i];
+            let before = job.parts.len();
+            router.route_job(job);
+            improved |= job.parts.len() < before;
+            if let Some(reason) = router.stop() {
+                if !job.complete() {
+                    router.result.active = Some(job.name.clone());
+                }
+                end = Some(reason);
+                break;
+            }
+        }
+        stagnant = if improved { 0 } else { stagnant + 1 };
+    }
+    router.result.end = end.unwrap_or_default();
+    router.result.nets = slots
+        .into_iter()
+        .map(|slot| match slot {
+            Ok(i) => router.report(&jobs[i]),
+            Err(report) => report,
+        })
+        .collect();
     router.result.crossed_zones = crossed_zones(board, &router.result);
     Ok(router.result)
 }

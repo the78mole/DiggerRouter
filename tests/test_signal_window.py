@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -25,8 +26,8 @@ else:
     if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         pytest.skip("kein Bildschirm", allow_module_level=True)
 
-from diggerrouter import signal_window  # noqa: E402
-from diggerrouter.actions import DissolveResult, RouteResult  # noqa: E402
+from diggerrouter import actions, signal_window  # noqa: E402
+from diggerrouter.actions import Cancelled, DissolveResult, RouteResult  # noqa: E402
 from diggerrouter.kicad_backend import BackendBusy, BackendNoBoard, BackendUnavailable  # noqa: E402
 from diggerrouter.signal_list import SORT_NAME, SORT_PROGRESS  # noqa: E402
 from diggerrouter.signal_window import CHECK, DISSOLVE, NAME, PROGRESS, ROUTE, Settings, SignalListWindow  # noqa: E402
@@ -64,15 +65,30 @@ class FakeBackend:
         self.crossed = []
         self.error = None
         self.board_name = "a.kicad_pcb"
+        #: Gesetzt, wartet ``route`` nach der ersten Meldung auf den Abbruch.
+        self.wait_for_cancel = False
+        self.started = threading.Event()
+        self.asked = []
 
     def status(self):
         if self.error:
             raise self.error
         return [dict(n) for n in self.nets]
 
-    def route(self, nets, board_name=None):
+    def route(self, nets, board_name=None, *, progress=None, cancel=None, decide=None):
         self.routed.append(list(nets))
         self.route_boards.append(board_name)
+        if progress is not None:
+            progress({"pass": 1, "net": nets[0], "index": 1, "count": len(nets), "complete": 0, "total": len(nets)})
+        if self.wait_for_cancel:
+            self.started.set()
+            assert cancel.wait(5.0), "kein Abbruch"
+            state = Cancelled(tracks=3, vias=0, nets=2, active=nets[0], active_items=2)
+            self.asked.append(state)
+            choice = decide(state)
+            kept = {actions.KEEP: 3, actions.DROP_ACTIVE: 1, actions.RESTORE: 0}[choice]
+            return RouteResult(nets=list(nets), tracks=kept, end="cancelled", discarded=3 - kept,
+                               incomplete=[{"name": nets[0], "open": []}])
         incomplete = []
         for n in self.nets:
             if n["name"] in nets:
@@ -215,10 +231,84 @@ def test_unvollstaendiges_netz_wird_gemeldet(app, window, monkeypatch):
 def test_fehler_beim_routen_wird_gemeldet(app, window, monkeypatch):
     shown = []
     monkeypatch.setattr(window, "_show_error", lambda title, message: shown.append((title, message)))
-    monkeypatch.setattr(window.backend, "route", lambda nets, board: (_ for _ in ()).throw(RuntimeError("kaputt")))
+    monkeypatch.setattr(window.backend, "route", lambda nets, board, **kw: (_ for _ in ()).throw(RuntimeError("kaputt")))
     window.route(["D10"])
     wait_for(app, lambda: shown == [("Routen fehlgeschlagen", "kaputt")])
     assert window.model.GetValueByRow(1, ROUTE) == "1"
+
+
+def start_routing(app, window, names=("D10", "D2")):
+    window.backend.wait_for_cancel = True
+    window.route(list(names))
+    wait_for(app, lambda: window.backend.started.is_set() and window.model.active == names[0])
+
+
+def test_laufendes_routen_zeigt_das_netz(app, window):
+    # SIG-006: Das Fenster zeigt, welches Netz gerade geroutet wird.
+    assert not window.cancel_button.IsShown()
+    start_routing(app, window)
+    assert window.message.GetLabel() == "Route D10 (0 von 2 Netzen fertig) …"
+    assert window.model.GetValueByRow(1, NAME).GetText() == "▶ D10"
+    assert window.cancel_button.IsShown() and window.cancel_button.IsEnabled()
+    # Die Liste bleibt bedienbar, Aktionen sind gesperrt.
+    window.search.SetValue("gnd")
+    pump(app)
+    assert names(window) == ["GND"]
+    window.search.SetValue("")
+    assert window.model.GetValueByRow(2, ROUTE) == "0"
+    monkeypatch_answer(window, actions.KEEP)
+    window.cancel_routing()
+    wait_for(app, lambda: "abgebrochen" in window.message.GetLabel())
+    assert window.model.GetValueByRow(1, NAME).GetText() == "D10"
+    assert not window.cancel_button.IsShown()
+
+
+def monkeypatch_answer(window, choice, asked=None):
+    def ask(state):
+        if asked is not None:
+            asked.append(state)
+        return choice
+
+    window._ask_cancel = ask
+
+
+@pytest.mark.parametrize(
+    ("choice", "expected"),
+    [
+        (actions.KEEP, "3 Leiterbahnen verlegt."),
+        (actions.DROP_ACTIVE, "1 Leiterbahn verlegt. 2 Elemente verworfen."),
+        (actions.RESTORE, "Es wurde nichts verlegt, die Platine ist wie vor dem Routen."),
+    ],
+)
+def test_abbruch_fragt_was_bleiben_soll(app, window, monkeypatch, choice, expected):
+    # RTE-041, RTE-042
+    shown = []
+    monkeypatch.setattr(window, "_show_info", lambda title, message: shown.append(message))
+    asked = []
+    monkeypatch_answer(window, choice, asked)
+    start_routing(app, window)
+    window.cancel_routing()
+    assert window.message.GetLabel() == "Breche das Routen ab …"
+    assert not window.cancel_button.IsEnabled()
+    wait_for(app, lambda: window.message.GetLabel().startswith("Routen abgebrochen."))
+    assert asked == window.backend.asked and asked[0].active == "D10"
+    assert expected in window.message.GetLabel()
+    assert shown == [], "nach einem Abbruch kein Dialog mit offenen Verbindungen"
+    assert window.route_checked.IsEnabled() or not window.table.checked_names()
+
+
+def test_schliessen_bricht_das_routen_ab(app, monkeypatch):
+    backend = FakeBackend()
+    win = SignalListWindow(backend)
+    wait_for(app, lambda: len(win.table.visible) == len(NETS))
+    backend.wait_for_cancel = True
+    asked = []
+    monkeypatch_answer(win, actions.RESTORE, asked)
+    win.route(["D10"])
+    wait_for(app, lambda: backend.started.is_set())
+    win.Close()
+    assert win._cancel.is_set() and not win._closing, "erst die Rückfrage, dann schließen"
+    wait_for(app, lambda: len(asked) == 1 and not win)
 
 
 def test_haekchen_ueber_die_liste(app, window):

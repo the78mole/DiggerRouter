@@ -224,12 +224,80 @@ def test_kern_routet_ein_netz(core_path):
         "pads": [pad("R1", 0), pad("R2", 10 * MM)],
     }
     result = core.route(board, ["A"], path=core_path)
+    assert (result["end"], result["passes"]) == ("complete", 1)
     assert result["nets"] == [
         {"name": "A", "found": True, "complete": True, "search_limit": False, "tracks": 1, "vias": 0, "open": []}
     ]
     assert result["tracks"] == [
         {"net": "A", "layer": "F.Cu", "start": [0, 0], "end": [10 * MM, 0], "width": 300_000}
     ]
+
+
+def many_nets(count: int) -> dict:
+    """Je Netz zwei Pads im Abstand von 4 mm, die Netze in einem Raster."""
+    pads, nets = [], []
+    for i in range(count):
+        x, y = (i % 20) * 8 * MM, (i // 20) * 3 * MM
+        name = f"N{i:03}"
+        nets.append({"name": name, "class": "Default"})
+        for pin, px in (("1", x), ("2", x + 4 * MM)):
+            pads.append({
+                "id": f"R{i}.{pin}", "net": name, "component": f"R{i}", "number": pin, "position": [px, y],
+                "shapes": [{"layer": "F.Cu", "polygons": [{"outline": [
+                    [px - MM // 2, y - MM // 2], [px + MM // 2, y - MM // 2],
+                    [px + MM // 2, y + MM // 2], [px - MM // 2, y + MM // 2],
+                ]}]}],
+            })
+    return {
+        "layers": [{"name": "F.Cu"}],
+        "classes": [{"name": "Default", "clearance": 200_000, "track_width": 300_000}],
+        "nets": nets,
+        "pads": pads,
+    }
+
+
+def test_kern_meldet_seinen_stand(core_path):
+    board = many_nets(3)
+    events = []
+    result = core.route(board, ["N002", "N000", "N001"], on_progress=events.append, path=core_path)
+    assert [(e["event"], e["net"], e["index"], e["count"]) for e in events] == [
+        ("progress", "N000", 1, 3), ("progress", "N001", 2, 3), ("progress", "N002", 3, 3)
+    ]
+    assert (result["end"], result["passes"], result["active"]) == ("complete", 1, None)
+    assert len(result["tracks"]) == 3
+
+
+def test_kern_bricht_auf_zuruf_ab(core_path):
+    import threading
+
+    board = many_nets(600)
+    names = [net["name"] for net in board["nets"]]
+    cancel = threading.Event()
+    events = []
+
+    def on_progress(event):
+        events.append(event)
+        if event["index"] == 5:
+            cancel.set()
+
+    result = core.route(board, names, on_progress=on_progress, cancel=cancel, path=core_path)
+    assert result["end"] == "cancelled"
+    done = [net for net in result["nets"] if net["complete"]]
+    # Was bis zum Abbruch verlegt war, kommt zurück (RTE-041).
+    assert 4 <= len(done) < len(names)
+    assert len(result["tracks"]) == len(done)
+
+
+def test_kern_haelt_das_zeitlimit_ein(core_path):
+    result = core.route(many_nets(3), ["N000"], options={"time_limit_ms": 0}, path=core_path)
+    assert result["end"] == "time_limit" and result["tracks"] == []
+
+
+def test_fehler_des_kerns_beim_routen(core_path):
+    with pytest.raises(core.CoreError) as error:
+        core.route({"layers": [{"name": "F.Cu"}], "pads": [{"id": "x", "net": "A", "position": [0, 0],
+                    "shapes": [{"layer": "fehlt", "polygons": []}]}], "nets": [{"name": "A"}]}, ["A"], path=core_path)
+    assert error.value.code == "invalid_board"
 
 
 def test_schema_von_plugin_und_kern_stimmt_ueberein():

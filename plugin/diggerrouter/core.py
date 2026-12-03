@@ -13,7 +13,9 @@ import platform
 import stat
 import subprocess
 import sys
+import threading
 from pathlib import Path
+from typing import Callable
 
 #: Version des Protokolls, muss zu ``SCHEMA`` im Kern passen.
 SCHEMA = 1
@@ -166,10 +168,115 @@ def board_status(board: dict, *, detail: bool = False, **kwargs) -> list[dict]:
     return run_core("status", {"board": board, "detail": detail}, **kwargs)["nets"]
 
 
-def route(board: dict, nets: list[str], *, timeout: float | None = 600.0, **kwargs) -> dict:
-    """Routet die Netze in der gegebenen Reihenfolge.
+#: Zeitlimit eines Routens in Millisekunden, bis es eine Einstellung dafür gibt.
+TIME_LIMIT_MS = 600_000
 
-    Das Ergebnis nennt die neuen ``tracks`` und ``vias`` und je Netz unter
-    ``nets``, ob es vollständig ist und welche Verbindungen offen bleiben.
+
+def run_core_stream(
+    command: str,
+    payload: dict | None = None,
+    *,
+    on_event: Callable[[dict], None] | None = None,
+    cancel: threading.Event | None = None,
+    path: Path | None = None,
+) -> dict:
+    """Wie ``run_core``, für lange Anfragen.
+
+    Der Kern meldet vor der Antwort seinen Stand, je Meldung eine Zeile mit
+    dem Feld ``event``. ``on_event`` erhält diese Meldungen. Ist ``cancel``
+    gesetzt, bekommt der Kern die Zeile ``cancel`` und antwortet mit dem
+    Stand, den er erreicht hat.
     """
-    return run_core("route", {"board": board, "nets": list(nets)}, timeout=timeout, **kwargs)
+    path = path or find_core()
+    request = {"schema": SCHEMA, "command": command, **(payload or {})}
+    process = subprocess.Popen(
+        [str(path), "run"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        **_popen_kwargs(),
+    )
+    errors: list[str] = []
+    done = threading.Event()
+
+    def read_errors() -> None:
+        errors.append(process.stderr.read())
+
+    def watch_cancel() -> None:
+        while not done.is_set():
+            if cancel.wait(0.05):
+                try:
+                    process.stdin.write("cancel\n")
+                    process.stdin.flush()
+                except (OSError, ValueError):
+                    pass  # Der Kern ist schon fertig.
+                return
+
+    threads = [threading.Thread(target=read_errors, daemon=True)]
+    response = None
+    try:
+        threads[0].start()
+        try:
+            # Der Kern liest die ganze Anfrage, bevor er etwas schreibt.
+            process.stdin.write(json.dumps(request, separators=(",", ":")) + "\n")
+            process.stdin.flush()
+        except OSError:
+            pass  # Der Kern ist abgestürzt, die Ursache steht in seiner Fehlerausgabe.
+        if cancel is not None:
+            threads.append(threading.Thread(target=watch_cancel, daemon=True))
+            threads[-1].start()
+        for line in process.stdout:
+            try:
+                message = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if "event" in message:
+                if on_event is not None:
+                    on_event(message)
+            else:
+                response = message
+    finally:
+        done.set()
+        for thread in threads[1:]:
+            thread.join()
+        try:
+            process.stdin.close()
+        except OSError:
+            pass
+        if process.poll() is None and response is None:
+            # Ein Fehler im Aufrufer: Der Kern soll nicht weiterrechnen.
+            process.kill()
+        process.wait()
+        threads[0].join()
+        process.stdout.close()
+        process.stderr.close()
+    if response is None:
+        detail = "".join(errors).strip() or f"Rückgabewert {process.returncode}"
+        raise CoreError("no_response", f"Der Routing-Kern hat nicht geantwortet: {detail}")
+    if not response.get("ok"):
+        error = response.get("error") or {}
+        raise CoreError(error.get("code", "unknown"), error.get("message", "Unbekannter Fehler"))
+    return response["result"]
+
+
+def route(
+    board: dict,
+    nets: list[str],
+    *,
+    options: dict | None = None,
+    on_progress: Callable[[dict], None] | None = None,
+    cancel: threading.Event | None = None,
+    **kwargs,
+) -> dict:
+    """Routet die Netze. Die Reihenfolge legt der Kern fest.
+
+    Das Ergebnis nennt die neuen ``tracks`` und ``vias``, je Netz unter
+    ``nets``, ob es vollständig ist und welche Verbindungen offen bleiben,
+    und unter ``end``, warum der Lauf geendet hat. ``on_progress`` erhält
+    vor jedem Netz den Stand, ``cancel`` bricht den Lauf ab.
+    """
+    options = {"time_limit_ms": TIME_LIMIT_MS, **(options or {})}
+    payload = {"board": board, "nets": list(nets), "options": options}
+    return run_core_stream("route", payload, on_event=on_progress, cancel=cancel, **kwargs)

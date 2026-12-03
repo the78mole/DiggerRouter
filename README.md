@@ -145,6 +145,16 @@ soll. In der Signalliste routet "routen" ein Netz oder die markierten Netze.
 - Jedes Routen ist ein Undo-Schritt in KiCad.
 - Findet der Kern für eine Verbindung keinen Weg, bleibt das Verlegte stehen,
   und die Aktion nennt die offenen Verbindungen mit Bauteil und Pin.
+- Mehrere Netze routet der Kern in eigener Reihenfolge: Netze mit kurzen
+  Verbindungen zuerst. Die Reihenfolge der Auswahl ändert das Ergebnis nicht.
+- Was offen bleibt, versucht ein weiterer Durchgang gründlicher, jede
+  Verbindung höchstens dreimal. Der Lauf endet, wenn alles verbunden ist, ein
+  Durchgang nichts verbessert hat, nach vier Durchgängen oder nach zehn
+  Minuten.
+- Während des Routens zeigen die Signalliste und der Dialog des Knopfes, an
+  welchem Netz der Kern arbeitet. "Routen abbrechen" beendet den Lauf. Danach
+  fragt das Plugin, was bleiben soll: alles Verlegte, alles außer dem Netz,
+  das gerade in Arbeit war, oder nichts.
 
 Der Kern beschreibt jedes Hindernis durch ein umschließendes Achteck, um den
 nötigen Abstand vergrößert. Die Seiten dieser Achtecke und die Geraden durch
@@ -153,7 +163,7 @@ ihre Schnittpunkte die Knoten einer A*-Suche. Eine Leiterbahn kann so genau im
 kleinsten Abstand an einem Hindernis entlanglaufen.
 
 Geprüft mit KiCad 10.0.8: Auf der Beispielplatine `pic_programmer` verlegt der
-Kern von 33 Netzen 32 vollständig, in rund vier Sekunden. Der DRC von KiCad
+Kern von 33 Netzen 32 vollständig, in rund drei Sekunden. Der DRC von KiCad
 meldet für die neuen Leiterbahnen keinen Abstandsfehler.
 
 Noch offen in dieser Ausbaustufe:
@@ -164,8 +174,12 @@ Noch offen in dieser Ausbaustufe:
   weist darauf hin, die Flächen neu zu füllen. Das Plugin füllt sie nicht
   selbst, weil KiCad dafür einen zweiten Undo-Schritt anlegt.
 - Text auf Kupferlagen zählt mit seinem umschließenden Rechteck als Hindernis.
-- Sperrflächen, Einstellungen, mehrere Durchgänge und das Verdrängen
-  vorhandener Leiterbahnen folgen in späteren Schritten.
+- Diese Stufe entfernt nie etwas. Ein weiterer Durchgang hilft deshalb nur,
+  wenn die Suche vorher an ihrer Grenze geendet hat. Verbindungen, die ein
+  früher verlegtes Netz versperrt, löst erst die Stufe "auflösen".
+- Die Grenzen des Laufs (Durchgänge, Zeitlimit) sind noch fest eingestellt.
+- Sperrflächen, Einstellungen und das Verdrängen vorhandener Leiterbahnen
+  folgen in späteren Schritten.
 
 ## Versionen und Releases
 

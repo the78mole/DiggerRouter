@@ -55,8 +55,20 @@ class Backend(Protocol):
     def status(self) -> list[dict]:
         """Routing-Stand je Netz, wie ihn der Kern liefert."""
 
-    def route(self, nets: list[str], board_name: str | None = None) -> RouteResult:
-        """Ergänzt die fehlenden Verbindungen der Netze auf der genannten Platine."""
+    def route(
+        self,
+        nets: list[str],
+        board_name: str | None = None,
+        *,
+        progress: Callable[[dict], None] | None = None,
+        cancel: threading.Event | None = None,
+        decide: Callable[[actions.Cancelled], str] | None = None,
+    ) -> RouteResult:
+        """Ergänzt die fehlenden Verbindungen der Netze auf der genannten Platine.
+
+        ``progress`` erhält vor jedem Netz den Stand, ``cancel`` bricht ab,
+        ``decide`` fragt nach einem Abbruch, was mit dem Verlegten geschieht.
+        """
 
     def dissolve(self, nets: list[str], allow_locked: int) -> DissolveResult | int:
         """Löst die Netze auf.
@@ -109,8 +121,8 @@ class Worker:
     def dissolve(self, nets: list[str], allow_locked: int) -> None:
         self._jobs.put(lambda: self._dissolve(list(nets), allow_locked))
 
-    def route(self, nets: list[str], board: object = None) -> None:
-        self._jobs.put(lambda: self._route(list(nets), board))
+    def route(self, nets: list[str], board: object = None, cancel: threading.Event | None = None) -> None:
+        self._jobs.put(lambda: self._route(list(nets), board, cancel))
 
     def stop(self) -> None:
         """Wartet, bis die laufende Aufgabe beendet ist, und beendet den Thread."""
@@ -156,9 +168,27 @@ class Worker:
         else:
             self._deliver(self._window.on_dissolved, result)
 
-    def _route(self, nets: list[str], board: object) -> None:
+    def _decide(self, state: actions.Cancelled) -> str:
+        """Lässt das Fenster fragen und wartet auf die Antwort (RTE-042)."""
+        reply: queue.Queue = queue.Queue()
+        self._deliver(self._window.on_cancel_decision, state, reply.put)
+        while not self._stopped:
+            try:
+                return reply.get(timeout=0.2)
+            except queue.Empty:
+                continue
+        # Das Fenster ist zu und kann nicht mehr fragen.
+        return actions.KEEP
+
+    def _route(self, nets: list[str], board: object, cancel: threading.Event | None) -> None:
         try:
-            result = self._backend.route(nets, board)
+            result = self._backend.route(
+                nets,
+                board,
+                progress=lambda event: self._deliver(self._window.on_route_progress, event),
+                cancel=cancel,
+                decide=self._decide,
+            )
         except Exception as error:  # noqa: BLE001
             self._deliver(self._window.on_action_failed, failure_from(error), "Routen")
             return
@@ -215,6 +245,8 @@ class NetListModel(dv.DataViewIndexListModel):
         self._is_busy = is_busy
         #: Wird nach jeder Änderung eines Häkchens gerufen.
         self.on_check: Callable[[], None] = lambda: None
+        #: Das Netz, das das Plugin gerade routet (SIG-006).
+        self.active: str | None = None
 
         self._shown: list[Row] = []
         self._shown_checked: list[bool] = []
@@ -262,7 +294,10 @@ class NetListModel(dv.DataViewIndexListModel):
         if col == CHECK:
             return self.table.is_checked(row.name)
         if col == NAME:
-            return dv.DataViewIconText(signal_list.display_name(row.name), self._bitmaps[row.state])
+            name = signal_list.display_name(row.name)
+            if row.name == self.active:
+                name = f"▶ {name}"
+            return dv.DataViewIconText(name, self._bitmaps[row.state])
         if col == PROGRESS:
             return f"{row.connected}/{row.endpoints}/{int(row.is_single)}"
         if col == MIN_LENGTH:
@@ -291,10 +326,18 @@ class NetListModel(dv.DataViewIndexListModel):
             # Netze mit nur einem Endpunkt sind ausgegraut (SIG-011).
             attr.SetColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_GRAYTEXT))
             return True
-        if row.state == signal_list.PARTIAL and col == NAME:
+        if (row.state == signal_list.PARTIAL or row.name == self.active) and col == NAME:
             attr.SetBold(True)
             return True
         return False
+
+    def set_active(self, name: str | None) -> None:
+        """Kennzeichnet das Netz, das gerade geroutet wird."""
+        changed = {self.active, name}
+        self.active = name
+        for index, row in enumerate(self.table.visible):
+            if row.name in changed:
+                self.RowChanged(index)
 
 
 class ProgressRenderer(dv.DataViewCustomRenderer):
@@ -428,6 +471,9 @@ class SignalListWindow(wx.Frame):
         self._theme = theme or Theme()
         self._busy = False
         self._closing = False
+        #: Bricht das laufende Routen ab. ``None``, wenn keines läuft.
+        self._cancel: threading.Event | None = None
+        self._close_when_done = False
         self._unavailable_since: float | None = None
         #: Name der Platine, zu der Liste und Häkchen gehören.
         self._board: object = None
@@ -472,6 +518,10 @@ class SignalListWindow(wx.Frame):
         self.last_message = ""
         self.message = wx.StaticText(panel, label="")
         self.message.Hide()
+        self.cancel_button = wx.Button(panel, label="Routen abbrechen")
+        self.cancel_button.SetToolTip("Bricht das laufende Routen ab. Danach fragt das Plugin, was bleiben soll.")
+        self.cancel_button.Bind(wx.EVT_BUTTON, lambda event: self.cancel_routing())
+        self.cancel_button.Hide()
         #: Überblick über die Netze oder der Grund, warum er fehlt.
         self.status = wx.StaticText(panel, label="Lese die Platine …")
 
@@ -489,7 +539,10 @@ class SignalListWindow(wx.Frame):
         layout.Add(top, 0, wx.EXPAND | wx.ALL, 8)
         layout.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
         layout.Add(bottom, 0, wx.EXPAND | wx.ALL, 8)
-        layout.Add(self.message, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        feedback = wx.BoxSizer(wx.HORIZONTAL)
+        feedback.Add(self.message, 1, wx.ALIGN_CENTER_VERTICAL)
+        feedback.Add(self.cancel_button, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 8)
+        layout.Add(feedback, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         layout.Add(self.status, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         panel.SetSizer(layout)
         self._panel = panel
@@ -551,6 +604,14 @@ class SignalListWindow(wx.Frame):
     def _on_close(self, event: wx.CloseEvent) -> None:
         if self._closing:
             return
+        if self._cancel is not None and event.CanVeto():
+            # Erst das Routen beenden und fragen, was bleiben soll (RTE-042).
+            event.Veto()
+            self._close_when_done = True
+            self.cancel_routing()
+            return
+        if self._cancel is not None:
+            self._cancel.set()
         self._closing = True
         if not self.IsIconized() and not self.IsMaximized():
             self._settings.set("geometry", list(self.GetRect().Get()))
@@ -637,14 +698,19 @@ class SignalListWindow(wx.Frame):
 
     # -- Aktionen ---------------------------------------------------------
 
-    def _set_busy(self, busy: bool, text: str = "") -> None:
-        self._busy = busy
+    def _set_message(self, text: str) -> None:
         self.last_message = text
         self.message.SetLabel(text)
+        self.cancel_button.Show(self._cancel is not None)
         # Lange Meldungen umbrechen, statt sie am Rand abzuschneiden.
-        self.message.Wrap(max(self._panel.GetClientSize().width - 2 * self.FromDIP(8), 100))
+        reserved = self.cancel_button.GetBestSize().width + self.FromDIP(8) if self._cancel is not None else 0
+        self.message.Wrap(max(self._panel.GetClientSize().width - 2 * self.FromDIP(8) - reserved, 100))
         self.message.Show(bool(text))
         self._panel.Layout()
+
+    def _set_busy(self, busy: bool, text: str = "") -> None:
+        self._busy = busy
+        self._set_message(text)
         self._update_buttons()
         # Die Knöpfe in den Zeilen hängen davon ab, ob gerade eine Aktion läuft.
         for index in range(len(self.table.visible)):
@@ -665,11 +731,42 @@ class SignalListWindow(wx.Frame):
         if not targets or self._busy:
             return
         label = signal_list.display_name(targets[0].name) if len(targets) == 1 else f"{len(targets)} Netze"
+        self._cancel = threading.Event()
+        self.cancel_button.Enable(True)
         self._set_busy(True, f"Route {label} …")
         # Die Netze gehören zu der Platine, die die Liste gerade zeigt.
-        self._worker.route([row.name for row in targets], self._board)
+        self._worker.route([row.name for row in targets], self._board, self._cancel)
+
+    def cancel_routing(self) -> None:
+        """Bricht das laufende Routen ab (RTE-041)."""
+        if self._cancel is None or self._cancel.is_set():
+            return
+        self._cancel.set()
+        self.cancel_button.Enable(False)
+        self._set_message("Breche das Routen ab …")
+
+    def on_route_progress(self, event: dict) -> None:
+        """Zeigt, welches Netz das Plugin gerade routet (SIG-006)."""
+        if self._cancel is None:
+            return
+        self.model.set_active(event.get("net"))
+        if not self._cancel.is_set():
+            self._set_message(actions.progress_text(event, signal_list.display_name))
+
+    def on_cancel_decision(self, state: actions.Cancelled, reply: Callable[[str], None]) -> None:
+        reply(self._ask_cancel(state))
+
+    def _ask_cancel(self, state: actions.Cancelled) -> str:
+        from .route_dialogs import ask_cancel_choice
+
+        return ask_cancel_choice(self, state, signal_list.display_name)
+
+    def _routing_ended(self) -> None:
+        self._cancel = None
+        self.model.set_active(None)
 
     def on_routed(self, result: RouteResult) -> None:
+        self._routing_ended()
         text = actions.route_summary(result, signal_list.display_name)
         # Wie nach dem Routen von Hand füllt KiCad die Flächen nicht von
         # selbst neu. Der Hinweis steht deshalb in der Meldung.
@@ -677,8 +774,11 @@ class SignalListWindow(wx.Frame):
         self._set_busy(False, "\n".join(part for part in (text, hint) if part))
         self._timer.Stop()
         self._worker.refresh()
-        if result.incomplete:
+        if self._close_when_done:
+            self.Close()
+        elif result.incomplete and result.end != "cancelled":
             # Der Nutzer muss erfahren, welche Netze offen bleiben (RTE-006).
+            # Nach einem Abbruch weiß er es schon.
             details = actions.open_connections(result.incomplete, signal_list.display_name)
             parts = (text, f"Offene Verbindungen:\n{details}", hint)
             self._show_info("Routen unvollständig", "\n\n".join(part for part in parts if part))
@@ -731,10 +831,13 @@ class SignalListWindow(wx.Frame):
 
     def on_action_failed(self, failure: Failure, action: str = "Auflösen") -> None:
         # Der Nutzer muss erfahren, wenn eine Aktion nicht ausgeführt wurde (UR-011).
+        self._routing_ended()
         self._set_busy(False, f"{action} fehlgeschlagen: {failure.message}")
         self._show_error(f"{action} fehlgeschlagen", failure.message)
         self._timer.Stop()
         self._worker.refresh()
+        if self._close_when_done:
+            self.Close()
 
     def _show_info(self, title: str, message: str) -> None:
         wx.MessageBox(message, title, wx.OK | wx.ICON_WARNING, self)

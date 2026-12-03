@@ -6,16 +6,29 @@
 //!
 //! ```json
 //! {"schema": 1, "command": "status", "board": { ... }}
-//! {"schema": 1, "command": "route", "board": { ... }, "nets": ["GND"]}
+//! {"schema": 1, "command": "route", "board": { ... }, "nets": ["GND"],
+//!  "options": {"max_passes": 4, "stagnation_passes": 1, "time_limit_ms": 600000}}
 //! {"schema": 1, "ok": true, "result": { ... }}
 //! {"schema": 1, "ok": false, "error": {"code": "...", "message": "..."}}
 //! ```
+//!
+//! Während des Routens meldet der Kern vor der Antwort seinen Stand, je
+//! Meldung eine Zeile:
+//!
+//! ```json
+//! {"schema": 1, "event": "progress", "pass": 1, "net": "GND", "index": 3,
+//!  "count": 12, "complete": 2, "total": 12}
+//! ```
+//!
+//! Eine Zeile `cancel` auf der Standardeingabe nach der Anfrage bricht das
+//! Routen ab (RTE-041). Der Kern antwortet dann mit dem erreichten Stand.
 
 use crate::model::{Board, SCHEMA};
 use crate::route;
 use crate::status;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::sync::atomic::AtomicBool;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {
@@ -26,9 +39,21 @@ pub struct Request {
     /// `status`: zusätzlich die Gruppen verbundener Endpunkte liefern.
     #[serde(default)]
     pub detail: bool,
-    /// `route`: Namen der Netze, die zu routen sind, in dieser Reihenfolge.
+    /// `route`: Namen der Netze, die zu routen sind.
     #[serde(default)]
     pub nets: Vec<String>,
+    /// `route`: Einstellungen des Laufs.
+    #[serde(default)]
+    pub options: route::Options,
+}
+
+/// Meldung zum Stand vor der Antwort.
+#[derive(Debug, Serialize)]
+pub struct Event<'a> {
+    pub schema: u32,
+    pub event: &'static str,
+    #[serde(flatten)]
+    pub progress: &'a route::Progress<'a>,
 }
 
 #[derive(Debug, Serialize)]
@@ -67,12 +92,23 @@ impl Response {
     }
 }
 
-/// Beantwortet eine Anfrage, die als JSON-Text vorliegt.
+/// Beantwortet eine Anfrage, die als JSON-Text vorliegt, ohne Abbruch und
+/// ohne Meldungen zum Stand.
 pub fn handle(input: &str) -> Response {
-    let request: Request = match serde_json::from_str(input) {
-        Ok(request) => request,
-        Err(error) => return Response::failure("invalid_request", error.to_string()),
-    };
+    match serde_json::from_str(input) {
+        Ok(request) => respond(request, &AtomicBool::new(false), &mut |_| {}),
+        Err(error) => invalid_request(&error),
+    }
+}
+
+/// Antwort auf eine Anfrage, die kein gültiges JSON ist.
+pub fn invalid_request(error: &serde_json::Error) -> Response {
+    Response::failure("invalid_request", error.to_string())
+}
+
+/// Beantwortet eine Anfrage. `cancel` bricht ein Routen ab, `emit` nimmt
+/// die Meldungen zum Stand entgegen.
+pub fn respond(request: Request, cancel: &AtomicBool, emit: &mut dyn FnMut(&Event)) -> Response {
     if request.schema != SCHEMA {
         return Response::failure(
             "unsupported_schema",
@@ -99,7 +135,17 @@ pub fn handle(input: &str) -> Response {
             let Some(board) = request.board else {
                 return Response::failure("invalid_request", "Feld \"board\" fehlt".to_string());
             };
-            match route::route_nets(&board, &request.nets) {
+            let control = route::Control {
+                cancel,
+                progress: &mut |progress| {
+                    emit(&Event {
+                        schema: SCHEMA,
+                        event: "progress",
+                        progress,
+                    })
+                },
+            };
+            match route::route_nets_with(&board, &request.nets, &request.options, control) {
                 Ok(result) => Response::success(
                     serde_json::to_value(result).expect("das Ergebnis ist als JSON darstellbar"),
                 ),

@@ -3,11 +3,14 @@
 //! - `digger-core --version` nennt Version und Plattform. Damit prüft das
 //!   Plugin, ob der Kern vorhanden ist und zur Plugin-Version passt.
 //! - `digger-core run` beantwortet eine Anfrage von der Standardeingabe
-//!   (siehe `digger_core::protocol`).
+//!   (siehe `digger_core::protocol`). Eine Zeile `cancel` danach bricht ein
+//!   laufendes Routen ab.
 
 use digger_core::{protocol, VERSION};
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 fn version_json() -> String {
     format!(
@@ -18,19 +21,49 @@ fn version_json() -> String {
     )
 }
 
-fn run() -> ExitCode {
-    let mut input = String::new();
-    if let Err(error) = std::io::stdin().read_to_string(&mut input) {
-        eprintln!("digger-core: Standardeingabe nicht lesbar: {error}");
-        return ExitCode::from(2);
-    }
-    let response = protocol::handle(&input);
-    let text = serde_json::to_string(&response).expect("die Antwort ist als JSON darstellbar");
+fn write_line(text: &str) -> std::io::Result<()> {
     let mut stdout = std::io::stdout().lock();
-    if writeln!(stdout, "{text}")
-        .and_then(|_| stdout.flush())
-        .is_err()
-    {
+    writeln!(stdout, "{text}")?;
+    stdout.flush()
+}
+
+fn run() -> ExitCode {
+    // Genau eine Anfrage lesen. Was danach kommt, sind Kommandos an den
+    // laufenden Kern.
+    let mut input = BufReader::new(std::io::stdin());
+    let request = {
+        let mut values = serde_json::Deserializer::from_reader(&mut input).into_iter();
+        values.next()
+    };
+    let cancel = Arc::new(AtomicBool::new(false));
+    let response = match request {
+        Some(Ok(request)) => {
+            let flag = Arc::clone(&cancel);
+            std::thread::spawn(move || {
+                for line in input.lines() {
+                    match line {
+                        Ok(line) if line.trim() == "cancel" => flag.store(true, Ordering::Relaxed),
+                        Ok(_) => {}
+                        Err(_) => break,
+                    }
+                }
+            });
+            protocol::respond(request, &cancel, &mut |event| {
+                let text =
+                    serde_json::to_string(event).expect("die Meldung ist als JSON darstellbar");
+                // Ohne Leser gehen Meldungen verloren, die Antwort zählt.
+                let _ = write_line(&text);
+            })
+        }
+        Some(Err(error)) if error.is_io() => {
+            eprintln!("digger-core: Standardeingabe nicht lesbar: {error}");
+            return ExitCode::from(2);
+        }
+        Some(Err(error)) => protocol::invalid_request(&error),
+        None => protocol::handle(""),
+    };
+    let text = serde_json::to_string(&response).expect("die Antwort ist als JSON darstellbar");
+    if write_line(&text).is_err() {
         return ExitCode::from(2);
     }
     if response.ok {
