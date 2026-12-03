@@ -106,7 +106,9 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
     }
 
     let endpoints = endpoint_positions.len();
-    if endpoints == 0 {
+    if endpoints == 0 && tracks + vias == 0 {
+        // Ohne Endpunkt gibt es nichts zu routen. Liegen aber noch
+        // Leiterbahnen oder Vias im Netz, muss es sich auflösen lassen.
         return None;
     }
     let groups = endpoint_groups.len();

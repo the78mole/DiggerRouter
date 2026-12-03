@@ -20,6 +20,10 @@ class BackendUnavailable(Exception):
     """KiCad ist nicht erreichbar oder hat keine Platine offen."""
 
 
+class BackendNoBoard(Exception):
+    """KiCad läuft, hat aber keine Platine offen."""
+
+
 class BackendBusy(Exception):
     """KiCad kann gerade nicht antworten, zum Beispiel während der Nutzer routet."""
 
@@ -57,13 +61,18 @@ class KiCadBackend:
         self._connect = connect
         self._status = status
         self._kicad: Any = None
+        #: Name der zuletzt gelesenen Platine. Daran erkennt das Fenster
+        #: einen Wechsel der Platine.
+        self.board_name: str | None = None
 
     def _call(self, function: Callable[[Any], Any]) -> Any:
         api_error, connection_error, busy_codes = _kipy_errors()
         try:
             if self._kicad is None:
                 self._kicad = self._connect()
-            return function(self._kicad.get_board())
+            board = self._kicad.get_board()
+            self.board_name = getattr(board, "name", None)
+            return function(board)
         except connection_error as error:
             self._kicad = None
             raise BackendUnavailable(str(error)) from error
@@ -71,16 +80,23 @@ class KiCadBackend:
             if error.code in busy_codes:
                 raise BackendBusy(str(error)) from error
             if "at least one board" in str(error):
-                raise BackendUnavailable("In KiCad ist keine Platine offen.") from error
+                self.board_name = None
+                raise BackendNoBoard("In KiCad ist keine Platine offen.") from error
             raise
 
     def status(self) -> list[dict]:
         return self._status(self._call(read_board))
 
-    def dissolve(self, nets: list[str], allow_locked: bool) -> DissolveResult | int:
+    def dissolve(self, nets: list[str], allow_locked: int) -> DissolveResult | int:
+        """Löst die Netze auf, wenn höchstens ``allow_locked`` Elemente gesperrt sind.
+
+        Sind es mehr, als der Nutzer bestätigt hat, löscht die Funktion nichts
+        und gibt die aktuelle Zahl zurück (RTE-007).
+        """
+
         def run(board: Any) -> DissolveResult | int:
             routing = actions.collect_routing(board, nets)
-            if routing.locked and not allow_locked:
+            if routing.locked > allow_locked:
                 return routing.locked
             return actions.dissolve(board, routing)
 

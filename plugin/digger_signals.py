@@ -33,9 +33,12 @@ def missing_libraries() -> list[str]:
 
     Ohne sie bricht Qt den Start ohne brauchbare Meldung ab.
     """
-    if not sys.platform.startswith("linux") or os.environ.get("QT_QPA_PLATFORM"):
+    if not sys.platform.startswith("linux"):
         return []
-    if os.environ.get("WAYLAND_DISPLAY") and os.environ.get("XDG_SESSION_TYPE") == "wayland":
+    platform = os.environ.get("QT_QPA_PLATFORM", "").split(":")[0]
+    if platform and platform != "xcb":
+        return []
+    if not platform and os.environ.get("WAYLAND_DISPLAY") and os.environ.get("XDG_SESSION_TYPE") == "wayland":
         return []
     import ctypes.util
 
@@ -59,17 +62,27 @@ def main() -> int:
     app.setApplicationName("DiggerRouter")
 
     name = instance_name()
-    probe = QtNetwork.QLocalSocket()
-    probe.connectToServer(name)
-    if probe.waitForConnected(300):
-        # Das Fenster ist schon offen: nach vorn holen und beenden.
+
+    def raise_running() -> bool:
+        """Holt ein schon offenes Fenster nach vorn."""
+        probe = QtNetwork.QLocalSocket()
+        probe.connectToServer(name)
+        if not probe.waitForConnected(300):
+            return False
         probe.write(b"raise\n")
         probe.waitForBytesWritten(300)
         probe.disconnectFromServer()
+        return True
+
+    if raise_running():
         return 0
     QtNetwork.QLocalServer.removeServer(name)
     server = QtNetwork.QLocalServer()
-    server.listen(name)
+    if not server.listen(name):
+        # Ein gleichzeitiger zweiter Start war schneller.
+        if raise_running():
+            return 0
+        print(f"DiggerRouter: {server.errorString()}")
 
     settings_path = plugin_settings_path()
     settings = None

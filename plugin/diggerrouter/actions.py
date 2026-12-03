@@ -73,10 +73,13 @@ def dissolve(board: Any, routing: NetRouting) -> DissolveResult:
     commit = board.begin_commit()
     try:
         board.remove_items(routing.items)
+        board.push_commit(commit, commit_message("auflösen", nets))
     except BaseException:
-        board.drop_commit(commit)
+        try:
+            board.drop_commit(commit)
+        except Exception:  # noqa: BLE001 - der erste Fehler ist der wichtige
+            pass
         raise
-    board.push_commit(commit, commit_message("auflösen", nets))
     result.removed = len(routing.items)
     result.locked = routing.locked
     return result

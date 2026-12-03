@@ -31,6 +31,7 @@ class FakeBoard:
         self.vias = list(vias)
         self.log = []
         self.fail_remove = False
+        self.fail_push = False
 
     @staticmethod
     def item(net, locked=False):
@@ -54,6 +55,8 @@ class FakeBoard:
         self.vias = [v for v in self.vias if all(v is not i for i in items)]
 
     def push_commit(self, commit, message):
+        if self.fail_push:
+            raise RuntimeError("kaputt")
         self.log.append(("push", commit, message))
 
     def drop_commit(self, commit):
@@ -173,6 +176,14 @@ def test_fehler_beim_loeschen_verwirft_den_commit():
     assert board.log == ["begin", ("drop", "commit")]
 
 
+def test_fehler_beim_abschluss_verwirft_den_commit():
+    board = sample_board()
+    board.fail_push = True
+    with pytest.raises(RuntimeError):
+        actions.dissolve(board, actions.collect_routing(board, ["GND"]))
+    assert board.log == ["begin", ("remove", 3), ("drop", "commit")]
+
+
 def test_text_des_undo_schritts():
     assert actions.commit_message("auflösen", ["A", "B"]) == "DiggerRouter: 2 Netze auflösen"
 
@@ -188,40 +199,52 @@ def backend_for(board):
 def test_backend_fragt_vor_gesperrten_elementen_nach():
     board = sample_board()
     backend = backend_for(board)
-    assert backend.dissolve(["GND"], allow_locked=False) == 1
+    assert backend.dissolve(["GND"], allow_locked=0) == 1
     assert board.log == []
-    result = backend.dissolve(["GND"], allow_locked=True)
+    result = backend.dissolve(["GND"], allow_locked=1)
     assert result.removed == 3
 
 
 def test_backend_loest_ohne_rueckfrage_auf_wenn_nichts_gesperrt_ist():
     board = sample_board()
-    assert backend_for(board).dissolve(["D1"], allow_locked=False).removed == 1
+    assert backend_for(board).dissolve(["D1"], allow_locked=0).removed == 1
 
 
-def test_backend_meldet_fehlende_verbindung_und_verbindet_neu():
-    pytest.importorskip("kipy")
-    from kipy.errors import ConnectionError as KiCadConnectionError
+class FakeApiError(Exception):
+    def __init__(self, message, code=0):
+        super().__init__(message)
+        self.code = code
 
+
+class FakeConnectionError(Exception):
+    pass
+
+
+BUSY = 7
+
+
+@pytest.fixture
+def kipy_errors(monkeypatch):
+    """Platzhalter für die Fehlerklassen von kicad-python."""
+    monkeypatch.setattr(kicad_backend, "_kipy_errors", lambda: (FakeApiError, FakeConnectionError, (BUSY,)))
+
+
+def test_backend_meldet_fehlende_verbindung_und_verbindet_neu(kipy_errors):
     attempts = []
 
     def connect():
         attempts.append(1)
         if len(attempts) == 1:
-            raise KiCadConnectionError("weg")
+            raise FakeConnectionError("weg")
         return SimpleNamespace(get_board=sample_board)
 
     backend = kicad_backend.KiCadBackend(connect=connect)
     with pytest.raises(kicad_backend.BackendUnavailable):
-        backend.dissolve(["D1"], False)
-    assert backend.dissolve(["D1"], False).removed == 1
+        backend.dissolve(["D1"], 0)
+    assert backend.dissolve(["D1"], 0).removed == 1
 
 
-def test_backend_unterscheidet_beschaeftigt_und_keine_platine():
-    pytest.importorskip("kipy")
-    from kipy.errors import ApiError
-    from kipy.proto.common import ApiStatusCode
-
+def test_backend_unterscheidet_beschaeftigt_und_keine_platine(kipy_errors):
     def failing(error):
         def get_board():
             raise error
@@ -229,11 +252,26 @@ def test_backend_unterscheidet_beschaeftigt_und_keine_platine():
         return kicad_backend.KiCadBackend(connect=lambda: SimpleNamespace(get_board=get_board))
 
     with pytest.raises(kicad_backend.BackendBusy):
-        failing(ApiError("busy", code=ApiStatusCode.AS_BUSY)).dissolve(["A"], False)
-    with pytest.raises(kicad_backend.BackendUnavailable):
-        failing(ApiError("Expected to be able to retrieve at least one board")).dissolve(["A"], False)
-    with pytest.raises(ApiError):
-        failing(ApiError("anderes")).dissolve(["A"], False)
+        failing(FakeApiError("busy", code=BUSY)).dissolve(["A"], 0)
+    with pytest.raises(kicad_backend.BackendNoBoard):
+        failing(FakeApiError("Expected to be able to retrieve at least one board")).dissolve(["A"], 0)
+    with pytest.raises(FakeApiError):
+        failing(FakeApiError("anderes")).dissolve(["A"], 0)
+
+
+def test_fehlerklassen_von_kicad_python():
+    pytest.importorskip("kipy")
+    api_error, connection_error, busy = kicad_backend._kipy_errors()
+    assert issubclass(api_error, Exception) and issubclass(connection_error, Exception)
+    assert len(busy) == 3
+
+
+def test_backend_merkt_sich_die_platine():
+    board = sample_board()
+    board.name = "a.kicad_pcb"
+    backend = backend_for(board)
+    backend.dissolve(["unbekannt"], 0)
+    assert backend.board_name == "a.kicad_pcb"
 
 
 # -- Farbschema ---------------------------------------------------------------

@@ -24,7 +24,7 @@ Qt = QtCore.Qt
 
 from diggerrouter import signal_window  # noqa: E402
 from diggerrouter.actions import DissolveResult  # noqa: E402
-from diggerrouter.kicad_backend import BackendBusy, BackendUnavailable  # noqa: E402
+from diggerrouter.kicad_backend import BackendBusy, BackendNoBoard, BackendUnavailable  # noqa: E402
 from diggerrouter.signal_list import Row  # noqa: E402
 from diggerrouter.signal_window import CHECK, NAME, PROGRESS, NetSortFilterProxy, NetTableModel, SignalListWindow  # noqa: E402
 
@@ -56,6 +56,7 @@ class FakeBackend:
         self.nets = [dict(n) for n in nets]
         self.calls = []
         self.error = None
+        self.board_name = "a.kicad_pcb"
 
     def status(self):
         if self.error:
@@ -65,7 +66,7 @@ class FakeBackend:
     def dissolve(self, nets, allow_locked):
         self.calls.append((list(nets), allow_locked))
         locked = sum(n["locked"] for n in self.nets if n["name"] in nets)
-        if locked and not allow_locked:
+        if locked > allow_locked:
             return locked
         removed = 0
         for n in self.nets:
@@ -132,6 +133,8 @@ def test_sortieren_und_filtern(app, window):
     assert names(window) == ["D2", "D10", "GND", "NC1"]
     window.table.sortByColumn(PROGRESS, Qt.SortOrder.AscendingOrder)
     assert names(window) == ["D10", "D2", "GND", "NC1"]
+    window.table.sortByColumn(PROGRESS, Qt.SortOrder.DescendingOrder)
+    assert names(window) == ["GND", "D2", "D10", "NC1"]
     window.table.sortByColumn(NAME, Qt.SortOrder.DescendingOrder)
     assert names(window) == ["NC1", "GND", "D10", "D2"]
     window.search.setText("d")
@@ -156,7 +159,7 @@ def test_aufloesen_aktualisiert_die_liste(app, window):
     assert window.dissolve_checked.isEnabled()
     window.dissolve_checked.click()
     wait_for(app, lambda: "aufgelöst" in window.message.text())
-    assert window.backend.calls == [(["GND"], False)]
+    assert window.backend.calls == [(["GND"], 0)]
     assert "4 Elemente" in window.message.text()
     wait_for(app, lambda: not window.model.rows()[0].can_dissolve)
     assert not window.dissolve_checked.isEnabled()
@@ -173,7 +176,7 @@ def test_gesperrte_elemente_erst_nach_rueckfrage(app, window, monkeypatch):
     monkeypatch.setattr(window, "_ask", lambda question: True)
     window.dissolve(["D2"])
     wait_for(app, lambda: "aufgelöst" in window.message.text())
-    assert window.backend.calls == [(["D2"], True)]
+    assert window.backend.calls == [(["D2"], 1)]
 
 
 def test_rueckfrage_wenn_sperre_seit_der_letzten_abfrage_dazukam(app, window, monkeypatch):
@@ -184,7 +187,7 @@ def test_rueckfrage_wenn_sperre_seit_der_letzten_abfrage_dazukam(app, window, mo
     monkeypatch.setattr(window, "_ask", lambda question: asked.append(question) or True)
     window.dissolve(["GND"])
     wait_for(app, lambda: "aufgelöst" in window.message.text())
-    assert window.backend.calls == [(["GND"], False), (["GND"], True)]
+    assert window.backend.calls == [(["GND"], 0), (["GND"], 2)]
     assert "2 gesperrte Elemente" in asked[0]
 
 
@@ -212,3 +215,44 @@ def test_proxy_ohne_fenster(app):
     model.set_rows(rows(("b", 0, "unrouted"), ("A", 2, "routed")))
     proxy.sort(NAME)
     assert proxy.visible_names() == ["A", "b"]
+
+
+def test_bestaetigung_gilt_nur_fuer_die_genannte_zahl(app, window, monkeypatch):
+    asked = []
+
+    def ask(question):
+        asked.append(question)
+        if len(asked) == 1:
+            # Während der Rückfrage sperrt der Nutzer ein weiteres Element.
+            for n in window.backend.nets:
+                if n["name"] == "D2":
+                    n["locked"] = 3
+        return True
+
+    monkeypatch.setattr(window, "_ask", ask)
+    window.dissolve(["D2"])
+    wait_for(app, lambda: "aufgelöst" in window.message.text())
+    assert window.backend.calls == [(["D2"], 1), (["D2"], 3)]
+    assert len(asked) == 2 and "3 gesperrte Elemente" in asked[1]
+
+
+def test_andere_platine_loescht_die_haekchen(app, window):
+    window.model.set_checked(["GND"], True)
+    window._request_refresh.emit()
+    wait_for(app, lambda: window._timer.isActive())
+    assert window.model.checked_names() == ["GND"]
+    window.backend.board_name = "b.kicad_pcb"
+    window._request_refresh.emit()
+    wait_for(app, lambda: window.model.checked_names() == [])
+
+
+def test_ohne_platine_bleibt_das_fenster_offen(app, window, monkeypatch):
+    monkeypatch.setattr(signal_window, "GIVE_UP_AFTER_S", 0.0)
+    window.show()
+    window.backend.error = BackendNoBoard("keine")
+    window._request_refresh.emit()
+    wait_for(app, lambda: "keine Platine" in window.status.text())
+    assert window.model.rowCount() == 0 and window.isVisible()
+    window.backend.error = None
+    window._request_refresh.emit()
+    wait_for(app, lambda: window.model.rowCount() == len(NETS))

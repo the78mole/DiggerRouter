@@ -417,3 +417,16 @@ fn fehler_kommen_als_antwort() {
     assert_eq!(response["ok"], false);
     assert_eq!(response["error"]["code"], "invalid_board");
 }
+
+#[test]
+fn netz_ohne_endpunkt_bleibt_mit_leiterbahnen_sichtbar() {
+    let result = status(json!({
+        "pads": [pad("a", "A", 0, 0, "F.Cu"), pad("b", "A", 5 * MM, 0, "F.Cu")],
+        "tracks": [track("t", "REST", "F.Cu", (0, 9 * MM), (4 * MM, 9 * MM))]
+    }));
+    let rest = net(&result, "REST");
+    assert_eq!(xy(&result, "REST"), (0, 0));
+    assert_eq!(rest["state"], "single");
+    assert_eq!(rest["tracks"], 1);
+    assert_eq!(rest["routed_length"], 4 * MM);
+}

@@ -18,7 +18,7 @@ from PySide6.QtCore import Qt
 
 from . import signal_list
 from .actions import DissolveResult
-from .kicad_backend import BackendBusy, BackendUnavailable
+from .kicad_backend import BackendBusy, BackendNoBoard, BackendUnavailable
 from .kicad_theme import Theme
 from .signal_list import Row
 
@@ -44,11 +44,12 @@ class Backend(Protocol):
     def status(self) -> list[dict]:
         """Routing-Stand je Netz, wie ihn der Kern liefert."""
 
-    def dissolve(self, nets: list[str], allow_locked: bool) -> DissolveResult | int:
+    def dissolve(self, nets: list[str], allow_locked: int) -> DissolveResult | int:
         """Löst die Netze auf.
 
-        Sind gesperrte Elemente betroffen und ``allow_locked`` ist falsch,
-        löscht die Funktion nichts und gibt deren Zahl zurück (RTE-007).
+        ``allow_locked`` ist die Zahl gesperrter Elemente, deren Löschen der
+        Nutzer bestätigt hat. Sind mehr betroffen, löscht die Funktion nichts
+        und gibt die aktuelle Zahl zurück (RTE-007).
         """
 
 
@@ -57,12 +58,14 @@ class Failure:
     message: str
     #: KiCad ist nicht erreichbar (im Unterschied zu beschäftigt oder Fehler).
     unavailable: bool = False
+    #: KiCad läuft, hat aber keine Platine offen.
+    no_board: bool = False
 
 
 class Worker(QtCore.QObject):
     """Führt Abfragen und Aktionen im Arbeits-Thread aus."""
 
-    refreshed = QtCore.Signal(list, float)
+    refreshed = QtCore.Signal(list, float, object)
     refresh_failed = QtCore.Signal(object)
     dissolved = QtCore.Signal(object)
     confirmation_needed = QtCore.Signal(list, int)
@@ -76,6 +79,8 @@ class Worker(QtCore.QObject):
     def _failure(error: Exception) -> Failure:
         if isinstance(error, BackendUnavailable):
             return Failure("KiCad ist nicht erreichbar.", unavailable=True)
+        if isinstance(error, BackendNoBoard):
+            return Failure("In KiCad ist keine Platine offen.", no_board=True)
         if isinstance(error, BackendBusy):
             return Failure("KiCad ist beschäftigt.")
         return Failure(str(error) or type(error).__name__)
@@ -88,10 +93,10 @@ class Worker(QtCore.QObject):
         except Exception as error:  # noqa: BLE001 - jede Ursache wird angezeigt
             self.refresh_failed.emit(self._failure(error))
             return
-        self.refreshed.emit(rows, time.monotonic() - started)
+        self.refreshed.emit(rows, time.monotonic() - started, getattr(self._backend, "board_name", None))
 
-    @QtCore.Slot(list, bool)
-    def dissolve(self, nets: list, allow_locked: bool) -> None:
+    @QtCore.Slot(list, int)
+    def dissolve(self, nets: list, allow_locked: int) -> None:
         try:
             result = self._backend.dissolve(list(nets), allow_locked)
         except Exception as error:  # noqa: BLE001
@@ -238,6 +243,10 @@ class NetSortFilterProxy(QtCore.QSortFilterProxyModel):
         name_a, name_b = signal_list.name_key(a.name), signal_list.name_key(b.name)
         column = left.column()
         if column == PROGRESS:
+            if a.is_single != b.is_single:
+                # Netze mit nur einem Endpunkt stehen in beiden Richtungen
+                # am Ende. Qt dreht den Vergleich beim Absteigen um.
+                return a.is_single == (self.sortOrder() == Qt.SortOrder.DescendingOrder)
             return signal_list.completeness_key(a) < signal_list.completeness_key(b)
         if column == MIN_LENGTH:
             return (a.min_length, name_a) < (b.min_length, name_b)
@@ -387,7 +396,7 @@ class SignalListWindow(QtWidgets.QWidget):
     """Das Fenster mit Suchfeld, Liste und den Knöpfen für markierte Netze."""
 
     _request_refresh = QtCore.Signal()
-    _request_dissolve = QtCore.Signal(list, bool)
+    _request_dissolve = QtCore.Signal(list, int)
 
     def __init__(self, backend: Backend, theme: Theme | None = None, settings: QtCore.QSettings | None = None):
         super().__init__()
@@ -395,6 +404,8 @@ class SignalListWindow(QtWidgets.QWidget):
         self._settings = settings
         self._busy = False
         self._unavailable_since: float | None = None
+        #: Name der Platine, zu der Liste und Häkchen gehören.
+        self._board: object = None
         self.setWindowTitle("DiggerRouter: Signalliste")
 
         self.model = NetTableModel(self)
@@ -528,20 +539,35 @@ class SignalListWindow(QtWidgets.QWidget):
             self._settings.setValue("geometry", self.saveGeometry())
             self._settings.setValue("on_top", self.on_top.isChecked())
         self._timer.stop()
+        # Das Fenster verschwindet sofort. Der Thread darf aber erst mit dem
+        # Fenster zerstört werden, wenn die laufende Abfrage beendet ist.
+        self.hide()
         self._thread.quit()
-        self._thread.wait(5000)
+        self._thread.wait()
         super().closeEvent(event)
 
     # -- Aktualisierung ----------------------------------------------------
 
-    def _on_refreshed(self, rows: list, duration: float) -> None:
+    def _on_refreshed(self, rows: list, duration: float, board: object = None) -> None:
         self._unavailable_since = None
+        if board != self._board:
+            # Eine andere Platine: Häkchen gelten nicht für deren Netze.
+            self._board = board
+            self.model.set_checked([row.name for row in self.model.rows()], False)
         self.model.set_rows(rows)
         self.status.setText(signal_list.summary(rows))
         self._update_buttons()
         self._timer.start(max(MIN_POLL_MS, round(duration * 1000 * POLL_FACTOR)))
 
     def _on_refresh_failed(self, failure: Failure) -> None:
+        if failure.no_board:
+            self._unavailable_since = None
+            self._board = None
+            self.model.set_rows([])
+            self.status.setText(failure.message)
+            self._update_buttons()
+            self._timer.start(MIN_POLL_MS)
+            return
         if failure.unavailable:
             now = time.monotonic()
             if self._unavailable_since is None:
@@ -572,17 +598,20 @@ class SignalListWindow(QtWidgets.QWidget):
         self.select_all.setEnabled(bool(rows))
         self.select_none.setEnabled(bool(checked))
 
-    def dissolve(self, names: list[str], confirmed: bool = False) -> None:
+    def dissolve(self, names: list[str], confirmed: int | None = None) -> None:
         """Löst die Netze auf, nach Rückfrage bei gesperrten Elementen (RTE-007)."""
         rows = {row.name: row for row in self.model.rows()}
         targets = [rows[name] for name in names if name in rows and rows[name].can_dissolve]
         if not targets or self._busy:
             return
-        if not confirmed:
+        if confirmed is None:
+            # Die Bestätigung gilt für die Zahl gesperrter Elemente, die die
+            # Rückfrage genannt hat. Kommen danach welche dazu, fragt das
+            # Fenster erneut.
             question = signal_list.locked_question(targets)
             if question is not None and not self._ask(question):
                 return
-            confirmed = question is not None
+            confirmed = sum(row.locked for row in targets) if question is not None else 0
         label = targets[0].name if len(targets) == 1 else f"{len(targets)} Netze"
         self._set_busy(True, f"Löse {label} auf …")
         self._request_dissolve.emit([row.name for row in targets], confirmed)
@@ -602,7 +631,7 @@ class SignalListWindow(QtWidgets.QWidget):
         self._set_busy(False)
         elements = "ein gesperrtes Element" if locked == 1 else f"{locked} gesperrte Elemente"
         if self._ask(f"Die gewählten Netze enthalten {elements}. Auch diese löschen?"):
-            self.dissolve(names, confirmed=True)
+            self.dissolve(names, confirmed=locked)
 
     def _on_dissolved(self, result: DissolveResult) -> None:
         if result.removed == 0:
