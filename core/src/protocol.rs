@@ -30,6 +30,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::AtomicBool;
 
+/// Stand des Ablaufs zwischen Plugin und Kern, den `--version` nennt.
+/// Ab 2 liest der Kern genau eine Anfrage und danach Kommandos, statt bis
+/// zum Ende der Standardeingabe zu warten.
+pub const PROTOCOL: u32 = 2;
+
 #[derive(Debug, Deserialize)]
 pub struct Request {
     pub schema: u32,

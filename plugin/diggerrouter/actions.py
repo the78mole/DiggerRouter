@@ -101,8 +101,8 @@ class RouteResult:
     #: Warum der Lauf geendet hat (RK-070): ``complete``, ``passes``,
     #: ``stagnation``, ``time_limit`` oder ``cancelled``.
     end: str = "complete"
-    #: Zahl der Durchgänge (RK-050).
-    passes: int = 1
+    #: Zahl der Durchgänge (RK-050). 0, wenn der Kern nicht gelaufen ist.
+    passes: int = 0
     #: Was der Nutzer nach einem Abbruch verworfen hat (RTE-042):
     #: Zahl der Leiterbahnen und Vias, die der Kern verlegt hatte.
     discarded: int = 0
@@ -171,6 +171,11 @@ def apply_choice(solved: dict, choice: str) -> int:
         return 0
     solved["tracks"] = [item for item in solved["tracks"] if keep(item)]
     solved["vias"] = [item for item in solved["vias"] if keep(item)]
+    # Die Meldungen je Netz nennen, was bleibt.
+    for net in solved["nets"]:
+        for kind in ("tracks", "vias"):
+            if kind in net:
+                net[kind] = sum(1 for item in solved[kind] if item["net"] == net["name"])
     # Die Meldungen des Kerns zu Kupferflächen gelten für alles Verlegte.
     # Lieber ein Hinweis zu viel als einer zu wenig.
     return before - len(solved["tracks"]) - len(solved["vias"])
@@ -271,12 +276,14 @@ def route(
     build = build or build_items
 
     model = read(board)
-    # Woran sich erkennen lässt, ob während der Rechnung jemand anderes
-    # Leiterbahnen verlegt oder gelöscht hat.
-    before = (len(model.get("tracks", ())), len(model.get("vias", ())))
     todo = unfinished_nets(status(model), nets)
     result = RouteResult(nets=todo)
     if not todo:
+        return result
+    if cancel is not None and cancel.is_set():
+        # Abbruch schon während des Auslesens der Platine.
+        result.end = "cancelled"
+        result.incomplete = [{"name": name, "open": []} for name in todo]
         return result
     extra = {key: value for key, value in (("on_progress", progress), ("cancel", cancel)) if value is not None}
     solved = solve(model, todo, **extra)
@@ -290,8 +297,9 @@ def route(
     result.crossed_zones = list(solved.get("crossed_zones", []))
     if result.tracks + result.vias == 0:
         return result
-    if (len(board.get_tracks()), len(board.get_vias())) != before:
-        # Das Ergebnis passt nicht mehr zur Platine, es könnte Abstände verletzen.
+    if read(board) != model:
+        # Jemand hat die Platine während der Rechnung geändert. Das Ergebnis
+        # passt nicht mehr zu ihr, es könnte Abstände verletzen.
         raise BoardChanged(
             "Die Platine hat sich während des Routens geändert. Es wurde nichts verlegt. Bitte noch einmal routen."
         )

@@ -300,6 +300,32 @@ def test_fehler_des_kerns_beim_routen(core_path):
     assert error.value.code == "invalid_board"
 
 
+def test_allgemeiner_aufruf_ueberspringt_die_meldungen(core_path):
+    result = core.run_core("route", {"board": many_nets(3), "nets": ["N000", "N001"]}, path=core_path)
+    assert result["end"] == "complete" and len(result["tracks"]) == 2
+
+
+def test_zeitlimit_in_sekunden(core_path):
+    assert core.route(many_nets(3), ["N000"], timeout=0, path=core_path)["end"] == "time_limit"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="braucht ein Shell-Skript als Kern")
+def test_aelterer_kern_wird_abgelehnt(tmp_path):
+    # Ein Kern vor diesem Stand wartete auf das Ende der Eingabe.
+    old = tmp_path / "digger-core"
+    old.write_text('#!/bin/sh\necho \'{"name":"digger-core","version":"0.0.0"}\'\n', encoding="utf-8")
+    old.chmod(0o755)
+    with pytest.raises(core.CoreError) as error:
+        core.route(many_nets(1), ["N000"], path=old)
+    assert error.value.code == "incompatible_core"
+
+
+def test_kern_nennt_den_stand_des_ablaufs(core_path):
+    assert core.core_version(core_path)["protocol"] == core.STREAM_PROTOCOL
+    protocol = (ROOT / "core" / "src" / "protocol.rs").read_text(encoding="utf-8")
+    assert f"pub const PROTOCOL: u32 = {core.STREAM_PROTOCOL};" in protocol
+
+
 def test_schema_von_plugin_und_kern_stimmt_ueberein():
     model = (ROOT / "core" / "src" / "model.rs").read_text(encoding="utf-8")
     assert f"pub const SCHEMA: u32 = {core.SCHEMA};" in model

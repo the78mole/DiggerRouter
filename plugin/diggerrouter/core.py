@@ -148,11 +148,18 @@ def run_core(
         timeout=timeout,
         **_popen_kwargs(),
     )
-    try:
-        response = json.loads(result.stdout)
-    except json.JSONDecodeError:
+    response = None
+    for line in result.stdout.splitlines():
+        # Meldungen zum Stand vor der Antwort überspringen.
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(message, dict) and "event" not in message:
+            response = message
+    if response is None:
         detail = result.stderr.strip() or f"Rückgabewert {result.returncode}"
-        raise CoreError("no_response", f"Der Routing-Kern hat nicht geantwortet: {detail}") from None
+        raise CoreError("no_response", f"Der Routing-Kern hat nicht geantwortet: {detail}")
     if not response.get("ok"):
         error = response.get("error") or {}
         raise CoreError(error.get("code", "unknown"), error.get("message", "Unbekannter Fehler"))
@@ -166,6 +173,30 @@ def board_status(board: dict, *, detail: bool = False, **kwargs) -> list[dict]:
     Gruppen verbundener Endpunkte als IDs der Pads.
     """
     return run_core("status", {"board": board, "detail": detail}, **kwargs)["nets"]
+
+
+#: Ab diesem Stand des Ablaufs (``protocol`` in ``--version``) liest der Kern
+#: nach der Anfrage Kommandos, statt auf das Ende der Eingabe zu warten.
+STREAM_PROTOCOL = 2
+
+_stream_checked: set[str] = set()
+
+
+def _require_stream(path: Path) -> None:
+    """Ein älterer Kern wartete auf das Ende der Eingabe und antwortete nie."""
+    key = f"{path}:{path.stat().st_mtime_ns}"
+    if key in _stream_checked:
+        return
+    try:
+        protocol = core_version(path).get("protocol", 1)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise CoreError("no_response", f"Der Routing-Kern nennt seine Version nicht: {error}") from error
+    if not isinstance(protocol, int) or protocol < STREAM_PROTOCOL:
+        raise CoreError(
+            "incompatible_core",
+            f"Der Routing-Kern {path} ist älter als das Plugin und kann nicht routen. Bitte das Plugin neu installieren.",
+        )
+    _stream_checked.add(key)
 
 
 #: Zeitlimit eines Routens in Millisekunden, bis es eine Einstellung dafür gibt.
@@ -188,6 +219,7 @@ def run_core_stream(
     Stand, den er erreicht hat.
     """
     path = path or find_core()
+    _require_stream(path)
     request = {"schema": SCHEMA, "command": command, **(payload or {})}
     process = subprocess.Popen(
         [str(path), "run"],
@@ -268,9 +300,13 @@ def route(
     options: dict | None = None,
     on_progress: Callable[[dict], None] | None = None,
     cancel: threading.Event | None = None,
+    timeout: float | None = None,
     **kwargs,
 ) -> dict:
     """Routet die Netze. Die Reihenfolge legt der Kern fest.
+
+    ``timeout`` in Sekunden setzt das Zeitlimit des Laufs. Der Kern endet
+    dann mit dem Stand, den er erreicht hat.
 
     Das Ergebnis nennt die neuen ``tracks`` und ``vias``, je Netz unter
     ``nets``, ob es vollständig ist und welche Verbindungen offen bleiben,
@@ -278,5 +314,7 @@ def route(
     vor jedem Netz den Stand, ``cancel`` bricht den Lauf ab.
     """
     options = {"time_limit_ms": TIME_LIMIT_MS, **(options or {})}
+    if timeout is not None:
+        options["time_limit_ms"] = round(timeout * 1000)
     payload = {"board": board, "nets": list(nets), "options": options}
     return run_core_stream("route", payload, on_event=on_progress, cancel=cancel, **kwargs)

@@ -1592,7 +1592,10 @@ impl<'a> Router<'a> {
                     merged.anchors.extend(other.anchors);
                     merged.anchors.extend(anchors);
                     merged.pads.extend(other.pads);
+                    // Die Gruppe ist eine andere geworden: Frühere
+                    // Fehlschläge zählen für sie nicht mehr.
                     merged.stuck = None;
+                    merged.tries = 0;
                 }
                 // Die Suche ist nicht zu Ende gekommen: kein Fehlschlag.
                 Err(Stuck::Stopped) => break,
@@ -1688,6 +1691,10 @@ pub fn route_nets_with(
             .map(|(i, l)| (l.name.as_str(), i))
             .collect(),
     };
+    // Das Zeitlimit gilt für den ganzen Lauf, auch für die Vorbereitung.
+    let deadline = options
+        .time_limit_ms
+        .map(|ms| Instant::now() + Duration::from_millis(ms));
     let nets = net_params(board);
     let world = build_world(board, &nets, &layers)?;
     let mut copper = connectivity::collect(board)?;
@@ -1696,9 +1703,7 @@ pub fn route_nets_with(
         world,
         result: RouteResult::default(),
         cancel: control.cancel,
-        deadline: options
-            .time_limit_ms
-            .map(|ms| Instant::now() + Duration::from_millis(ms)),
+        deadline,
     };
     let progress = control.progress;
 
@@ -1754,11 +1759,7 @@ pub fn route_nets_with(
             .map(|(i, job)| (job.gap(board), i))
             .collect();
         if order.is_empty() {
-            end = Some(if jobs.iter().all(Job::complete) {
-                End::Complete
-            } else {
-                End::Passes
-            });
+            end = Some(End::Passes);
             break;
         }
         if router.result.passes >= options.max_passes {
@@ -1799,7 +1800,6 @@ pub fn route_nets_with(
         }
         stagnant = if improved { 0 } else { stagnant + 1 };
     }
-    router.result.end = end.unwrap_or_default();
     router.result.nets = slots
         .into_iter()
         .map(|slot| match slot {
@@ -1807,6 +1807,15 @@ pub fn route_nets_with(
             Err(report) => report,
         })
         .collect();
+    // Ist alles verbunden, zählt das, auch wenn im selben Augenblick ein
+    // Abbruch oder das Zeitlimit kam. Ein Name, den die Platine nicht
+    // kennt, ist nicht verbunden.
+    router.result.end = if router.result.nets.iter().all(|net| net.complete) {
+        router.result.active = None;
+        End::Complete
+    } else {
+        end.unwrap_or(End::Passes)
+    };
     router.result.crossed_zones = crossed_zones(board, &router.result);
     Ok(router.result)
 }

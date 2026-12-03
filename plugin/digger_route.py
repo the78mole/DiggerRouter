@@ -74,6 +74,8 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
             wx.MilliSleep(50)
     finally:
         cancel.set()
+        # Der Thread darf nicht auf eine Antwort warten, die nicht mehr kommt.
+        reply.put(actions.KEEP)
         dialog.Destroy()
         wx.YieldIfNeeded()
     thread.join()
@@ -151,6 +153,8 @@ def main() -> int:
     if result.end == "cancelled":
         # Der Nutzer hat abgebrochen und schon entschieden, was bleibt.
         print(text)
+        if hint and result.tracks + result.vias:
+            say(hint)
     elif result.incomplete:
         details = actions.open_connections(result.incomplete, display_name)
         parts = (text, f"Offene Verbindungen:\n{details}", hint)

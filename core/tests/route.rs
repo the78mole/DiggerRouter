@@ -588,6 +588,8 @@ fn nothing_to_do_is_complete() {
     let unknown = &result["nets"][2];
     assert_eq!(unknown["found"], false);
     assert_eq!(unknown["complete"], false);
+    // Der Lauf gilt damit nicht als vollständig.
+    assert_eq!(result["end"], "passes");
 }
 
 #[test]

@@ -14,8 +14,9 @@ use std::sync::Arc;
 
 fn version_json() -> String {
     format!(
-        "{{\"name\":\"digger-core\",\"version\":\"{}\",\"os\":\"{}\",\"arch\":\"{}\"}}",
+        "{{\"name\":\"digger-core\",\"version\":\"{}\",\"protocol\":{},\"os\":\"{}\",\"arch\":\"{}\"}}",
         VERSION,
+        protocol::PROTOCOL,
         std::env::consts::OS,
         std::env::consts::ARCH
     )
