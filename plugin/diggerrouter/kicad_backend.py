@@ -30,6 +30,22 @@ def _connect() -> Any:
     return KiCad(client_name=f"{IDENTIFIER}.signals", timeout_ms=TIMEOUT_MS)
 
 
+def _kipy_errors() -> tuple:
+    """Fehlerklassen von kicad-python und die Codes für "KiCad ist beschäftigt".
+
+    Ohne kicad-python (Tests mit einer Platzhalter-Verbindung) sind die
+    Klassen leer, ``except`` fängt dann nichts.
+    """
+    try:
+        from kipy.errors import ApiError
+        from kipy.errors import ConnectionError as KiCadConnectionError
+        from kipy.proto.common import ApiStatusCode
+    except ImportError:
+        return (), (), ()
+    busy = (ApiStatusCode.AS_BUSY, ApiStatusCode.AS_NOT_READY, ApiStatusCode.AS_TIMEOUT)
+    return ApiError, KiCadConnectionError, busy
+
+
 class KiCadBackend:
     """Liest den Routing-Stand und führt Aktionen auf der Platine aus.
 
@@ -43,19 +59,16 @@ class KiCadBackend:
         self._kicad: Any = None
 
     def _call(self, function: Callable[[Any], Any]) -> Any:
-        from kipy.errors import ApiError
-        from kipy.errors import ConnectionError as KiCadConnectionError
-        from kipy.proto.common import ApiStatusCode
-
+        api_error, connection_error, busy_codes = _kipy_errors()
         try:
             if self._kicad is None:
                 self._kicad = self._connect()
             return function(self._kicad.get_board())
-        except KiCadConnectionError as error:
+        except connection_error as error:
             self._kicad = None
             raise BackendUnavailable(str(error)) from error
-        except ApiError as error:
-            if error.code in (ApiStatusCode.AS_BUSY, ApiStatusCode.AS_NOT_READY, ApiStatusCode.AS_TIMEOUT):
+        except api_error as error:
+            if error.code in busy_codes:
                 raise BackendBusy(str(error)) from error
             if "at least one board" in str(error):
                 raise BackendUnavailable("In KiCad ist keine Platine offen.") from error
