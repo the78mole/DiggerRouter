@@ -2155,6 +2155,11 @@ fn board_with_32_copper_layers_is_routed() {
     let options = json!({"layers": [{"name": "B.Cu", "usage": "exclude"},
                                      {"name": "In30.Cu", "direction": "vertical"}]});
     let (result, _) = route_with(&b, &["A"], options, None);
+    // Das Pad auf der gesperrten Lage bleibt offen, die anderen sind verbunden.
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(connected_after(&b, &result, "A"), (2, 3));
+    assert!(!result["tracks"].as_array().unwrap().is_empty());
+    assert_clear(&b, &result);
     let on_bottom = result["tracks"]
         .as_array()
         .unwrap()

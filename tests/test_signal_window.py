@@ -844,8 +844,21 @@ def test_einstellungen_mit_32_lagen(app):
         dialog.usage["In17.Cu"].SetStringSelection("bevorzugen")
         after = dialog.options()
         assert after.layers == {**before.layers, "In17.Cu": LayerOption("prefer")}
-        assert len(after.to_core(layers)["layers"]) == 3
-        assert isinstance(dialog.layer_panel, wx.ScrolledWindow)
+        assert after.to_core(layers)["layers"] == [
+            {"name": "In17.Cu", "usage": "prefer", "direction": "none"},
+            {"name": "In30.Cu", "usage": "avoid", "direction": "vertical"},
+            {"name": "B.Cu", "usage": "exclude", "direction": "none"},
+        ]
+        # Die Liste rollt: Auch die letzte Lage ist erreichbar.
+        panel = dialog.layer_panel
+        assert isinstance(panel, wx.ScrolledWindow)
+        last = dialog.usage["B.Cu"]
+        assert panel.GetVirtualSize().height >= last.GetPosition().y + last.GetSize().height
+        assert panel.GetVirtualSize().height > 3 * panel.GetClientSize().height
+        panel.Scroll(0, panel.GetScrollRange(wx.VERTICAL))
+        pump(app)
+        _, top = panel.CalcUnscrolledPosition(0, 0)
+        assert top + panel.GetClientSize().height >= panel.GetVirtualSize().height - 1
         assert dialog.GetSize().height < 900
         assert dialog.GetSize().height < small.GetSize().height + 400
     finally:
