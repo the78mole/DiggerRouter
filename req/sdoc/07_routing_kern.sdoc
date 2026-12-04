@@ -465,7 +465,7 @@ TITLE: Sperrflächen, Platinenrand und Kupferflächen
 [REQUIREMENT]
 MID: 00021f609540454b837e5cf29fa3f112
 UID: RK-030
-STATUS: Verifiziert
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Sperrflächen
 STATEMENT: >>>
@@ -481,7 +481,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 38542bc3669e4ee48f2c2ab38d064cdb
 UID: RK-031
-STATUS: Verifiziert
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Abstand zum Platinenrand
 STATEMENT: >>>

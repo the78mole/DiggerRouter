@@ -44,8 +44,8 @@ Das Feld STATUS zeigt den Stand einer Anforderung:
 
 - ``Vorschlag``: noch nicht bestätigt, zum Beispiel von Claude ergänzt oder abgeleitet.
 - ``Abgestimmt``: mit dem Nutzer geklärt.
-- ``Umgesetzt``: im Code umgesetzt.
-- ``Verifiziert``: durch einen Test oder eine Prüfung nachgewiesen.
+- ``Umgesetzt``: Der Code erfüllt die ganze Aussage.
+- ``Verifiziert``: durch einen automatischen Test im Repository nachgewiesen.
 <<<
 
 [[/SECTION]]

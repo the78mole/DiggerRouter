@@ -20,7 +20,7 @@ TITLE: Routen
 [REQUIREMENT]
 MID: d0a357c8292e4ceeadb3e62089e6c768
 UID: RTE-001
-STATUS: Verifiziert
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Routen ergänzt nur
 STATEMENT: >>>
@@ -33,7 +33,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: af8177b4009546f2a13d9e123d31b358
 UID: RTE-002
-STATUS: Verifiziert
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Teilweise geroutete Netze fertig routen
 STATEMENT: >>>

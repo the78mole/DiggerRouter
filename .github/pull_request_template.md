@@ -21,7 +21,7 @@ Issue: #
 UIDs der umgesetzten oder berührten Anforderungen, z. B. RK-030, SIG-004.
 "Keine" ist in Ordnung. Zu jeder UID der neue STATUS: Umgesetzt (ganze Aussage
 erfüllt), Verifiziert (mit Name des Tests) oder weiter Abgestimmt (mit dem,
-was fehlt).
+was fehlt). Neue Anforderungen beginnen mit Vorschlag.
 -->
 
 ## Screenshot
