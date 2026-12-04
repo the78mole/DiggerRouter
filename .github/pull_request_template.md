@@ -1,0 +1,47 @@
+## Zusammenfassung
+
+<!--
+Welches Problem löst dieser Pull Request für den Nutzer? Ein Ergebnis, das
+sich in einem Stück prüfen lässt. "Teil von #N" für einen Teilschritt,
+"Closes #N" nur, wenn das Issue damit ganz erledigt ist.
+
+Der Titel wird beim Squash-Merge zur Commit-Nachricht und bestimmt die
+Version: "feat: ...", "fix: ...", "docs: ..." (siehe CONTRIBUTING.md).
+-->
+
+Issue: #
+
+## Vorgehen
+
+<!-- Ursache, gewählte Lösung, wichtige Alternativen. -->
+
+## Anforderungen
+
+<!-- UIDs der umgesetzten oder berührten Anforderungen, z. B. RK-030, SIG-004. "Keine" ist in Ordnung. -->
+
+## Screenshot
+
+<!--
+Pflicht, wenn sich das Routing-Ergebnis ändert: pic_programmer leer räumen,
+neu routen, Bild nach docs/ legen und hier einbinden.
+Sinnvoll auch bei Änderungen an der Oberfläche. Sonst den Abschnitt löschen.
+-->
+
+## Geprüft
+
+<!-- Befehle und Ergebnisse. Nenne, womit du nicht prüfen konntest. -->
+
+- [ ] `cargo test --locked`
+- [ ] `cargo build --locked` und `pytest tests`
+- [ ] `cargo fmt --all -- --check` und `cargo clippy --workspace --locked --all-targets -- -D warnings`
+- [ ] Tests des Fensters (bei Änderungen an der Oberfläche)
+- [ ] `strictdoc export . --output-dir output` (bei Änderungen an den Anforderungen)
+- [ ] In KiCad geprüft. Version und Betriebssystem:
+
+## Checkliste
+
+- [ ] Der Diff enthält nur die Arbeit dieses Pull Requests, keine Build-Ausgaben und kein Aufräumen nebenbei.
+- [ ] Neues Verhalten und neue Fehlerfälle haben Tests.
+- [ ] Das README ist angepasst, wenn sich das Verhalten für Nutzer ändert.
+- [ ] Änderungen am Protokoll zwischen Plugin und Kern sind auf beiden Seiten nachgezogen.
+- [ ] Kein Code aus Freerouting oder aus anderen Quellen, deren Lizenz nicht zur MIT-Lizenz passt.

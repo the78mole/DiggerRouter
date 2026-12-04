@@ -275,6 +275,13 @@ Die Anforderungen stehen als StrictDoc-Dokumente in [`req/sdoc`](req/sdoc).
 Browser. Der aktuelle Stand von `main` ist unter
 <https://the78mole.github.io/DiggerRouter/> veröffentlicht.
 
+## Mitmachen
+
+Fehlerberichte, Wünsche und Pull Requests sind willkommen.
+[CONTRIBUTING.md](CONTRIBUTING.md) beschreibt den Ablauf, die
+Entwicklungsumgebung und die Checkliste für Pull Requests. Sicherheitslücken
+bitte wie in [SECURITY.md](SECURITY.md) beschrieben melden.
+
 ## Lizenz
 
 DiggerRouter steht unter der [MIT-Lizenz](LICENSE). Freerouting steht unter
