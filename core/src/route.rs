@@ -3138,6 +3138,7 @@ pub fn route_nets_with(
     options: &Options,
     control: Control,
 ) -> Result<RouteResult, ModelError> {
+    connectivity::check_layers(board)?;
     let layers = Layers {
         index: board
             .layers

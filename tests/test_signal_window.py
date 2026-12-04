@@ -826,3 +826,28 @@ def test_einstellungen_nicht_in_ein_anderes_projekt(app, window, monkeypatch, tm
     assert "gewechselt" in told[0]
     assert load(old).zone_cost == 1.0 and load(new).zone_cost == 1.0
     assert not window._settings_pending
+
+
+def test_einstellungen_mit_32_lagen(app):
+    # RK-092: Alle 32 Kupferlagen sind einstellbar, das Fenster bleibt klein.
+    from diggerrouter.routing_options import LayerOption, RoutingOptions
+    from diggerrouter.settings_dialog import SettingsDialog
+
+    layers = ["F.Cu", *(f"In{i}.Cu" for i in range(1, 31)), "B.Cu"]
+    before = RoutingOptions(layers={"In30.Cu": LayerOption("avoid", "vertical"), "B.Cu": LayerOption("exclude")})
+    dialog = SettingsDialog(None, before, layers, ["Default"])
+    small = SettingsDialog(None, before, layers[:1] + layers[-1:], ["Default"])
+    try:
+        assert list(dialog.usage) == layers
+        assert dialog.usage["In30.Cu"].GetStringSelection() == "meiden"
+        assert dialog.direction["In30.Cu"].GetStringSelection() == "senkrecht"
+        dialog.usage["In17.Cu"].SetStringSelection("bevorzugen")
+        after = dialog.options()
+        assert after.layers == {**before.layers, "In17.Cu": LayerOption("prefer")}
+        assert len(after.to_core(layers)["layers"]) == 3
+        assert isinstance(dialog.layer_panel, wx.ScrolledWindow)
+        assert dialog.GetSize().height < 900
+        assert dialog.GetSize().height < small.GetSize().height + 400
+    finally:
+        dialog.Destroy()
+        small.Destroy()

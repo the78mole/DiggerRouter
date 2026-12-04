@@ -2110,3 +2110,80 @@ fn hole_in_an_obstacle_zone_stays_free() {
     assert_eq!(result["crossed_zones"], json!([]));
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
 }
+
+/// Namen der Kupferlagen einer Platine mit `count` Lagen, wie KiCad sie nennt.
+fn copper_layers(count: usize) -> Vec<String> {
+    let inner = (1..count - 1).map(|i| format!("In{i}.Cu"));
+    std::iter::once("F.Cu".to_string())
+        .chain(inner)
+        .chain(std::iter::once("B.Cu".to_string()))
+        .collect()
+}
+
+#[test]
+fn board_with_32_copper_layers_is_routed() {
+    // RK-092: KiCad kennt höchstens 32 Kupferlagen. Ein Pad liegt oben, eins
+    // unten, eins auf der letzten Innenlage hinter einer Leiterbahn von B.
+    let names = copper_layers(32);
+    let layers: Vec<&str> = names.iter().map(String::as_str).collect();
+    let b = board(
+        &layers,
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "B.Cu"),
+            pad("R3.1", "A", 20 * MM, 0, "In30.Cu"),
+        ],
+        vec![track(
+            "t1",
+            "B",
+            "In30.Cu",
+            (15 * MM, -20 * MM),
+            (15 * MM, 20 * MM),
+        )],
+    );
+    let result = route(&b, &["A"]);
+    assert_eq!(result["nets"][0]["complete"], true, "{result}");
+    assert_eq!(connected_after(&b, &result, "A"), (3, 3));
+    assert_clear(&b, &result);
+    // Ein Via reicht von der ersten bis zur letzten Lage.
+    for via in result["vias"].as_array().unwrap() {
+        assert_eq!(via["layers"], json!(["F.Cu", "B.Cu"]));
+    }
+    assert!(!result["vias"].as_array().unwrap().is_empty());
+
+    // Die Einstellungen je Lage gelten auch für die letzte.
+    let options = json!({"layers": [{"name": "B.Cu", "usage": "exclude"},
+                                     {"name": "In30.Cu", "direction": "vertical"}]});
+    let (result, _) = route_with(&b, &["A"], options, None);
+    let on_bottom = result["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t["layer"] == "B.Cu");
+    assert!(!on_bottom, "{}", result["tracks"]);
+}
+
+#[test]
+fn more_than_32_copper_layers_are_refused() {
+    let names = copper_layers(33);
+    let layers: Vec<&str> = names.iter().map(String::as_str).collect();
+    let b = board(
+        &layers,
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "F.Cu"),
+        ],
+        vec![],
+    );
+    for command in ["route", "status"] {
+        let request = json!({"schema": 1, "command": command, "board": b, "nets": ["A"]});
+        let response = serde_json::to_value(handle(&request.to_string())).unwrap();
+        assert_eq!(response["ok"], false, "{command}: {response}");
+        assert_eq!(response["error"]["code"], "invalid_board", "{response}");
+        let message = response["error"]["message"].as_str().unwrap();
+        assert!(
+            message.contains("33") && message.contains("32"),
+            "{message}"
+        );
+    }
+}

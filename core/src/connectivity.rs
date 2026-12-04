@@ -22,6 +22,10 @@ pub enum ModelError {
         layer: String,
         item: String,
     },
+    /// Die Platine hat mehr Kupferlagen, als der Kern verwaltet.
+    TooManyLayers {
+        count: usize,
+    },
     /// Die Bohrung eines Vias ist nicht kleiner als sein Durchmesser.
     InvalidVia {
         net: String,
@@ -36,6 +40,10 @@ impl std::fmt::Display for ModelError {
             ModelError::UnknownLayer { layer, item } => {
                 write!(f, "Element {item} liegt auf der unbekannten Lage {layer:?}")
             }
+            ModelError::TooManyLayers { count } => write!(
+                f,
+                "Die Platine hat {count} Kupferlagen. DiggerRouter verwaltet höchstens {MAX_LAYERS}."
+            ),
             ModelError::InvalidVia {
                 net,
                 diameter,
@@ -52,6 +60,17 @@ impl std::fmt::Display for ModelError {
 }
 
 impl std::error::Error for ModelError {}
+
+/// Größte Zahl von Kupferlagen (RK-092). So viele kennt KiCad: F.Cu, 30
+/// Innenlagen und B.Cu. Der Kern führt Lagen als Bitmaske in 32 Bit.
+pub const MAX_LAYERS: usize = 32;
+
+pub fn check_layers(board: &Board) -> Result<(), ModelError> {
+    match board.layers.len() {
+        count if count > MAX_LAYERS => Err(ModelError::TooManyLayers { count }),
+        _ => Ok(()),
+    }
+}
 
 /// Woher ein Stück Kupfer stammt. Der Index zeigt in die Liste der Platine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,6 +167,7 @@ fn polygons_bbox(polygons: &[Polygon]) -> Option<BBox> {
 
 /// Sammelt das Kupfer aller Netze. Elemente ohne Netz entfallen.
 pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError> {
+    check_layers(board)?;
     let layers: HashMap<&str, usize> = board
         .layers
         .iter()
