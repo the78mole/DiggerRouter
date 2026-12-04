@@ -179,6 +179,10 @@ Sperrflächen und Kupferflächen:
   Fläche meidet. Gibt es keinen, geht die Verbindung vor, und die Aktion nennt
   die abgetrennten Pads. Die Vorhersage rastert die Fläche mit 0,1 mm und
   rechnet mit Abstand und Mindestbreite der Fläche.
+  Das gilt auch für Pads, die erst der Lauf selbst mit einem Via oder einer
+  Leiterbahn an eine Fläche angeschlossen hat. Landet ein solcher Anschluss
+  in einem Stück der Fläche, das anderes neues Kupfer schon abgeschnürt hat,
+  meldet der Kern das Netz noch als verbunden und nennt die Pads im Hinweis.
 
 Noch offen in dieser Ausbaustufe:
 

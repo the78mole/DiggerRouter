@@ -45,8 +45,8 @@ struct Raster {
     seats: Vec<Seat>,
 }
 
-/// Eine Insel einer gefüllten Kupferfläche, an der mindestens zwei Pads
-/// ihres Netzes hängen.
+/// Eine Insel einer gefüllten Kupferfläche mit den Pads ihres Netzes, die an
+/// ihr hängen.
 pub struct Plane {
     /// Index der Fläche in der Platine.
     pub zone: usize,
@@ -64,7 +64,8 @@ pub struct Plane {
     pub cut: BTreeSet<usize>,
 }
 
-/// Die Inseln der Platine, die ein Pad verlieren können.
+/// Die Inseln der Platine. Pads können sie erst verlieren, wenn mindestens
+/// zwei an ihnen hängen. Beim Routen kommen weitere dazu (`attach`).
 pub fn planes(board: &Board, copper: &BTreeMap<String, Vec<Item>>) -> Vec<Plane> {
     let mut planes = Vec::new();
     for items in copper.values() {
@@ -80,9 +81,6 @@ pub fn planes(board: &Board, copper: &BTreeMap<String, Vec<Item>>) -> Vec<Plane>
                 continue;
             };
             let attached: Vec<_> = pads.iter().filter(|(_, pad)| pad.touches(item)).collect();
-            if attached.len() < 2 {
-                continue;
-            }
             planes.push(Plane {
                 zone,
                 layer,
@@ -288,12 +286,30 @@ impl Plane {
     /// Pads, die vom Rest der Insel getrennt sind, wenn zum schon gelegten
     /// Kupfer noch `more` hinzukommt.
     pub fn cut_with(&mut self, more: &[Copper]) -> BTreeSet<usize> {
+        if self.pads.len() < 2 {
+            return BTreeSet::new();
+        }
         if self.raster.is_none() {
             self.raster = Some(Raster::new(&self.polygon, &self.pads, &self.pad_boxes));
         }
         let raster = self.raster.as_ref().expect("eben angelegt");
         let copper: Vec<&Copper> = self.copper.iter().chain(more).collect();
         raster.cut(&copper, self.half_width)
+    }
+
+    /// Hängt Pads an die Insel, die eine neue Leiterbahn oder ein neues Via
+    /// an der Stelle `at` mit ihr verbindet.
+    pub fn attach(&mut self, pads: &[usize], at: BBox) {
+        for &pad in pads {
+            if !self.pads.contains(&pad) {
+                self.pads.push(pad);
+                self.pad_boxes.push(at);
+                // Das Raster entsteht bei der nächsten Prüfung neu.
+                self.raster = None;
+            }
+        }
+        // Schon gelegtes Kupfer kann die neuen Pads vom Rest trennen.
+        self.cut = self.cut_with(&[]);
     }
 
     /// Nimmt das Kupfer als gelegt auf und merkt sich, was es abtrennt.

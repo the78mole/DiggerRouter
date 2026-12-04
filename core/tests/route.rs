@@ -1084,18 +1084,21 @@ fn vias_stay_out_of_a_via_keepout() {
         .collect();
     let gap = segment_ring(at, at, &ring);
     assert!(gap >= (VIA / 2) as f64, "Via in der Sperrfläche: {gap}");
+    let outside = (at.0 - 5.0 * MM as f64).abs() > 3.0 * MM as f64 || at.1.abs() > 3.0 * MM as f64;
+    assert!(outside, "Via in der Sperrfläche: {at:?}");
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
 }
 
 #[test]
 fn keepout_blocks_only_its_own_shape() {
-    // Eine Sperrfläche in L-Form. Der gerade Weg führt durch die Ecke, die
-    // das L frei lässt.
+    // Eine Sperrfläche in L-Form. R2.1 liegt in der Ecke, die das L frei
+    // lässt. Sperrte der Kern das umschließende Rechteck, wäre das Pad nicht
+    // zu erreichen.
     let mut b = board(
         &["F.Cu"],
         vec![
-            pad("R1.1", "A", 0, 0, "F.Cu"),
-            pad("R2.1", "A", 10 * MM, 0, "F.Cu"),
+            pad("R1.1", "A", 0, -2 * MM, "F.Cu"),
+            pad("R2.1", "A", 5 * MM, -2 * MM, "F.Cu"),
         ],
         vec![],
     );
@@ -1106,12 +1109,8 @@ fn keepout_blocks_only_its_own_shape() {
     b["keepouts"] = json!([keepout(&["F.Cu"], l, true, true)]);
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], true);
-    // Um den senkrechten Balken herum, aber nicht um das ganze Rechteck.
-    assert!(length(&result) < 26.0 * MM as f64, "{}", length(&result));
-    let free = gap_to_rect(&result, &["F.Cu"], 5 * MM, 3 * MM / 2, 4 * MM, MM);
-    assert!(free >= (WIDTH / 2) as f64);
-    let bar = gap_to_rect(&result, &["F.Cu"], 15 * MM / 2, -2 * MM, MM, 8 * MM);
-    assert!(bar >= (WIDTH / 2) as f64);
+    assert_eq!(result["tracks"].as_array().unwrap().len(), 1);
+    assert!(length(&result) <= 5.0 * MM as f64, "{}", length(&result));
 }
 
 fn zone(net: &str, layer: &str, polygon: Value) -> Value {
@@ -1286,4 +1285,50 @@ fn second_layer_spares_the_plane() {
     assert_eq!(result["vias"].as_array().unwrap().len(), 2);
     assert_eq!(result["cut_zones"], json!([]));
     assert_clear(&b, &result);
+}
+
+/// A hängt erst durch das Routen an seinem Streifen: R1.1 liegt in ihm,
+/// R2.1 kommt mit einer Leiterbahn dazu. B will quer durch den Streifen,
+/// zwischen den beiden Anschlüssen. Seine Pads liegen bei `-x` und `10 mm + x`.
+fn joined_strip(x: i64) -> Value {
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 5 * MM, -8 * MM, "F.Cu"),
+            pad("R2.1", "A", 8 * MM, 8 * MM, "F.Cu"),
+            pad("C1.1", "B", -x, 0, "F.Cu"),
+            pad("C2.1", "B", 10 * MM + x, 0, "F.Cu"),
+        ],
+        vec![],
+    );
+    b["zones"] = json!([zone("A", "F.Cu", rect(5 * MM, 0, 2 * MM, 20 * MM))]);
+    b
+}
+
+#[test]
+fn pad_joined_to_a_plane_during_the_run_is_protected() {
+    // B ist das längere Netz und kommt nach A an die Reihe. Der gerade Weg
+    // trennte R2.1 von R1.1: B weicht aus.
+    let b = joined_strip(5 * MM);
+    let result = route(&b, &["A", "B"]);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert_eq!(result["nets"][1]["complete"], true);
+    assert_eq!(result["cut_zones"], json!([]));
+    // Keine Leiterbahn im Streifen zwischen den beiden Anschlüssen.
+    let between = gap_to_rect(&result, &["F.Cu"], 5 * MM, 0, 2 * MM, 15 * MM);
+    assert!(between >= (WIDTH / 2) as f64, "{between}");
+    assert_clear(&b, &result);
+}
+
+#[test]
+fn joining_a_plane_behind_new_copper_is_reported() {
+    // B ist das kürzere Netz und liegt schon quer im Streifen, wenn A sich
+    // an ihn anschließt. Nach dem Füllen hängen R1.1 und R2.1 nicht mehr
+    // zusammen: Der Kern meldet beide.
+    let b = joined_strip(0);
+    let result = route(&b, &["A", "B"]);
+    let cut = result["cut_zones"].as_array().unwrap();
+    assert_eq!(cut.len(), 1, "{}", result["cut_zones"]);
+    assert_eq!(cut[0]["net"], "A");
+    assert_eq!(cut[0]["pads"].as_array().unwrap().len(), 2);
 }

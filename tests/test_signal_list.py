@@ -708,3 +708,18 @@ def test_abgetrennte_pads_einer_flaeche_stehen_im_hinweis():
     hint = actions.zone_hint(result)
     assert hint.startswith("Neue Leiterbahnen laufen durch")
     assert hint.endswith("GND auf F.Cu: C1.2, U3.7")
+    # Auch ohne durchquerte Fläche erscheint die Warnung.
+    result.crossed_zones = []
+    assert actions.zone_hint(result).startswith("Achtung: Nach dem Füllen")
+
+
+def test_verworfenes_routing_meldet_keine_flaechen():
+    solved = {
+        "tracks": [{"net": "A"}],
+        "vias": [],
+        "nets": [{"name": "A", "tracks": 1, "vias": 0}],
+        "crossed_zones": ["GND"],
+        "cut_zones": [{"net": "GND", "zone": "", "layer": "F.Cu", "pads": []}],
+    }
+    assert actions.apply_choice(solved, actions.RESTORE) == 1
+    assert solved["crossed_zones"] == [] and solved["cut_zones"] == []

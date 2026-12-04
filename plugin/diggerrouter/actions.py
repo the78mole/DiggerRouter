@@ -180,7 +180,11 @@ def apply_choice(solved: dict, choice: str) -> int:
             if kind in net:
                 net[kind] = sum(1 for item in solved[kind] if item["net"] == net["name"])
     # Die Meldungen des Kerns zu Kupferflächen gelten für alles Verlegte.
-    # Lieber ein Hinweis zu viel als einer zu wenig.
+    # Bleibt nichts, entfallen sie. Bleibt ein Teil, lieber ein Hinweis zu
+    # viel als einer zu wenig.
+    if not solved["tracks"] and not solved["vias"]:
+        solved["crossed_zones"] = []
+        solved["cut_zones"] = []
     return before - len(solved["tracks"]) - len(solved["vias"])
 
 
@@ -375,8 +379,9 @@ def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
     Das Plugin füllt die Flächen nicht selbst neu: KiCad legte dafür einen
     zweiten Undo-Schritt an (RTE-040).
     """
+    cut = cut_hint(result, display)
     if not result.crossed_zones:
-        return ""
+        return cut
     names = ", ".join(display(name) for name in result.crossed_zones[:5])
     if len(result.crossed_zones) > 5:
         names += " …"
@@ -385,7 +390,6 @@ def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
         f"Neue Leiterbahnen laufen durch {area} {names}. "
         "Bitte die Flächen neu füllen (Taste B) und danach den Stand dieser Netze prüfen."
     )
-    cut = cut_hint(result, display)
     return f"{hint}\n\n{cut}" if cut else hint
 
 

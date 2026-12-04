@@ -908,7 +908,8 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
         if !keepout.tracks && !keepout.vias {
             continue;
         }
-        // Nur die Kupferlagen zählen.
+        // Sperrflächen liegen in KiCad oft auch auf Lagen ohne Kupfer. Hier
+        // zählen nur die Kupferlagen der Platine.
         let mask = keepout
             .layers
             .iter()
@@ -1866,6 +1867,23 @@ impl<'a> Router<'a> {
         }
     }
 
+    /// Endet der Weg in einer Insel des eigenen Netzes, hängen die Pads
+    /// der verbundenen Gruppe von nun an an ihr (RK-034).
+    fn attach_planes(&mut self, params: Params, path: &[(Pt, usize)], pads: &[usize]) {
+        let r = params.width / 2;
+        for &(at, layer) in path.first().into_iter().chain(path.last()) {
+            for i in 0..self.planes.len() {
+                let plane = &mut self.planes[i];
+                if self.plane_rules[i].0 == params.net
+                    && plane.layer == layer
+                    && plane.polygon.contains(at)
+                {
+                    plane.attach(pads, BBox { min: at, max: at }.expanded(r));
+                }
+            }
+        }
+    }
+
     /// Merkt sich an den Inseln, was der gelegte Weg von ihnen abtrennt.
     fn mark_planes(&mut self, params: Params, path: &[(Pt, usize)]) {
         for i in 0..self.planes.len() {
@@ -1977,6 +1995,8 @@ impl<'a> Router<'a> {
                     merged.anchors.extend(anchors);
                     merged.pads.extend(other.pads);
                     merged.areas.extend(other.areas);
+                    let pads = merged.pads.clone();
+                    self.attach_planes(job.params, &path, &pads);
                     // Die Gruppe ist eine andere geworden: Frühere
                     // Fehlschläge zählen für sie nicht mehr.
                     merged.stuck = None;
