@@ -150,6 +150,25 @@ RELATIONS:
 - TYPE: Parent
   VALUE: UR-009
 
+[REQUIREMENT]
+MID: 4ab9a3fd06384bc088952ab4b3547ef8
+UID: RK-092
+STATUS: Verifiziert
+AUSBAUSTUFE: Basis
+TITLE: Bis zu 32 Kupferlagen
+STATEMENT: >>>
+Das Plugin und der Routing-Kern müssen Platinen mit bis zu 32 Kupferlagen verarbeiten. Der Routing-Kern muss jede dieser Lagen zum Routen nutzen können, und der Nutzer muss jede einzeln einstellen können. Eine Platine mit mehr Kupferlagen muss der Routing-Kern mit einer Meldung ablehnen.
+<<<
+RATIONALE: >>>
+KiCad verwaltet höchstens 32 Kupferlagen: F.Cu, 30 Innenlagen und B.Cu. Jede Platine, die KiCad öffnet, soll sich routen lassen.
+<<<
+HERKUNFT: >>>
+Nutzer, 04.12.2026.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+
 [[/SECTION]]
 
 [[SECTION]]

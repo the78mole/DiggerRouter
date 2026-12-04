@@ -237,7 +237,8 @@ mitwandern.
 
 ![Einstellungen](docs/einstellungen.png)
 
-- **Lagen.** "bevorzugen": Leiterbahnen auf den anderen Lagen zählen doppelt
+- **Lagen.** Das Plugin kennt alle Kupferlagen der Platine, bis zu den 32,
+  die KiCad verwaltet. "bevorzugen": Leiterbahnen auf den anderen Lagen zählen doppelt
   so lang. "meiden": Der Kern nutzt die Lage nur, wenn er ohne sie keine
   Verbindung findet, und dann so kurz wie möglich. "ausschließen": keine
   Leiterbahn auf dieser Lage. Vias durchqueren auch ausgeschlossene Lagen

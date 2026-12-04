@@ -7,6 +7,9 @@ import wx
 from . import routing_options
 from .routing_options import ANGLES, DIRECTIONS, USAGES, LayerOption, RoutingOptions
 
+#: So viele Lagen zeigt das Fenster, ohne zu rollen.
+MAX_LAYER_ROWS = 8
+
 
 class SettingsDialog(wx.Dialog):
     """Lagen, Vias, Netzklassen und Grenzen des Laufs.
@@ -37,24 +40,36 @@ class SettingsDialog(wx.Dialog):
         # -- Lagen ----------------------------------------------------
         layer_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Lagen")
         box = layer_box.GetStaticBox()
+        # Eine Platine hat bis zu 32 Kupferlagen (RK-092): Ab einigen Lagen
+        # rollt die Liste, damit das Fenster auf den Bildschirm passt.
+        many = len(self._layers) > MAX_LAYER_ROWS
+        self.layer_panel = wx.ScrolledWindow(box, style=wx.VSCROLL) if many else wx.Panel(box)
+        panel = self.layer_panel
         grid = wx.FlexGridSizer(cols=3, vgap=self.FromDIP(4), hgap=gap)
         for title in ("Lage", "Nutzung", "Vorzugsrichtung"):
-            grid.Add(wx.StaticText(box, label=title))
+            grid.Add(wx.StaticText(panel, label=title))
         self.usage: dict[str, wx.Choice] = {}
         self.direction: dict[str, wx.Choice] = {}
         for name in self._layers:
-            grid.Add(wx.StaticText(box, label=name), 0, wx.ALIGN_CENTER_VERTICAL)
-            usage = wx.Choice(box, choices=[label for _, label in USAGES])
+            grid.Add(wx.StaticText(panel, label=name), 0, wx.ALIGN_CENTER_VERTICAL)
+            usage = wx.Choice(panel, choices=[label for _, label in USAGES])
             usage.SetToolTip(
                 "bevorzugen: Leiterbahnen vorrangig hier. meiden: nur, wenn es ohne diese Lage "
                 "keine Verbindung gibt. ausschließen: keine Leiterbahn auf dieser Lage."
             )
-            direction = wx.Choice(box, choices=[label for _, label in DIRECTIONS])
+            direction = wx.Choice(panel, choices=[label for _, label in DIRECTIONS])
             direction.SetToolTip("Leiterbahnen laufen auf dieser Lage vorrangig in dieser Richtung.")
             grid.Add(usage)
             grid.Add(direction)
             self.usage[name], self.direction[name] = usage, direction
-        layer_box.Add(grid, 0, wx.ALL, gap)
+        panel.SetSizer(grid)
+        if many:
+            panel.SetScrollRate(0, self.FromDIP(10))
+            width, height = grid.GetMinSize()
+            rows = len(self._layers) + 1
+            scrollbar = wx.SystemSettings.GetMetric(wx.SYS_VSCROLL_X, self)
+            panel.SetMinSize((width + scrollbar + gap, height * (MAX_LAYER_ROWS + 1) // rows))
+        layer_box.Add(panel, 0, wx.ALL, gap)
 
         # -- Vias -----------------------------------------------------
         via_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Vias")
@@ -125,7 +140,8 @@ class SettingsDialog(wx.Dialog):
         self.net_angles = wx.StaticText(box, label="")
         angle_box.Add(angle_row, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
         angle_box.Add(self.angles_hint, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, gap)
-        angle_box.Add(self.net_angles, 0, wx.EXPAND | wx.ALL, gap)
+        angle_box.Add(self.net_angles, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, gap)
+        angle_box.AddSpacer(gap)
 
         # -- Kupferflächen (RK-033) -------------------------------------
         zone_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Leiterbahnen durch fremde Kupferflächen")
