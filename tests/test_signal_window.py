@@ -489,6 +489,8 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         via_cost_mm=8.0,
         exclude_classes=["Alt", "Power"],
         priority_classes=["HS"],
+        loose_classes=["Alt", "HS"],
+        optimize_passes=2,
         max_passes=6,
         angles="any",
         class_angles={"HS": "90", "Alt": "45"},
@@ -500,6 +502,9 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         assert dialog.direction["In1.Cu"].GetStringSelection() == "senkrecht"
         assert dialog.usage["F.Cu"].GetStringSelection() == "normal"
         assert dialog.exclude["Power"].GetValue() and dialog.priority["HS"].GetValue()
+        # RK-056: Straffen je Netzklasse, RK-057: Durchgänge der Nachoptimierung.
+        assert not dialog.tighten["HS"].GetValue() and dialog.tighten["Default"].GetValue()
+        assert dialog.optimize.GetValue() == 2
         # RK-091: Der Hinweis nennt die Wirkung des eingegebenen Werts.
         assert "Ein Via zählt wie 8 mm Leiterbahn." in dialog.via_hint.GetLabel().replace("\n", " ")
         # Ohne Änderung kommen dieselben Einstellungen zurück, auch die für
@@ -527,7 +532,12 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         dialog.vias_allowed.SetValue(False)
         dialog.exclude["HS"].SetValue(True)
         dialog.max_passes.SetValue(2)
+        dialog.tighten["HS"].SetValue(True)
+        dialog.tighten["Default"].SetValue(False)
+        dialog.optimize.SetValue(0)
         after = dialog.options()
+        assert after.loose_classes == ["Alt", "Default"]
+        assert after.optimize_passes == 0
         assert after.layers == {
             "In5.Cu": LayerOption("exclude"),
             "F.Cu": LayerOption("prefer"),

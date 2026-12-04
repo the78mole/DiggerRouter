@@ -49,6 +49,9 @@ ZONE_COST_MAX = 100.0
 ZONE_COST_DEFAULT = 1.0
 #: Statt eines Kostenfaktors: Die Fläche ist ein Hindernis.
 OBSTACLE = "obstacle"
+#: Größte Zahl der Durchgänge der Nachoptimierung (RK-057), 0 schaltet sie ab.
+OPTIMIZE_PASSES_MAX = 9
+OPTIMIZE_PASSES_DEFAULT = 1
 #: Grenzen der Eingabe für das Zeitlimit in Minuten.
 TIME_LIMIT_MIN = 0.1
 TIME_LIMIT_MAX = 24 * 60.0
@@ -81,6 +84,10 @@ class RoutingOptions:
     exclude_classes: list[str] = field(default_factory=list)
     #: Netzklassen, deren Netze zuerst geroutet werden (RK-042).
     priority_classes: list[str] = field(default_factory=list)
+    #: Netzklassen, deren Leiterbahnen der Kern nicht strafft (RK-056).
+    loose_classes: list[str] = field(default_factory=list)
+    #: Durchgänge der Nachoptimierung (RK-057), 0 für keine.
+    optimize_passes: int = OPTIMIZE_PASSES_DEFAULT
     #: Leiterbahnen durch Kupferflächen fremder Netze (RK-033): Kostenfaktor
     #: oder ``OBSTACLE``. Die Angabe an der Fläche (nach ihrer ID) geht vor
     #: der am Netz der Fläche, die am Netz vor der Vorgabe.
@@ -125,6 +132,8 @@ class RoutingOptions:
             "net_angles": dict(self.net_angles),
             "exclude_classes": [name for name in self.exclude_classes if known(name, classes)],
             "priority_classes": [name for name in self.priority_classes if known(name, classes)],
+            "loose_classes": [name for name in self.loose_classes if known(name, classes)],
+            "optimize_passes": self.optimize_passes,
             "zones": {
                 "cost": self.zone_cost,
                 "nets": dict(self.zone_net_costs),
@@ -169,7 +178,7 @@ class RoutingOptions:
                     str(name): value for name, value in entries.items() if isinstance(value, str) and value in angles
                 }
                 setattr(options, key, chosen)
-        for key in ("exclude_classes", "priority_classes"):
+        for key in ("exclude_classes", "priority_classes", "loose_classes"):
             names = data.get(key)
             if isinstance(names, list):
                 setattr(options, key, [name for name in names if isinstance(name, str)])
@@ -181,7 +190,11 @@ class RoutingOptions:
             if isinstance(entries, dict):
                 costs = {str(name): _zone_cost(value) for name, value in entries.items()}
                 setattr(options, key, {name: value for name, value in costs.items() if value is not None})
-        for key, low, high in (("max_passes", 1, 99), ("stagnation_passes", 1, 99)):
+        for key, low, high in (
+            ("max_passes", 1, 99),
+            ("stagnation_passes", 1, 99),
+            ("optimize_passes", 0, OPTIMIZE_PASSES_MAX),
+        ):
             value = data.get(key)
             if _number(value):
                 setattr(options, key, int(min(max(value, low), high)))

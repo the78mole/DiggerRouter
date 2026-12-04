@@ -344,6 +344,8 @@ def test_stand_des_laufenden_routens():
     assert actions.progress_text(event, signal_list.display_name) == "Route /A/B (2 von 12 Netzen fertig) …"
     assert actions.progress_text({**event, "pass": 2}) == "Route /A{slash}B (2 von 12 Netzen fertig), Durchgang 2 …"
     assert actions.progress_text({"pass": 1, "net": "GND", "complete": 0, "total": 1}) == "Route GND …"
+    # RK-057: Nach dem Routen verbessert der Kern das Ergebnis.
+    assert actions.progress_text({**event, "optimizing": True}) == "Verbessere /A{slash}B (2 von 12 Netzen fertig) …"
 
 
 def test_zeitlimit_steht_in_der_rueckmeldung():

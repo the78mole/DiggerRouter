@@ -360,10 +360,35 @@ impl Plane {
         self.cut = self.cut_with(&[]);
     }
 
-    /// Vergisst Kupfer von `a` nach `b`, das wieder entfernt wurde.
-    pub fn remove(&mut self, a: Pt, b: Pt) {
+    /// Das gelegte Kupfer und was es abtrennt, zum späteren Zurücksetzen.
+    pub fn state(&self) -> (Vec<Copper>, BTreeSet<usize>) {
+        (self.copper.clone(), self.cut.clone())
+    }
+
+    /// Setzt die Insel auf einen Stand aus `state` zurück.
+    pub fn restore(&mut self, state: (Vec<Copper>, BTreeSet<usize>)) {
+        (self.copper, self.cut) = state;
+    }
+
+    /// Vergisst Kupfer, das wieder entfernt wurde: je Stück Anfang und Ende.
+    pub fn remove_all(&mut self, pieces: &[(Pt, Pt)]) {
         let before = self.copper.len();
-        self.copper.retain(|c| !(c.a == a && c.b == b));
+        self.copper.retain(|c| !pieces.contains(&(c.a, c.b)));
+        if self.copper.len() != before {
+            self.cut = self.cut_with(&[]);
+        }
+    }
+
+    /// Vergisst alles Kupfer, das ganz auf der Strecke von `a` nach `b`
+    /// liegt.
+    pub fn remove_within(&mut self, a: Pt, b: Pt) {
+        if a == b {
+            return;
+        }
+        let before = self.copper.len();
+        self.copper.retain(|c| {
+            c.a == c.b || !(point_near_segment(c.a, a, b, 0) && point_near_segment(c.b, a, b, 0))
+        });
         if self.copper.len() != before {
             self.cut = self.cut_with(&[]);
         }

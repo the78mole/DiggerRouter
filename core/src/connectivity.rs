@@ -121,6 +121,13 @@ impl Item {
         self.bbox.intersects(&other.bbox) && connected(self, other)
     }
 
+    /// Liegt der Punkt auf der Lage im Kupfer des Elements?
+    pub fn holds(&self, p: Pt, layer: usize) -> bool {
+        self.parts
+            .iter()
+            .any(|part| part.layers.0 <= layer && layer <= part.layers.1 && hits(p, part))
+    }
+
     /// Lage und Umriss, wenn das Element die Insel einer Kupferfläche ist.
     pub fn island(&self) -> Option<(usize, &Polygon)> {
         match (self.source, self.parts.first()) {

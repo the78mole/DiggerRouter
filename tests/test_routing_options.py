@@ -27,6 +27,8 @@ def test_vorgaben_entsprechen_dem_kern():
         "net_angles": {},
         "exclude_classes": [],
         "priority_classes": [],
+        "loose_classes": [],
+        "optimize_passes": 1,
         "zones": {"cost": 1.0, "nets": {}, "areas": {}},
     }
 
@@ -46,6 +48,8 @@ def test_einstellungen_fuer_den_kern():
         net_angles={"CLK": "45"},
         exclude_classes=["Power"],
         priority_classes=["HS"],
+        loose_classes=["Analog"],
+        optimize_passes=3,
         max_passes=7,
         stagnation_passes=2,
         time_limit_min=1.5,
@@ -64,6 +68,8 @@ def test_einstellungen_fuer_den_kern():
         "net_angles": {"CLK": "45"},
         "exclude_classes": ["Power"],
         "priority_classes": ["HS"],
+        "loose_classes": ["Analog"],
+        "optimize_passes": 3,
         "zones": {"cost": 1.0, "nets": {}, "areas": {}},
     }
 
@@ -74,8 +80,10 @@ def test_unbekannte_lagen_und_klassen_bleiben_weg():
         layers={"F.Cu": LayerOption("avoid"), "In1.Cu": LayerOption("exclude")},
         exclude_classes=["Power", "Alt"],
         priority_classes=["Alt"],
+        loose_classes=["Alt", "Default"],
     )
     core = options.to_core(["F.Cu", "B.Cu"], ["Default", "Power"])
+    assert core["loose_classes"] == ["Default"]
     assert core["layers"] == [{"name": "F.Cu", "usage": "avoid", "direction": "none"}]
     assert core["exclude_classes"] == ["Power"]
     assert core["priority_classes"] == []
@@ -111,6 +119,8 @@ def test_unpassende_werte_bekommen_die_vorgabe():
             "vias_allowed": "nein",
             "via_cost_mm": 1000,
             "exclude_classes": ["Power", 7],
+            "loose_classes": ["Analog", None],
+            "optimize_passes": 50,
             "max_passes": 0,
             "stagnation_passes": True,
             "time_limit_min": -1,
@@ -120,6 +130,10 @@ def test_unpassende_werte_bekommen_die_vorgabe():
     assert options.vias_allowed is True
     assert options.via_cost_mm == routing_options.VIA_COST_MAX
     assert options.exclude_classes == ["Power"]
+    # RK-056, RK-057
+    assert options.loose_classes == ["Analog"]
+    assert options.optimize_passes == routing_options.OPTIMIZE_PASSES_MAX
+    assert RoutingOptions.from_json({"optimize_passes": 0}).optimize_passes == 0
     assert options.max_passes == 1
     assert options.stagnation_passes == 1
     assert options.time_limit_min == 0.1

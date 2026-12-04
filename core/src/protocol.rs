@@ -19,7 +19,8 @@
 //!  "vias": {"allowed": true, "cost": 5000000, "in_pad": false},
 //!  "angles": "45", "class_angles": {"HS": "any"}, "net_angles": {"CLK": "90"},
 //!  "exclude_classes": ["Power"], "priority_classes": ["HS"],
-//!  "zones": {"cost": 1.0, "nets": {"GND": 5.0}, "areas": {"<ID>": "obstacle"}}}
+//!  "zones": {"cost": 1.0, "nets": {"GND": 5.0}, "areas": {"<ID>": "obstacle"}},
+//!  "loose_classes": ["Analog"], "optimize_passes": 1}
 //! ```
 //!
 //! `usage` ist `normal`, `prefer`, `avoid` oder `exclude`, `direction` ist
@@ -29,14 +30,20 @@
 //! Leiterbahn in der Kupferfläche eines fremden Netzes kostet (RK-033): ein
 //! Faktor von 1 bis 100 auf ihre Länge oder `"obstacle"`. Die Angabe an der
 //! Fläche geht vor der am Netz der Fläche, die am Netz vor `cost`.
+//! `loose_classes` nennt die Netzklassen, deren Leiterbahnen der Kern nicht
+//! strafft (RK-056). `optimize_passes` ist die größte Zahl der Durchgänge
+//! der Nachoptimierung (RK-057), 0 schaltet sie ab.
 //!
 //! Während des Routens meldet der Kern vor der Antwort seinen Stand, je
 //! Meldung eine Zeile:
 //!
 //! ```json
 //! {"schema": 1, "event": "progress", "pass": 1, "net": "GND", "index": 3,
-//!  "count": 12, "complete": 2, "total": 12}
+//!  "count": 12, "complete": 2, "total": 12, "optimizing": false}
 //! ```
+//!
+//! `optimizing` ist wahr, sobald der Kern nicht mehr routet, sondern das
+//! Ergebnis verbessert.
 //!
 //! Eine Zeile `cancel` auf der Standardeingabe nach der Anfrage bricht das
 //! Routen ab (RTE-041). Der Kern antwortet dann mit dem erreichten Stand.
@@ -51,8 +58,9 @@ use std::sync::atomic::AtomicBool;
 /// Stand des Ablaufs zwischen Plugin und Kern, den `--version` nennt.
 /// Ab 2 liest der Kern genau eine Anfrage und danach Kommandos, statt bis
 /// zum Ende der Standardeingabe zu warten. Ab 3 kennt er die Wahl der
-/// Winkel in den Optionen des Routens, ab 4 die Kosten fremder Kupferflächen.
-pub const PROTOCOL: u32 = 4;
+/// Winkel in den Optionen des Routens, ab 4 die Kosten fremder Kupferflächen,
+/// ab 5 das Straffen je Netzklasse und die Nachoptimierung.
+pub const PROTOCOL: u32 = 5;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {

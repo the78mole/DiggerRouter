@@ -21,7 +21,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use crate::connectivity::{self, ModelError, NetCopper, Source};
-use crate::geom::{flatten_arc, point_near_segment, segments_intersect, BBox, Polygon, Pt};
+use crate::geom::{flatten_arc, point_near_segment, BBox, Polygon, Pt};
 use crate::model::Board;
 use crate::planes::{self, Copper, Plane};
 use serde::{Deserialize, Serialize};
@@ -184,6 +184,10 @@ pub struct Options {
     pub priority_classes: Vec<String>,
     /// Leiterbahnen durch Kupferflächen fremder Netze (RK-033).
     pub zones: ZoneOptions,
+    /// Netzklassen, deren Leiterbahnen der Kern nicht strafft (RK-056).
+    pub loose_classes: Vec<String>,
+    /// Größte Zahl der Durchgänge der Nachoptimierung (RK-057), 0 für keine.
+    pub optimize_passes: u32,
 }
 
 /// Was eine Leiterbahn in der Kupferfläche eines fremden Netzes kostet
@@ -328,6 +332,8 @@ impl Default for Options {
             exclude_classes: Vec::new(),
             priority_classes: Vec::new(),
             zones: ZoneOptions::default(),
+            loose_classes: Vec::new(),
+            optimize_passes: 1,
         }
     }
 }
@@ -345,6 +351,8 @@ pub struct Progress<'a> {
     /// Zahl der Netze, die schon vollständig sind, und Zahl aller Netze.
     pub complete: usize,
     pub total: usize,
+    /// Der Kern routet nicht mehr, er verbessert das Ergebnis (RK-057).
+    pub optimizing: bool,
 }
 
 /// Verbindung des Laufs nach außen: Abbruch und Meldungen zum Stand.
@@ -637,6 +645,8 @@ struct Params {
     via_diameter: i64,
     via_drill: i64,
     angles: Angles,
+    /// Der Kern strafft die Leiterbahnen des Netzes (RK-056).
+    tighten: bool,
 }
 
 #[derive(Default)]
@@ -874,6 +884,10 @@ impl World {
         for cell in self.cells(BBox { min: at, max: at }) {
             for &id in cell {
                 let obstacle = &self.obstacles[id as usize];
+                // Herausgenommenes Kupfer liegt auf keiner Lage mehr.
+                if obstacle.layers == 0 {
+                    continue;
+                }
                 if let Some(d) = self.via_reach(obstacle, p) {
                     if obstacle.oct.inflated(d).contains(c) {
                         return true;
@@ -1099,6 +1113,7 @@ fn net_params(board: &Board) -> Nets {
             via_diameter,
             via_drill: pick(|c| c.via_drill, DEFAULT_VIA_DRILL),
             angles: Angles::default(),
+            tighten: true,
         }
     };
     let mut nets = Nets {
@@ -1425,6 +1440,8 @@ struct Search<'a> {
     starts: FxMap<(i64, i64), Vec<(u32, u8)>>,
     goal_list: Vec<Anchor>,
     via_checked: FxMap<(i64, i64), bool>,
+    /// Mehr darf der Weg nicht kosten.
+    ceiling: u64,
 }
 
 /// Darf eine Leiterbahn, die in Richtung `dir` läuft, an einem Punkt mit den
@@ -1468,7 +1485,7 @@ impl<'a> Search<'a> {
     ) -> Search<'a> {
         let mut lines: [Vec<Line>; 4] = Default::default();
         for (id, obstacle) in world.obstacles.iter().enumerate() {
-            if world.quiet.contains(&(id as u32)) {
+            if world.quiet.contains(&(id as u32)) || obstacle.layers == 0 {
                 continue;
             }
             // Mit Vias zählen auch die Linien, auf denen ein Via gerade noch
@@ -1568,6 +1585,7 @@ impl<'a> Search<'a> {
             starts,
             goal_list: goals.to_vec(),
             via_checked: FxMap::default(),
+            ceiling: u64::MAX,
         }
     }
 
@@ -1715,7 +1733,11 @@ impl<'a> Search<'a> {
             }
         }
         let mut expanded = 0;
-        while let Some(Reverse((_, _, current))) = heap.pop() {
+        while let Some(Reverse((estimate, _, current))) = heap.pop() {
+            // Teurer darf der Weg nicht werden, und billiger wird ab hier keiner.
+            if estimate > self.ceiling {
+                return Outcome::Blocked;
+            }
             let node = nodes.get_mut(&current).expect("Knoten ist bekannt");
             if node.closed {
                 continue;
@@ -1877,6 +1899,7 @@ enum Stuck {
 }
 
 /// Kupfer eines Netzes, das schon zusammenhängt.
+#[derive(Clone)]
 struct Component {
     anchors: Vec<Anchor>,
     /// Endpunkte als Index in die Pads der Platine.
@@ -1919,14 +1942,6 @@ impl Lone {
             .min(side(dy, a.y, self.bbox.min.y, self.bbox.max.y))
             .max(0)
     }
-}
-
-/// Ein Stummel, den der Kern vor dem Routen an ein Pad gelegt hat.
-struct Stub {
-    job: usize,
-    start: Pt,
-    end: Pt,
-    layer: usize,
 }
 
 /// Schrittweite, in der ein Stummel mit Verjüngung wächst.
@@ -2266,6 +2281,259 @@ struct Job {
     priority: bool,
     /// Die Netzklasse ist ausgeschlossen (RK-043).
     excluded: bool,
+    /// Das Kupfer des Netzes, das schon auf der Platine liegt.
+    copper: Vec<connectivity::Item>,
+    /// Die Gruppen vor der ersten Verbindung, mit den Stummeln.
+    base: Vec<Component>,
+    /// Die Verbindungen, die der Kern gelegt hat.
+    laid: Vec<Laid>,
+}
+
+/// Was `sweep_net` entfernt hat.
+struct Swept {
+    tracks: usize,
+    vias: usize,
+    /// Strecken, auf denen keine Leiterbahn mehr liegt.
+    cleared: Vec<(Pt, Pt)>,
+}
+
+/// Entfernt vom Kern gelegtes Kupfer des Netzes, das nichts verbindet: Vias,
+/// an denen nur auf einer Lage Kupfer des Netzes anschließt (RK-025), und
+/// Leiterbahnstücke mit einem Ende, das nirgends anschließt (RK-058). Ragt
+/// eine Leiterbahn nur über ihren letzten Anschluss hinaus, wird sie bis
+/// dorthin gekürzt. `copper` ist das Kupfer der Platine: Es bleibt.
+fn sweep_net(
+    board: &Board,
+    copper: &[connectivity::Item],
+    net: &str,
+    result: &mut RouteResult,
+) -> Swept {
+    let layer_of = |name: &str| {
+        board
+            .layers
+            .iter()
+            .position(|l| l.name == name)
+            .expect("die Lage stammt vom Kern")
+    };
+    // (Index im Ergebnis, Lage) des neuen Kupfers dieses Netzes.
+    let mut tracks: Vec<(usize, usize)> = result
+        .tracks
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.net == net)
+        .map(|(i, t)| (i, layer_of(&t.layer)))
+        .collect();
+    let mut vias: Vec<usize> = (0..result.vias.len())
+        .filter(|&i| result.vias[i].net == net)
+        .collect();
+    let (mut gone_tracks, mut gone_vias) = (Vec::new(), Vec::new());
+    let mut cleared = Vec::new();
+    loop {
+        let mut changed = false;
+        let seen = &*result;
+        let old = |p: Pt, layer: usize| copper.iter().any(|item| item.holds(p, layer));
+        // Vias, an denen nicht auf zwei Lagen etwas anschließt.
+        let keep: Vec<bool> = vias
+            .iter()
+            .map(|&v| {
+                let at = seen.vias[v].position;
+                let joined = (0..board.layers.len())
+                    .filter(|&layer| {
+                        old(at, layer)
+                            || tracks.iter().any(|&(i, l)| {
+                                let t = &seen.tracks[i];
+                                l == layer && point_near_segment(at, t.start, t.end, 0)
+                            })
+                    })
+                    .take(2)
+                    .count();
+                joined >= 2
+            })
+            .collect();
+        let mut keep = keep.into_iter();
+        vias.retain(|&v| {
+            let stays = keep.next().expect("je Via ein Urteil");
+            if !stays {
+                gone_vias.push(v);
+                changed = true;
+            }
+            stays
+        });
+        // Leiterbahnen mit einem losen Ende.
+        let mut at = 0;
+        while at < tracks.len() {
+            let (i, layer) = tracks[at];
+            let (start, end) = (result.tracks[i].start, result.tracks[i].end);
+            let laid = &*result;
+            let others = || {
+                tracks
+                    .iter()
+                    .filter(move |&&(j, l)| j != i && l == layer)
+                    .map(|&(j, _)| &laid.tracks[j])
+            };
+            let via_at = |p: Pt| vias.iter().any(|&v| laid.vias[v].position == p);
+            let joined = |p: Pt| {
+                old(p, layer)
+                    || via_at(p)
+                    || others().any(|t| point_near_segment(p, t.start, t.end, t.width / 2))
+            };
+            let (first, last) = (joined(start), joined(end));
+            if first && last {
+                at += 1;
+                continue;
+            }
+            // Wo auf der Leiterbahn anderes neues Kupfer anschließt.
+            let mut points: Vec<Pt> = Vec::new();
+            let mut loose = false;
+            for q in others()
+                .flat_map(|t| [t.start, t.end])
+                .chain(vias.iter().map(|&v| laid.vias[v].position))
+            {
+                if point_near_segment(q, start, end, 0) {
+                    points.push(q);
+                } else {
+                    let reach = laid.tracks[i].width / 2;
+                    loose |= point_near_segment(q, start, end, reach);
+                }
+            }
+            if first {
+                points.push(start);
+            }
+            if last {
+                points.push(end);
+            }
+            points.sort_by_key(|p| start.dist2(*p));
+            points.dedup();
+            match (points.first(), points.last()) {
+                // Schließt etwas nur ungefähr an, bleibt sie ganz.
+                _ if loose => at += 1,
+                (Some(&a), Some(&b)) if a != b => {
+                    if (a, b) == (start, end) {
+                        at += 1;
+                        continue;
+                    }
+                    cleared.extend([(start, a), (b, end)]);
+                    let track = &mut result.tracks[i];
+                    (track.start, track.end) = (a, b);
+                    changed = true;
+                    at += 1;
+                }
+                _ => {
+                    cleared.push((start, end));
+                    gone_tracks.push(i);
+                    tracks.remove(at);
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let mut index = 0;
+    result.tracks.retain(|_| {
+        index += 1;
+        !gone_tracks.contains(&(index - 1))
+    });
+    let mut index = 0;
+    result.vias.retain(|_| {
+        index += 1;
+        !gone_vias.contains(&(index - 1))
+    });
+    Swept {
+        tracks: gone_tracks.len(),
+        vias: gone_vias.len(),
+        cleared,
+    }
+}
+
+/// Um so viel muss eine Verbindung in der Nachoptimierung besser werden,
+/// damit sie die alte ersetzt.
+const MIN_GAIN: u64 = 50_000;
+
+/// Eine Verbindung, die der Kern gelegt hat, mit dem, was sie im Lauf
+/// belegt: Hindernisse, Leiterbahnen und Vias, je von und bis.
+struct Laid {
+    path: Vec<(Pt, usize)>,
+    anchors: Vec<Anchor>,
+    obstacles: (usize, usize),
+    tracks: (usize, usize),
+    vias: (usize, usize),
+    /// Die Nachoptimierung hat sie durch eine bessere ersetzt.
+    dead: bool,
+}
+
+/// Die Gruppen des Netzes, wenn die Verbindung `without` fehlt. `None`,
+/// wenn dann Kupfer ohne jeden Endpunkt übrig bliebe.
+fn regroup(job: &Job, without: usize) -> Option<Vec<Component>> {
+    let base = job.base.len();
+    let r = job.params.width / 2;
+    let alive: Vec<usize> = (0..job.laid.len())
+        .filter(|&j| j != without && !job.laid[j].dead)
+        .collect();
+    let mut root: Vec<usize> = (0..base + alive.len()).collect();
+    fn find(root: &mut [usize], mut i: usize) -> usize {
+        while root[i] != i {
+            root[i] = root[root[i]];
+            i = root[i];
+        }
+        i
+    }
+    for (n, &j) in alive.iter().enumerate() {
+        let path = &job.laid[j].path;
+        for &(at, layer) in [path[0], path[path.len() - 1]].iter() {
+            let bit = 1u32 << layer;
+            let on = |anchors: &[Anchor]| anchors.iter().any(|a| a.at == at && a.layers & bit != 0);
+            let owner = job
+                .base
+                .iter()
+                .position(|c| {
+                    on(&c.anchors) || c.areas.iter().any(|a| a.layer == layer && a.holds(at, r))
+                })
+                .or_else(|| {
+                    alive
+                        .iter()
+                        .position(|&m| m != j && on(&job.laid[m].anchors))
+                        .map(|m| base + m)
+                });
+            if let Some(owner) = owner {
+                let (a, b) = (find(&mut root, base + n), find(&mut root, owner));
+                // Die kleinere Nummer gewinnt: So steht eine Gruppe mit
+                // Kupfer der Platine unter einer Nummer von ihm.
+                root[a.max(b)] = a.min(b);
+            }
+        }
+    }
+    let mut groups: BTreeMap<usize, Component> = BTreeMap::new();
+    for (i, part) in job.base.iter().enumerate() {
+        let group = find(&mut root, i);
+        match groups.get_mut(&group) {
+            Some(merged) => {
+                merged.anchors.extend(part.anchors.iter().copied());
+                merged.pads.extend(part.pads.iter().copied());
+                merged.areas.extend(part.areas.iter().cloned());
+                merged.items += part.items;
+            }
+            None => {
+                groups.insert(
+                    group,
+                    Component {
+                        stuck: None,
+                        tries: 0,
+                        skip: false,
+                        lone: None,
+                        ..part.clone()
+                    },
+                );
+            }
+        }
+    }
+    for (n, &j) in alive.iter().enumerate() {
+        let group = find(&mut root, base + n);
+        let merged = groups.get_mut(&group)?;
+        merged.anchors.extend(job.laid[j].anchors.iter().copied());
+    }
+    Some(groups.into_values().collect())
 }
 
 impl Job {
@@ -2302,6 +2570,14 @@ impl Job {
     /// Es gibt eine Gruppe, die der Kern noch versuchen darf.
     fn open(&self) -> bool {
         !self.excluded && !self.complete() && self.next().is_some()
+    }
+
+    /// Die Nachoptimierung kann etwas tun: Besser wird eine Verbindung nur,
+    /// wo nach ihr Kupfer des Netzes dazukam. An Flächen des eigenen Netzes
+    /// hängt mehr, als sich dabei zurücknehmen ließe.
+    fn improvable(&self) -> bool {
+        self.laid.iter().filter(|laid| !laid.dead).count() >= 2
+            && self.base.iter().all(|c| c.areas.is_empty())
     }
 
     /// Mindestens eine offene Verbindung ist nicht als unmöglich erkannt.
@@ -2351,6 +2627,9 @@ struct Router<'a> {
     relaxed: Option<Tune>,
     /// Der Kern darf Vias setzen (RK-024).
     vias: bool,
+    /// In der Nachoptimierung: Mehr darf eine Verbindung in der Suche
+    /// nicht kosten, und ob sie Vias setzen darf.
+    ceiling: Option<(u64, bool)>,
 }
 
 impl<'a> Router<'a> {
@@ -2426,7 +2705,17 @@ impl<'a> Router<'a> {
         // zuvor (RK-050): Die Versuche im Fenster sind schon gescheitert.
         let level = parts[source].tries.min(MAX_TRIES - 1);
         let mut attempts = Vec::new();
-        if level == 0 {
+        if let Some((_, vias)) = self.ceiling {
+            // Die Obergrenze hält die Suche klein: ein Versuch genügt.
+            attempts.push((
+                &self.tune,
+                board_window,
+                multilayer && vias,
+                BUDGET_BOARD,
+                3 * LOCAL,
+                true,
+            ));
+        } else if level == 0 {
             if same_layer {
                 attempts.push((&self.tune, window, false, BUDGET_WINDOW, LOCAL, false));
             }
@@ -2437,6 +2726,7 @@ impl<'a> Router<'a> {
         for tune in [Some(&self.tune), self.relaxed.as_ref()]
             .into_iter()
             .flatten()
+            .filter(|_| self.ceiling.is_none())
         {
             attempts.push((
                 tune,
@@ -2487,11 +2777,14 @@ impl<'a> Router<'a> {
                 allow_via,
                 local,
             );
+            search.ceiling = self.ceiling.map_or(u64::MAX, |(most, _)| most);
             match search.run(from, allow_via, budget, &stop) {
                 Outcome::Found(path) => {
                     let mut path = trim(path, all_sources, &all_goals);
                     if params.angles == Angles::Any {
                         path = self.straighten(tune, params, path, all_sources, &all_goals);
+                    } else if params.tighten {
+                        path = self.tighten(tune, params, path, all_sources, &all_goals);
                     }
                     let (end, layer) = *path.last().expect("ein Weg hat ein Ende");
                     let other = |i: &usize| *i != source;
@@ -2604,6 +2897,145 @@ impl<'a> Router<'a> {
                 }
                 out.extend_from_slice(&path[hi + 1..=end]);
             }
+            begin = end + 1;
+        }
+        out
+    }
+
+    /// Strafft den Weg (RK-056): Zwischen zwei Punkten derselben Lage
+    /// ersetzt eine Gerade oder ein einzelner Knick das Stück dazwischen,
+    /// wenn das frei ist und nach den Kosten der Suche weniger kostet.
+    ///
+    /// Die Suche kennt Knoten nur nahe an Hindernissen. Ein Weg kann
+    /// deshalb Knicke und Umwege haben, die im freien Feld niemand braucht.
+    /// Wie beim Geradeziehen behält ein Anschlusspunkt mit fester
+    /// Austrittsrichtung sein erstes Stück (RK-010).
+    fn tighten(
+        &self,
+        tune: &Tune,
+        params: Params,
+        path: Vec<(Pt, usize)>,
+        sources: &[Anchor],
+        goals: &[Anchor],
+    ) -> Vec<(Pt, usize)> {
+        let fixed = |anchors: &[Anchor], (at, layer): (Pt, usize)| {
+            let mut here = anchors
+                .iter()
+                .filter(|a| a.at == at && a.layers & 1 << layer != 0)
+                .peekable();
+            here.peek().is_some() && here.all(|a| a.dirs != ANY)
+        };
+        let last = path.len() - 1;
+        let (keep_start, keep_end) = (fixed(sources, path[0]), fixed(goals, path[last]));
+        let half = params.width / 2 + params.width % 2;
+        let costly: Vec<&Costly> = self
+            .world
+            .costly
+            .iter()
+            .filter(|zone| zone.net != params.net)
+            .collect();
+        let mut out: Vec<(Pt, usize)> = Vec::with_capacity(path.len());
+        let mut begin = 0;
+        while begin <= last {
+            let layer = path[begin].1;
+            let mut end = begin;
+            while end < last && path[end + 1].1 == layer {
+                end += 1;
+            }
+            let lo = usize::from(keep_start && begin == 0);
+            let len = end - begin + 1;
+            let hi = len - 1 - usize::from(keep_end && end == last && end > begin);
+            let mut run: Vec<Pt> = path[begin..=end].iter().map(|&(at, _)| at).collect();
+            if lo < hi {
+                // Kosten einer Strecke wie in der Suche, `None` für eine,
+                // die die Suche nicht ginge.
+                let piece = |a: Pt, b: Pt| -> Option<(u8, u64)> {
+                    let k = direction(a, b);
+                    if k == NO_DIR || !octilinear(a, b) {
+                        return None;
+                    }
+                    let per = tune.rate[layer][k as usize];
+                    if per == 0 || (k % 2 == 1 && params.angles == Angles::Right) {
+                        return None;
+                    }
+                    let steps = (b.x - a.x).abs().max((b.y - a.y).abs()) as u64;
+                    let plain = steps * per / 10_000;
+                    let extra = self.world.zone_extra(&costly, half, layer, a, b, plain);
+                    Some((k, plain + extra))
+                };
+                let bend = |from: u8, to: u8| {
+                    let diff = (to + 8 - from) % 8;
+                    match diff.min(8 - diff) {
+                        0 => Some(0),
+                        1 => Some(BEND_45),
+                        2 => Some(BEND_90),
+                        _ => None,
+                    }
+                };
+                // Kosten des Stücks samt der Knicke zu seinen Nachbarn.
+                let chain = |before: Option<u8>, points: &[Pt], after: Option<u8>| {
+                    let mut dir = before;
+                    let mut sum = 0;
+                    for pair in points.windows(2) {
+                        let (k, cost) = piece(pair[0], pair[1])?;
+                        sum += cost + dir.map_or(Some(0), |d| bend(d, k))?;
+                        dir = Some(k);
+                    }
+                    sum += match (dir, after) {
+                        (Some(d), Some(k)) => bend(d, k)?,
+                        _ => 0,
+                    };
+                    Some(sum)
+                };
+                let free = |points: &[Pt]| {
+                    points
+                        .windows(2)
+                        .all(|w| !self.world.track_blocked(&params, layer, w[0], w[1]))
+                };
+                let neighbour = |a: Pt, b: Pt| Some(direction(a, b)).filter(|&k| k != NO_DIR);
+                // Ein paar Runden reichen: Jede Runde kürzt nur.
+                for _ in 0..4 {
+                    let mut changed = false;
+                    let mut i = lo;
+                    while i + 1 < run.len() - (len - 1 - hi).min(run.len() - 1) {
+                        let top = run.len() - 1 - (len - 1 - hi);
+                        let before = (i > 0).then(|| neighbour(run[i - 1], run[i])).flatten();
+                        for j in (i + 2..=top).rev() {
+                            let after = (j + 1 < run.len())
+                                .then(|| neighbour(run[j], run[j + 1]))
+                                .flatten();
+                            let Some(old) = chain(before, &run[i..=j], after) else {
+                                continue;
+                            };
+                            let (p, q) = (run[i], run[j]);
+                            let (dx, dy) = (q.x - p.x, q.y - p.y);
+                            let d = dx.abs().min(dy.abs());
+                            let slant = Pt::new(p.x + dx.signum() * d, p.y + dy.signum() * d);
+                            let back = Pt::new(q.x - dx.signum() * d, q.y - dy.signum() * d);
+                            let corners = [slant, back, Pt::new(q.x, p.y), Pt::new(p.x, q.y)];
+                            let direct = [vec![p, q]];
+                            let bent = corners
+                                .iter()
+                                .filter(|&&m| m != p && m != q)
+                                .map(|&m| vec![p, m, q]);
+                            let better = direct.into_iter().chain(bent).find(|points| {
+                                chain(before, points, after).is_some_and(|new| new < old)
+                                    && free(points)
+                            });
+                            if let Some(points) = better {
+                                run.splice(i..=j, points);
+                                changed = true;
+                                break;
+                            }
+                        }
+                        i += 1;
+                    }
+                    if !changed {
+                        break;
+                    }
+                }
+            }
+            out.extend(run.into_iter().map(|at| (at, layer)));
             begin = end + 1;
         }
         out
@@ -2869,10 +3301,9 @@ impl<'a> Router<'a> {
     /// (RK-011). Lässt die Umgebung nur einen einzigen Austritt zu, belegt
     /// ihn ein Stummel, bevor eine andere Leiterbahn ihn versperrt (RK-015).
     /// Die Stummel entstehen in der Reihenfolge der Netznamen.
-    fn stubs(&mut self, jobs: &mut [Job], min_width: i64) -> Vec<Stub> {
+    fn stubs(&mut self, jobs: &mut [Job], min_width: i64) {
         let mut order: Vec<usize> = (0..jobs.len()).collect();
         order.sort_by(|&a, &b| jobs[a].name.cmp(&jobs[b].name));
-        let mut stubs = Vec::new();
         for j in order {
             if self.stop().is_some() {
                 break;
@@ -2974,43 +3405,25 @@ impl<'a> Router<'a> {
                     dirs: ANY,
                 }];
                 part.lone = None;
-                stubs.push(Stub {
-                    job: j,
-                    start: a,
-                    end: q,
-                    layer,
-                });
             }
         }
-        stubs
     }
 
-    /// Entfernt Stummel, an die keine Leiterbahn und kein Via anschließt.
-    fn drop_unused_stubs(&mut self, jobs: &mut [Job], stubs: &[Stub]) {
-        for stub in stubs {
-            let job = &mut jobs[stub.job];
-            let layer = &self.board.layers[stub.layer].name;
-            let is_stub = |t: &NewTrack| {
-                t.net == job.name && &t.layer == layer && t.start == stub.start && t.end == stub.end
-            };
-            // Benutzt ist der Stummel, sobald anderes neues Kupfer des Netzes
-            // ihn irgendwo berührt.
-            let used = self.result.tracks.iter().any(|t| {
-                t.net == job.name
-                    && &t.layer == layer
-                    && !is_stub(t)
-                    && segments_intersect(t.start, t.end, stub.start, stub.end)
-            }) || self.result.vias.iter().any(|v| {
-                v.net == job.name && point_near_segment(v.position, stub.start, stub.end, 0)
-            });
-            if !used {
-                let before = self.result.tracks.len();
-                self.result.tracks.retain(|t| !is_stub(t));
-                job.tracks -= before - self.result.tracks.len();
-                // Auch die Flächen vergessen den Stummel, sonst meldeten sie
-                // Pads als abgetrennt, die es nicht sind.
+    /// Entfernt vom Kern gelegtes Kupfer, das nichts verbindet (RK-025,
+    /// RK-058), siehe `sweep_net`.
+    fn sweep(&mut self, jobs: &mut [Job]) {
+        for job in jobs.iter_mut() {
+            if job.tracks + job.vias == 0 {
+                continue;
+            }
+            let swept = sweep_net(self.board, &job.copper, &job.name, &mut self.result);
+            job.tracks -= swept.tracks;
+            job.vias -= swept.vias;
+            // Auch die Flächen vergessen das Kupfer, sonst meldeten sie
+            // Pads als abgetrennt, die es nicht sind.
+            for (a, b) in swept.cleared {
                 for plane in &mut self.planes {
-                    plane.remove(stub.start, stub.end);
+                    plane.remove_within(a, b);
                 }
             }
         }
@@ -3034,9 +3447,22 @@ impl<'a> Router<'a> {
                         continue;
                     };
                     self.mark_planes(job.params, &path);
+                    let before = (
+                        self.world.obstacles.len(),
+                        self.result.tracks.len(),
+                        self.result.vias.len(),
+                    );
                     let (anchors, t, v) = self.lay(&job.name, job.params, &path);
                     job.tracks += t;
                     job.vias += v;
+                    job.laid.push(Laid {
+                        anchors: anchors.clone(),
+                        obstacles: (before.0, self.world.obstacles.len()),
+                        tracks: (before.1, self.result.tracks.len()),
+                        vias: (before.2, self.result.vias.len()),
+                        dead: false,
+                        path: path.clone(),
+                    });
                     let other = job.parts.remove(reached);
                     let source = if reached < source { source - 1 } else { source };
                     let merged = &mut job.parts[source];
@@ -3061,6 +3487,190 @@ impl<'a> Router<'a> {
                 }
             }
         }
+    }
+
+    /// Was die Verbindung in der Suche kostet: Länge, Vias, Knicke und die
+    /// Aufschläge der Einstellungen. `None`, wenn die Suche sie so nicht
+    /// ginge, etwa über eine Lage, die zu meiden ist.
+    fn price(&self, params: Params, path: &[(Pt, usize)]) -> Option<u64> {
+        let half = params.width / 2 + params.width % 2;
+        let costly: Vec<&Costly> = self
+            .world
+            .costly
+            .iter()
+            .filter(|zone| zone.net != params.net)
+            .collect();
+        let mut sum = 0;
+        let mut before: Option<(u8, usize)> = None;
+        for pair in path.windows(2) {
+            let ((a, la), (b, lb)) = (pair[0], pair[1]);
+            if la != lb {
+                sum += self.tune.via_cost;
+                before = None;
+                continue;
+            }
+            let k = direction(a, b);
+            let plain = if k != NO_DIR && octilinear(a, b) {
+                let per = self.tune.rate[la][k as usize];
+                if per == 0 {
+                    return None;
+                }
+                (b.x - a.x).abs().max((b.y - a.y).abs()) as u64 * per / 10_000
+            } else {
+                // Freie Winkel: die Länge zum Satz der Lage.
+                let per = self.tune.rate[la].iter().copied().max().unwrap_or(0);
+                if per == 0 {
+                    return None;
+                }
+                a.dist(b) as u64 * per / 10_000
+            };
+            sum += plain + self.world.zone_extra(&costly, half, la, a, b, plain);
+            if let Some((d, layer)) = before.filter(|&(d, _)| d != k) {
+                let diff = (k + 8 - d) % 8;
+                sum += if layer == la && diff.min(8 - diff) == 1 {
+                    BEND_45
+                } else {
+                    BEND_90
+                };
+            }
+            before = Some((k, la));
+        }
+        Some(sum)
+    }
+
+    /// Nimmt das Kupfer eines Wegs aus den Flächen, die es sich gemerkt haben.
+    fn unmark_planes(&mut self, path: &[(Pt, usize)]) {
+        let pieces: Vec<(Pt, Pt)> = path
+            .windows(2)
+            .map(|pair| {
+                (
+                    pair[0].0,
+                    if pair[0].1 == pair[1].1 {
+                        pair[1].0
+                    } else {
+                        pair[0].0
+                    },
+                )
+            })
+            .collect();
+        for plane in &mut self.planes {
+            plane.remove_all(&pieces);
+        }
+    }
+
+    /// Legt jede Verbindung des Netzes einzeln neu, während alles andere
+    /// liegen bleibt (RK-057). Die neue bleibt nur, wenn sie weniger kostet,
+    /// nicht mehr Verbindungen offen sind und keine Kupferfläche mehr Pads
+    /// verliert. Sonst kommt die alte zurück. Meldet, ob etwas besser wurde.
+    fn improve(&mut self, job: &mut Job) -> bool {
+        let ends = |parts: &[Component]| parts.iter().filter(|c| !c.pads.is_empty()).count();
+        let mut improved = false;
+        for k in 0..job.laid.len() {
+            if self.stop().is_some() {
+                break;
+            }
+            // Als die Verbindung entstand, war sie die günstigste. Besser
+            // kann sie nur werden, wo seither Kupfer des Netzes dazukam.
+            if job.laid[k].dead || !job.laid[k + 1..].iter().any(|later| !later.dead) {
+                continue;
+            }
+            let Some(parts) = regroup(job, k) else {
+                continue;
+            };
+            let open = ends(&job.parts);
+            let cut: usize = self.planes.iter().map(|p| p.cut.len()).sum();
+            let Some(price) = self.price(job.params, &job.laid[k].path) else {
+                continue;
+            };
+            // Kürzer als die Luftlinie zwischen den beiden Teilen wird sie nie.
+            if let [a, b] = &parts[..] {
+                let gap = a
+                    .anchors
+                    .iter()
+                    .flat_map(|p| b.anchors.iter().map(move |q| octile(p.at, q.at)))
+                    .min()
+                    .unwrap_or(0);
+                if gap + MIN_GAIN > price {
+                    continue;
+                }
+            }
+            // Die Verbindung herausnehmen.
+            let (from, to) = job.laid[k].obstacles;
+            let layers: Vec<u32> = self.world.obstacles[from..to]
+                .iter_mut()
+                .map(|o| std::mem::take(&mut o.layers))
+                .collect();
+            let planes: Vec<_> = self.planes.iter().map(|p| p.state()).collect();
+            let path = std::mem::take(&mut job.laid[k].path);
+            self.unmark_planes(&path);
+            let parts = std::mem::replace(&mut job.parts, parts);
+            let marks = (
+                self.world.obstacles.len(),
+                self.result.tracks.len(),
+                self.result.vias.len(),
+                job.laid.len(),
+            );
+            let counts = (job.tracks, job.vias);
+            // Vias nur, wo schon eines war: Es sollen nicht mehr werden.
+            let vias = path.windows(2).any(|pair| pair[0].1 != pair[1].1);
+            self.ceiling = Some((price, vias));
+            self.route_job(job);
+            self.ceiling = None;
+            let after = job.laid[marks.3..]
+                .iter()
+                .map(|laid| self.price(job.params, &laid.path))
+                .sum::<Option<u64>>();
+            let better = self.stop().is_none()
+                && ends(&job.parts) <= open
+                && self.planes.iter().map(|p| p.cut.len()).sum::<usize>() <= cut
+                && after.is_some_and(|after| after + MIN_GAIN <= price);
+            if better {
+                let old = &mut job.laid[k];
+                old.dead = true;
+                job.tracks -= old.tracks.1 - old.tracks.0;
+                job.vias -= old.vias.1 - old.vias.0;
+                improved = true;
+            } else {
+                job.laid.truncate(marks.3);
+                self.world.truncate(marks.0);
+                self.result.tracks.truncate(marks.1);
+                self.result.vias.truncate(marks.2);
+                (job.tracks, job.vias) = counts;
+                for (obstacle, layers) in self.world.obstacles[from..to].iter_mut().zip(layers) {
+                    obstacle.layers = layers;
+                }
+                for (plane, state) in self.planes.iter_mut().zip(planes) {
+                    plane.restore(state);
+                }
+                job.parts = parts;
+                job.laid[k].path = path;
+            }
+        }
+        improved
+    }
+
+    /// Nimmt die Verbindungen aus dem Ergebnis, die die Nachoptimierung
+    /// ersetzt hat.
+    fn drop_dead(&mut self, jobs: &[Job]) {
+        let dead = |pick: fn(&Laid) -> (usize, usize)| -> Vec<(usize, usize)> {
+            jobs.iter()
+                .flat_map(|job| job.laid.iter())
+                .filter(|laid| laid.dead)
+                .map(pick)
+                .collect()
+        };
+        let (tracks, vias) = (dead(|laid| laid.tracks), dead(|laid| laid.vias));
+        let gone = |ranges: &[(usize, usize)], i: usize| ranges.iter().any(|r| r.0 <= i && i < r.1);
+        let mut i = 0;
+        self.result.tracks.retain(|_| {
+            i += 1;
+            !gone(&tracks, i - 1)
+        });
+        let mut i = 0;
+        self.result.vias.retain(|_| {
+            i += 1;
+            !gone(&vias, i - 1)
+        });
     }
 
     fn report(&self, job: &Job) -> NetReport {
@@ -3237,6 +3847,7 @@ pub fn route_nets_with(
         tune,
         relaxed,
         vias: options.vias.allowed,
+        ceiling: None,
     };
     let progress = control.progress;
 
@@ -3254,6 +3865,7 @@ pub fn route_nets_with(
                     .unwrap_or(options.angles);
                 let params = Params {
                     angles,
+                    tighten: !listed(&options.loose_classes, name),
                     ..nets.params[id as usize]
                 };
                 if params.via_drill >= params.via_diameter {
@@ -3263,16 +3875,14 @@ pub fn route_nets_with(
                         drill: params.via_drill,
                     });
                 }
+                let net = connectivity::group(items);
                 jobs.push(Job {
                     name: name.clone(),
                     params,
-                    parts: components(
-                        board,
-                        &connectivity::group(items),
-                        &layers,
-                        &router.world,
-                        params,
-                    )?,
+                    parts: components(board, &net, &layers, &router.world, params)?,
+                    copper: net.items,
+                    base: Vec::new(),
+                    laid: Vec::new(),
                     tracks: 0,
                     vias: 0,
                     priority: listed(&options.priority_classes, name),
@@ -3296,7 +3906,10 @@ pub fn route_nets_with(
         slots.push(slot);
     }
 
-    let stubs = router.stubs(&mut jobs, board.rules.min_track_width);
+    router.stubs(&mut jobs, board.rules.min_track_width);
+    for job in &mut jobs {
+        job.base = job.parts.clone();
+    }
     let total = jobs.iter().filter(|job| !job.excluded).count();
     let mut end = None;
     let mut stagnant = 0;
@@ -3341,6 +3954,7 @@ pub fn route_nets_with(
                     .filter(|job| !job.excluded && job.complete())
                     .count(),
                 total,
+                optimizing: false,
             });
             let job = &mut jobs[i];
             let before = job.parts.len();
@@ -3356,7 +3970,38 @@ pub fn route_nets_with(
         }
         stagnant = if improved { 0 } else { stagnant + 1 };
     }
-    router.drop_unused_stubs(&mut jobs, &stubs);
+    // Nachoptimierung (RK-057): solange sie etwas verbessert.
+    for _ in 0..options.optimize_passes {
+        let mut improved = false;
+        // In der Reihenfolge der Namen, damit die der Eingabe nichts ändert.
+        let mut order: Vec<usize> = (0..jobs.len()).filter(|&i| jobs[i].improvable()).collect();
+        order.sort_by(|&a, &b| jobs[a].name.cmp(&jobs[b].name));
+        let count = order.len();
+        for (index, i) in order.into_iter().enumerate() {
+            if router.stop().is_some() {
+                break;
+            }
+            let index = index + 1;
+            progress(&Progress {
+                pass: router.result.passes,
+                net: &jobs[i].name,
+                index,
+                count,
+                complete: jobs
+                    .iter()
+                    .filter(|job| !job.excluded && job.complete())
+                    .count(),
+                total,
+                optimizing: true,
+            });
+            improved |= router.improve(&mut jobs[i]);
+        }
+        if !improved || router.stop().is_some() {
+            break;
+        }
+    }
+    router.drop_dead(&jobs);
+    router.sweep(&mut jobs);
     router.result.nets = slots
         .into_iter()
         .map(|slot| match slot {
@@ -3438,4 +4083,181 @@ fn crossed_zones(board: &Board, result: &RouteResult) -> Vec<String> {
         }
     }
     crossed.into_iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const MM: i64 = 1_000_000;
+
+    fn pad(id: &str, x: i64, y: i64, layer: &str) -> serde_json::Value {
+        let h = MM / 2;
+        json!({
+            "id": id, "net": "A", "component": id, "number": "1", "position": [x, y],
+            "shapes": [{"layer": layer, "polygons": [{"outline": [
+                [x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]
+            ]}]}]
+        })
+    }
+
+    fn board(pads: Vec<serde_json::Value>, tracks: serde_json::Value) -> Board {
+        serde_json::from_value(json!({
+            "layers": [{"name": "F.Cu"}, {"name": "B.Cu"}],
+            "classes": [{"name": "Default", "clearance": 200_000, "track_width": 250_000,
+                         "via_diameter": 600_000, "via_drill": 300_000}],
+            "nets": [{"name": "A", "class": "Default"}],
+            "pads": pads,
+            "tracks": tracks,
+        }))
+        .expect("eine gültige Platine")
+    }
+
+    fn track(layer: &str, a: (i64, i64), b: (i64, i64)) -> NewTrack {
+        NewTrack {
+            net: "A".into(),
+            layer: layer.into(),
+            start: Pt::new(a.0 * MM, a.1 * MM),
+            end: Pt::new(b.0 * MM, b.1 * MM),
+            width: 250_000,
+        }
+    }
+
+    fn via(x: i64, y: i64) -> NewVia {
+        NewVia {
+            net: "A".into(),
+            position: Pt::new(x * MM, y * MM),
+            diameter: 600_000,
+            drill: 300_000,
+            layers: ("F.Cu".into(), "B.Cu".into()),
+        }
+    }
+
+    /// Räumt das Netz A auf und liefert, was an Leiterbahnen und Vias bleibt.
+    fn swept(
+        board: &Board,
+        tracks: Vec<NewTrack>,
+        vias: Vec<NewVia>,
+    ) -> (Vec<(String, Pt, Pt)>, Vec<Pt>) {
+        let copper = connectivity::collect(board)
+            .expect("Kupfer der Platine")
+            .remove("A")
+            .unwrap_or_default();
+        let mut result = RouteResult {
+            tracks,
+            vias,
+            ..RouteResult::default()
+        };
+        let before = (result.tracks.len(), result.vias.len());
+        let gone = sweep_net(board, &copper, "A", &mut result);
+        assert_eq!(before.0 - gone.tracks, result.tracks.len());
+        assert_eq!(before.1 - gone.vias, result.vias.len());
+        (
+            result
+                .tracks
+                .iter()
+                .map(|t| (t.layer.clone(), t.start, t.end))
+                .collect(),
+            result.vias.iter().map(|v| v.position).collect(),
+        )
+    }
+
+    fn two_pads() -> Board {
+        board(
+            vec![pad("R1", 0, 0, "F.Cu"), pad("R2", 10 * MM, 0, "F.Cu")],
+            json!([]),
+        )
+    }
+
+    /// RK-058: Ein Stück, das an einem Ende nirgends anschließt, fällt weg.
+    /// Die Verbindung, von der es abzweigt, bleibt.
+    #[test]
+    fn dangling_track_is_removed() {
+        let (tracks, _) = swept(
+            &two_pads(),
+            vec![
+                track("F.Cu", (0, 0), (10, 0)),
+                track("F.Cu", (5, 0), (5, 3)),
+                track("F.Cu", (5, 3), (7, 3)),
+            ],
+            vec![],
+        );
+        assert_eq!(tracks.len(), 1, "{tracks:?}");
+        assert_eq!(tracks[0].2, Pt::new(10 * MM, 0));
+    }
+
+    /// RK-058: Ragt eine Leiterbahn über ihren letzten Anschluss hinaus,
+    /// bleibt sie bis dorthin.
+    #[test]
+    fn overhanging_track_is_shortened() {
+        let board = board(
+            vec![pad("R1", 0, 0, "F.Cu"), pad("R2", 5 * MM, 5 * MM, "F.Cu")],
+            json!([]),
+        );
+        let (tracks, _) = swept(
+            &board,
+            vec![track("F.Cu", (0, 0), (8, 0)), track("F.Cu", (5, 0), (5, 5))],
+            vec![],
+        );
+        assert_eq!(tracks.len(), 2, "{tracks:?}");
+        assert_eq!(
+            (tracks[0].1, tracks[0].2),
+            (Pt::new(0, 0), Pt::new(5 * MM, 0))
+        );
+    }
+
+    /// RK-058: Kupfer des Nutzers bleibt, auch wenn es lose endet, und was
+    /// an ihm anschließt, gilt als angeschlossen.
+    #[test]
+    fn copper_of_the_user_stays_and_counts() {
+        let board = board(
+            vec![pad("R1", 0, 0, "F.Cu")],
+            json!([{"id": "t1", "net": "A", "layer": "F.Cu",
+                    "start": [6 * MM, 0], "end": [9 * MM, 0], "width": 250_000}]),
+        );
+        let (tracks, _) = swept(&board, vec![track("F.Cu", (0, 0), (6, 0))], vec![]);
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(board.tracks.len(), 1);
+    }
+
+    /// RK-025: Ein Via, an dem nur auf einer Lage Kupfer anschließt, fällt
+    /// weg, samt dem Stück, das nur zu ihm führt.
+    #[test]
+    fn via_without_function_is_removed() {
+        let (tracks, vias) = swept(
+            &two_pads(),
+            vec![track("F.Cu", (0, 0), (10, 0))],
+            vec![via(5, 0)],
+        );
+        assert_eq!((tracks.len(), vias.len()), (1, 0));
+        // Das Stück auf der Rückseite endet lose: Mit ihm fällt das Via.
+        let (tracks, vias) = swept(
+            &two_pads(),
+            vec![
+                track("F.Cu", (0, 0), (10, 0)),
+                track("B.Cu", (5, 0), (5, 4)),
+            ],
+            vec![via(5, 0)],
+        );
+        assert_eq!((tracks.len(), vias.len()), (1, 0), "{tracks:?}");
+    }
+
+    /// RK-025: Ein Via, das zwei Lagen verbindet, bleibt.
+    #[test]
+    fn via_between_two_layers_stays() {
+        let board = board(
+            vec![pad("R1", 0, 0, "F.Cu"), pad("R2", 10 * MM, 0, "B.Cu")],
+            json!([]),
+        );
+        let (tracks, vias) = swept(
+            &board,
+            vec![
+                track("F.Cu", (0, 0), (5, 0)),
+                track("B.Cu", (5, 0), (10, 0)),
+            ],
+            vec![via(5, 0)],
+        );
+        assert_eq!((tracks.len(), vias.len()), (2, 1));
+    }
 }

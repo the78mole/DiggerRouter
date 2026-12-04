@@ -261,6 +261,21 @@ mitwandern.
 - **Netzklassen.** Netze einer Klasse mit "zuerst routen" kommen vor allen
   anderen an die Reihe. Netze einer Klasse mit "nicht routen" fasst der Kern
   nicht an, die Rückmeldung nennt sie.
+- **Straffen.** Der Kern strafft, was er verlegt: Knicke und kleine Versätze,
+  die der Weg nicht braucht, fallen weg. Für eine Netzklasse ohne den Haken
+  "straffen" bleiben die Leiterbahnen, wie die Suche sie gefunden hat.
+- **Nachoptimierung.** Nach dem Routen legt der Kern jede Verbindung noch
+  einmal, während alles andere liegen bleibt. Die neue bleibt nur, wenn sie
+  kürzer ist, weniger Vias oder Knicke hat, nicht mehr Verbindungen offen
+  sind und keine Kupferfläche mehr Pads verliert. Das lohnt sich bei Netzen
+  mit mehr als zwei Pads: Eine frühe Verbindung schließt danach oft kürzer
+  an einen Ast an, der erst später entstanden ist. Ein Durchgang dauert
+  ein- bis zweimal so lange wie das Routen selbst, 0 Durchgänge schalten das
+  ab.
+  Netze mit eigener Kupferfläche lässt die Nachoptimierung aus.
+- **Aufräumen.** Zum Schluss entfernt der Kern Leiterbahnstücke, die er
+  verlegt hat und die an einem Ende nirgends anschließen, und Vias, an denen
+  nur auf einer Lage Kupfer des Netzes anschließt. Kupfer des Nutzers bleibt.
 - **Leiterbahnen durch fremde Kupferflächen.** Mit einem Kostenfaktor über 1
   zählt die Länge einer Leiterbahn in der gefüllten Kupferfläche eines
   fremden Netzes entsprechend mehr. Der Kern nimmt dann Umwege und andere
