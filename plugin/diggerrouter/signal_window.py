@@ -878,7 +878,7 @@ class SignalListWindow(wx.Frame):
         """Zeigt das Fenster und liefert die Eingaben, ``None`` nach "Abbrechen"."""
         from .settings_dialog import SettingsDialog
 
-        dialog = SettingsDialog(self, context.options, context.layers, context.classes)
+        dialog = SettingsDialog(self, context.options, context.layers, context.classes, context.zones)
         try:
             if dialog.ShowModal() != wx.ID_OK:
                 return None

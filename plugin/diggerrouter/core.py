@@ -177,8 +177,9 @@ def board_status(board: dict, *, detail: bool = False, **kwargs) -> list[dict]:
 
 #: Ab diesem Stand des Ablaufs (``protocol`` in ``--version``) liest der Kern
 #: nach der Anfrage Kommandos, statt auf das Ende der Eingabe zu warten (2),
-#: und kennt die Wahl der Winkel (3). Ein älterer Kern würde sie übergehen.
-STREAM_PROTOCOL = 3
+#: kennt die Wahl der Winkel (3) und die Kosten fremder Kupferflächen (4).
+#: Ein älterer Kern würde sie übergehen.
+STREAM_PROTOCOL = 4
 
 _stream_checked: set[str] = set()
 

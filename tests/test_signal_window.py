@@ -549,6 +549,67 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         dialog.Destroy()
 
 
+def test_einstellungen_fuer_fremde_kupferflaechen(app):
+    # RK-033: Kostenfaktor als Vorgabe, je Netz und je Fläche, oder Hindernis.
+    from diggerrouter.kicad_backend import ZoneInfo
+    from diggerrouter.routing_options import RoutingOptions
+    from diggerrouter.settings_dialog import SettingsDialog
+
+    zones = [
+        ZoneInfo("z-gnd-b", "GND", "", ["B.Cu"]),
+        ZoneInfo("z-gnd-f", "GND", "Schirm", ["F.Cu", "In1.Cu"]),
+        ZoneInfo("z-vcc", "VCC", "", ["In2.Cu"]),
+    ]
+    assert zones[1].label == "GND auf F.Cu, In1.Cu (Schirm)"
+    before = RoutingOptions(
+        zone_cost=3.0,
+        zone_net_costs={"GND": "obstacle", "ALT": 7.0},
+        zone_costs={"z-gnd-f": 1.5, "z-weg": "obstacle"},
+    )
+    dialog = SettingsDialog(None, before, ["F.Cu", "B.Cu"], ["Default"], zones)
+    try:
+        rows = dialog.zone_rows
+        assert list(rows) == [("", ""), ("net", "GND"), ("zone", "z-gnd-b"), ("zone", "z-gnd-f"), ("net", "VCC"), ("zone", "z-vcc")]
+        shown = {key: (mode.GetStringSelection(), factor.GetValue(), factor.IsEnabled()) for key, (mode, factor) in rows.items()}
+        assert shown[("", "")] == ("Kostenfaktor", 3.0, True)
+        assert shown[("net", "GND")] == ("Hindernis", 1.0, False)
+        assert shown[("zone", "z-gnd-b")] == ("wie alle von GND", 1.0, False)
+        assert shown[("zone", "z-gnd-f")] == ("Kostenfaktor", 1.5, True)
+        assert shown[("net", "VCC")] == ("wie Vorgabe", 1.0, False)
+        assert "zählt wie 3 mm" in dialog.zone_hint.GetLabel().replace("\n", " ")
+        # Ohne Änderung kommt dasselbe zurück, auch für Flächen und Netze,
+        # die diese Platine nicht kennt.
+        assert dialog.options() == before
+
+        mode, factor = rows[("", "")]
+        mode.SetStringSelection("Hindernis")
+        mode, factor = rows[("net", "GND")]
+        mode.SetStringSelection("wie Vorgabe")
+        mode, factor = rows[("zone", "z-vcc")]
+        mode.SetStringSelection("Kostenfaktor")
+        factor.SetValue(12.5)
+        dialog._enable()
+        dialog._show_hint()
+        assert factor.IsEnabled() and not rows[("", "")][1].IsEnabled()
+        assert "kein Via" in dialog.zone_hint.GetLabel().replace("\n", " ")
+        after = dialog.options()
+        assert after.zone_cost == "obstacle"
+        assert after.zone_net_costs == {"ALT": 7.0}
+        assert after.zone_costs == {"z-weg": "obstacle", "z-gnd-f": 1.5, "z-vcc": 12.5}
+
+        dialog.reset()
+        assert dialog.options() == RoutingOptions()
+    finally:
+        dialog.Destroy()
+
+    # Ohne Kupferflächen bleibt nur die Vorgabe.
+    dialog = SettingsDialog(None, RoutingOptions(), ["F.Cu"], ["Default"])
+    try:
+        assert list(dialog.zone_rows) == [("", "")]
+    finally:
+        dialog.Destroy()
+
+
 def test_knopf_einstellungen_speichert_neben_dem_projekt(app, window, monkeypatch, tmp_path):
     from diggerrouter.kicad_backend import RoutingContext
     from diggerrouter.routing_options import LayerOption, RoutingOptions, load

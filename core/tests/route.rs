@@ -1955,3 +1955,137 @@ fn layer_with_a_direction_is_not_straightened() {
         || dy == 0.0
         || dx == dy));
 }
+
+/// Zwei Pads von A, dazwischen ein Streifen der Fläche von B auf F.Cu.
+fn across_a_zone() -> Value {
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "F.Cu"),
+        ],
+        vec![],
+    );
+    b["zones"] = json!([zone("B", "F.Cu", rect(5 * MM, 0, 2 * MM, 6 * MM))]);
+    b
+}
+
+#[test]
+fn foreign_zone_costs_more() {
+    // RK-033: Quer durch die Fläche sind es 2 mm, außen herum knapp 3 mm mehr.
+    let b = across_a_zone();
+    let through = |options: Value| {
+        let (result, _) = route_with(&b, &["A"], options, None);
+        assert_eq!(result["nets"][0]["complete"], true);
+        assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+        result["crossed_zones"] == json!(["B"])
+    };
+    assert!(through(json!({})));
+    assert!(through(json!({"zones": {"cost": 1.5}})));
+    assert!(!through(json!({"zones": {"cost": 5}})));
+    // Ein Faktor unter 1 zählt wie 1: Die Fläche zieht keine Leiterbahn an.
+    assert!(through(json!({"zones": {"cost": 0.1}})));
+}
+
+#[test]
+fn zone_cost_can_differ_by_net_and_zone() {
+    // RK-033: Die Fläche geht vor ihrem Netz, das Netz vor der Vorgabe.
+    let b = across_a_zone();
+    let through = |zones: Value| {
+        let (result, _) = route_with(&b, &["A"], json!({"zones": zones}), None);
+        assert_eq!(result["nets"][0]["complete"], true);
+        result["crossed_zones"] == json!(["B"])
+    };
+    assert!(!through(json!({"nets": {"B": 5}})));
+    assert!(through(json!({"nets": {"P": 5}})));
+    assert!(through(json!({"cost": 5, "nets": {"B": 1}})));
+    assert!(through(
+        json!({"nets": {"B": 5}, "areas": {"zone-B-F.Cu": 1}})
+    ));
+    assert!(!through(
+        json!({"nets": {"B": 1}, "areas": {"zone-B-F.Cu": 5}})
+    ));
+}
+
+#[test]
+fn zone_as_obstacle_is_not_entered() {
+    // RK-033: Die Fläche reicht hier viel weiter, als ein Umweg je lohnte.
+    let mut b = across_a_zone();
+    b["zones"] = json!([zone("B", "F.Cu", rect(5 * MM, 0, 2 * MM, 60 * MM))]);
+    let (usual, _) = route_with(&b, &["A"], json!({"zones": {"cost": 5}}), None);
+    assert_eq!(usual["crossed_zones"], json!(["B"]));
+
+    for zones in [
+        json!({"cost": "obstacle"}),
+        json!({"nets": {"B": "obstacle"}}),
+        json!({"areas": {"zone-B-F.Cu": "obstacle"}}),
+    ] {
+        let (result, _) = route_with(&b, &["A"], json!({"zones": zones}), None);
+        assert_eq!(result["nets"][0]["complete"], true, "{zones}");
+        assert_eq!(result["crossed_zones"], json!([]), "{zones}");
+        assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+    }
+}
+
+#[test]
+fn zone_as_obstacle_takes_no_foreign_via() {
+    // Auf F.Cu trennt eine Leiterbahn von B die Pads bis zum Rand, auf B.Cu
+    // liegt um R2.1 die Fläche von B: Jedes Via säße in ihr.
+    let mut b = board(
+        &["F.Cu", "B.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "F.Cu"),
+        ],
+        vec![
+            track("t1", "B", "F.Cu", (5 * MM, -10 * MM), (5 * MM, 10 * MM)),
+            track("t2", "B", "F.Cu", (5 * MM, -10 * MM), (15 * MM, -10 * MM)),
+            track("t3", "B", "F.Cu", (15 * MM, -10 * MM), (15 * MM, 10 * MM)),
+            track("t4", "B", "F.Cu", (5 * MM, 10 * MM), (15 * MM, 10 * MM)),
+        ],
+    );
+    b["zones"] = json!([zone("B", "B.Cu", rect(10 * MM, 0, 12 * MM, 22 * MM))]);
+    let (usual, _) = route_with(&b, &["A"], json!({}), None);
+    assert_eq!(usual["nets"][0]["complete"], true);
+    assert_eq!(usual["vias"].as_array().unwrap().len(), 2);
+
+    let (result, _) = route_with(&b, &["A"], json!({"zones": {"cost": "obstacle"}}), None);
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["vias"], json!([]));
+}
+
+#[test]
+fn own_zone_is_no_obstacle() {
+    // Die Fläche des eigenen Netzes bleibt Ziel und Weg.
+    let mut b = across_a_zone();
+    b["zones"] = json!([zone("A", "F.Cu", rect(5 * MM, 0, 2 * MM, 60 * MM))]);
+    let (result, _) = route_with(&b, &["A"], json!({"zones": {"cost": "obstacle"}}), None);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+    assert!(
+        all_tracks(&result, |_, dy| dy == 0.0),
+        "{}",
+        result["tracks"]
+    );
+}
+
+#[test]
+fn any_angle_respects_the_zone_cost() {
+    // Das Geradeziehen kürzt nicht durch die Fläche ab.
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 2 * MM, "F.Cu"),
+        ],
+        vec![],
+    );
+    b["zones"] = json!([zone("B", "F.Cu", rect(5 * MM, MM, 2 * MM, 6 * MM))]);
+    let (usual, _) = route_with(&b, &["A"], json!({"angles": "any"}), None);
+    assert_eq!(usual["crossed_zones"], json!(["B"]));
+    let options = json!({"angles": "any", "zones": {"cost": 8}});
+    let (result, _) = route_with(&b, &["A"], options, None);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert_eq!(result["crossed_zones"], json!([]), "{}", result["tracks"]);
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+}

@@ -11,17 +11,26 @@ from .routing_options import ANGLES, DIRECTIONS, USAGES, LayerOption, RoutingOpt
 class SettingsDialog(wx.Dialog):
     """Lagen, Vias, Netzklassen und Grenzen des Laufs.
 
-    ``layers`` und ``classes`` nennen, was die Platine kennt. ``options()``
-    liefert nach "OK" die Eingaben. Einstellungen für Lagen und Netzklassen,
-    die die Platine gerade nicht kennt, bleiben erhalten.
+    ``layers``, ``classes`` und ``zones`` nennen, was die Platine kennt. ``options()``
+    liefert nach "OK" die Eingaben. Einstellungen für Lagen, Netzklassen
+    und Kupferflächen, die die Platine gerade nicht kennt, bleiben erhalten.
     """
 
-    def __init__(self, parent: wx.Window | None, options: RoutingOptions, layers: list[str], classes: list[str]):
+    def __init__(
+        self,
+        parent: wx.Window | None,
+        options: RoutingOptions,
+        layers: list[str],
+        classes: list[str],
+        zones: list | None = None,
+    ):
         style = wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.STAY_ON_TOP
         super().__init__(parent, title="DiggerRouter: Einstellungen", style=style)
         self._initial = options
         self._layers = list(layers)
         self._classes = list(classes)
+        #: Kupferflächen der Platine: ``id``, ``net`` und ``label``.
+        self._zones = list(zones or [])
         self._net_angles: dict[str, str] = dict(options.net_angles)
         gap = self.FromDIP(8)
 
@@ -118,6 +127,49 @@ class SettingsDialog(wx.Dialog):
         angle_box.Add(self.angles_hint, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, gap)
         angle_box.Add(self.net_angles, 0, wx.EXPAND | wx.ALL, gap)
 
+        # -- Kupferflächen (RK-033) -------------------------------------
+        zone_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Leiterbahnen durch fremde Kupferflächen")
+        box = zone_box.GetStaticBox()
+        grid = wx.FlexGridSizer(cols=3, vgap=self.FromDIP(4), hgap=gap)
+        for title in ("Kupferfläche", "Für fremde Netze", "Kostenfaktor"):
+            grid.Add(wx.StaticText(box, label=title))
+        #: Je Zeile: Auswahl und Faktor. Schlüssel: ``("", "")`` für die
+        #: Vorgabe, ``("net", Netz)`` und ``("zone", ID)``.
+        self.zone_rows: dict[tuple[str, str], tuple[wx.Choice, wx.SpinCtrlDouble]] = {}
+        rows: list[tuple[tuple[str, str], str, str | None]] = [(("", ""), "Vorgabe für alle Flächen", None)]
+        for net in sorted({zone.net for zone in self._zones}):
+            rows.append((("net", net), f"Alle Flächen von {net}", "wie Vorgabe"))
+            rows.extend(
+                (("zone", zone.id), f"    {zone.label}", f"wie alle von {net}")
+                for zone in self._zones
+                if zone.net == net
+            )
+        for key, label, inherit in rows:
+            grid.Add(wx.StaticText(box, label=label), 0, wx.ALIGN_CENTER_VERTICAL)
+            choices = ([inherit] if inherit else []) + ["Kostenfaktor", "Hindernis"]
+            mode = wx.Choice(box, choices=choices)
+            mode.SetToolTip(
+                "Kostenfaktor: Die Länge einer fremden Leiterbahn in der Fläche zählt so viele Male. "
+                "Hindernis: Keine fremde Leiterbahn und kein fremdes Via in der Fläche."
+            )
+            factor = wx.SpinCtrlDouble(
+                box,
+                min=routing_options.ZONE_COST_MIN,
+                max=routing_options.ZONE_COST_MAX,
+                inc=0.5,
+                initial=routing_options.ZONE_COST_DEFAULT,
+            )
+            factor.SetDigits(1)
+            grid.Add(mode, 0, wx.ALIGN_CENTER_VERTICAL)
+            grid.Add(factor, 0, wx.ALIGN_CENTER_VERTICAL)
+            self.zone_rows[key] = (mode, factor)
+            mode.Bind(wx.EVT_CHOICE, lambda event: (self._enable(), self._show_hint()))
+            factor.Bind(wx.EVT_SPINCTRLDOUBLE, lambda event: self._show_hint())
+            factor.Bind(wx.EVT_TEXT, lambda event: self._show_hint())
+        self.zone_hint = wx.StaticText(box, label="")
+        zone_box.Add(grid, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
+        zone_box.Add(self.zone_hint, 0, wx.EXPAND | wx.ALL, gap)
+
         # -- Grenzen --------------------------------------------------
         limit_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Ende des Routens")
         box = limit_box.GetStaticBox()
@@ -157,7 +209,8 @@ class SettingsDialog(wx.Dialog):
         columns = wx.BoxSizer(wx.HORIZONTAL)
         left = wx.BoxSizer(wx.VERTICAL)
         left.Add(layer_box, 0, wx.EXPAND | wx.BOTTOM, gap)
-        left.Add(class_box, 0, wx.EXPAND)
+        left.Add(class_box, 0, wx.EXPAND | wx.BOTTOM, gap)
+        left.Add(zone_box, 0, wx.EXPAND)
         right = wx.BoxSizer(wx.VERTICAL)
         right.Add(via_box, 0, wx.EXPAND | wx.BOTTOM, gap)
         right.Add(angle_box, 0, wx.EXPAND | wx.BOTTOM, gap)
@@ -201,6 +254,24 @@ class SettingsDialog(wx.Dialog):
             chosen = options.class_angles.get(name)
             self.class_angles[name].SetSelection(angles.index(chosen) + 1 if chosen in angles else 0)
         self._net_angles = dict(options.net_angles)
+        for key, (mode, factor) in self.zone_rows.items():
+            kind, name = key
+            value = {
+                "": options.zone_cost,
+                "net": options.zone_net_costs.get(name),
+                "zone": options.zone_costs.get(name),
+            }[kind]
+            # Die Zeile der Vorgabe hat keinen Eintrag "wie ...".
+            first = 0 if kind == "" else 1
+            if value is None:
+                mode.SetSelection(0)
+            elif value == routing_options.OBSTACLE:
+                mode.SetSelection(first + 1)
+            else:
+                mode.SetSelection(first)
+                factor.SetValue(value)
+            if value is None or value == routing_options.OBSTACLE:
+                factor.SetValue(routing_options.ZONE_COST_DEFAULT)
         self.max_passes.SetValue(options.max_passes)
         self.stagnation.SetValue(options.stagnation_passes)
         self.time_limit.SetValue(options.time_limit_min)
@@ -214,6 +285,16 @@ class SettingsDialog(wx.Dialog):
         for name in self._classes:
             # Eine ausgeschlossene Klasse kann keinen Vorrang haben.
             self.priority[name].Enable(not self.exclude[name].GetValue())
+        for mode, factor in self.zone_rows.values():
+            factor.Enable(mode.GetStringSelection() == "Kostenfaktor")
+
+    def _zone_value(self, key: tuple[str, str]) -> float | str | None:
+        """Die Eingabe einer Zeile: Faktor, Hindernis oder ``None`` für "wie ..."."""
+        mode, factor = self.zone_rows[key]
+        chosen = mode.GetStringSelection()
+        if chosen == "Kostenfaktor":
+            return round(factor.GetValue(), 1)
+        return routing_options.OBSTACLE if chosen == "Hindernis" else None
 
     def _show_hint(self) -> None:
         self.via_hint.SetLabel(routing_options.via_cost_hint(self.via_cost.GetValue()))
@@ -232,6 +313,8 @@ class SettingsDialog(wx.Dialog):
         self.net_angles.SetLabel(text)
         self.net_angles.Wrap(self.FromDIP(380))
         self.net_angles.Show(bool(text))
+        self.zone_hint.SetLabel(routing_options.zone_cost_hint(self._zone_value(("", ""))))
+        self.zone_hint.Wrap(self.FromDIP(380))
         self.Layout()
 
     def options(self) -> RoutingOptions:
@@ -263,8 +346,24 @@ class SettingsDialog(wx.Dialog):
             if index > 0:
                 class_angles[name] = angles[index - 1]
 
+        # Auch Flächen und Netze, die die Platine gerade nicht kennt, bleiben.
+        zone_net_costs = {
+            name: value for name, value in self._initial.zone_net_costs.items() if ("net", name) not in self.zone_rows
+        }
+        zone_costs = {
+            name: value for name, value in self._initial.zone_costs.items() if ("zone", name) not in self.zone_rows
+        }
+        for key in self.zone_rows:
+            kind, name = key
+            value = self._zone_value(key)
+            if kind and value is not None:
+                (zone_net_costs if kind == "net" else zone_costs)[name] = value
+
         return RoutingOptions(
             layers=layers,
+            zone_cost=self._zone_value(("", "")),
+            zone_net_costs=zone_net_costs,
+            zone_costs=zone_costs,
             angles=angles[self.angles.GetSelection()],
             class_angles=class_angles,
             net_angles=dict(self._net_angles),

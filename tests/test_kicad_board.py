@@ -208,6 +208,39 @@ def test_text_auf_kupfer_wird_zum_hindernis():
     assert model["polygons"][0]["outline"] == [[MM, 2 * MM], [5 * MM, 2 * MM], [5 * MM, 3 * MM], [MM, 3 * MM]]
 
 
+def test_kern_versteht_die_einstellungen_der_kupferflaechen(core_path):
+    # RK-033: Die Namen der Felder des Plugins passen zu denen des Kerns.
+    from diggerrouter.routing_options import RoutingOptions
+
+    def square(x, half):
+        return {"outline": [[x - half, -half], [x + half, -half], [x + half, half], [x - half, half]]}
+
+    def pad(ref, x):
+        return {
+            "id": ref, "net": "A", "component": ref, "number": "1", "position": [x, 0],
+            "shapes": [{"layer": "F.Cu", "polygons": [square(x, MM // 2)]}],
+        }
+
+    board = {
+        "layers": [{"name": "F.Cu"}],
+        "classes": [{"name": "Default", "clearance": 200_000, "track_width": 300_000}],
+        "nets": [{"name": "A", "class": "Default"}, {"name": "B", "class": "Default"}],
+        "pads": [pad("R1", 0), pad("R2", 10 * MM)],
+        "zones": [{"id": "z1", "net": "B", "fills": [{"layer": "F.Cu", "polygons": [square(5 * MM, MM)]}]}],
+    }
+
+    def crossed(**settings):
+        result = core.route(board, ["A"], options=RoutingOptions(**settings).to_core(), path=core_path)
+        assert result["nets"][0]["complete"] is True
+        return result["crossed_zones"]
+
+    assert crossed() == ["B"]
+    assert crossed(zone_cost="obstacle") == []
+    assert crossed(zone_net_costs={"B": 20.0}) == []
+    # Die Angabe an der Fläche geht vor Netz und Vorgabe.
+    assert crossed(zone_cost="obstacle", zone_net_costs={"B": 20.0}, zone_costs={"z1": 1.0}) == ["B"]
+
+
 def test_kern_routet_ein_netz(core_path):
     def pad(ref, x):
         return {
