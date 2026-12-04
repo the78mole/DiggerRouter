@@ -809,8 +809,25 @@ class SignalListWindow(wx.Frame):
             return
         current = {context.options.net_angles.get(name) for name in names}
         choice = self._ask_angles(names, current.pop() if len(current) == 1 else "")
-        if choice != "":
-            self.set_net_angles(context, names, choice)
+        if choice == "":
+            return
+        # Während das Menü offen war, kann sich die Datei geändert oder der
+        # Nutzer die Platine gewechselt haben: Die Wahl kommt in den Stand,
+        # der jetzt gilt, und nur in das Projekt, für das sie getroffen ist.
+        self._settings_pending = True
+        self._update_buttons()
+        self._worker.context(self._board, lambda fresh: self._on_angle_chosen(context.path, fresh, names, choice))
+
+    def _on_angle_chosen(self, path, context, names: list[str], choice: str | None) -> None:
+        self._settings_pending = False
+        self._update_buttons()
+        if context.path != path:
+            self._show_info(
+                "Einstellungen",
+                "Die Platine hat inzwischen gewechselt. Die Wahl der Winkel ist nicht gespeichert.",
+            )
+            return
+        self.set_net_angles(context, names, choice)
 
     def _ask_angles(self, names: list[str], current: str | None) -> str | None:
         """Menü mit der Wahl der Winkel. ``None`` heißt "wie Netzklasse", ``""`` keine Wahl.

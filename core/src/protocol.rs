@@ -46,8 +46,9 @@ use std::sync::atomic::AtomicBool;
 
 /// Stand des Ablaufs zwischen Plugin und Kern, den `--version` nennt.
 /// Ab 2 liest der Kern genau eine Anfrage und danach Kommandos, statt bis
-/// zum Ende der Standardeingabe zu warten.
-pub const PROTOCOL: u32 = 2;
+/// zum Ende der Standardeingabe zu warten. Ab 3 kennt er die Wahl der
+/// Winkel in den Optionen des Routens.
+pub const PROTOCOL: u32 = 3;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {

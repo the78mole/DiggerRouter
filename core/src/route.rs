@@ -2735,6 +2735,10 @@ impl<'a> Router<'a> {
                         if anchor.dirs & 1 << k == 0 {
                             continue;
                         }
+                        // Mit "nur 90°" läuft auch der Stummel nicht schräg.
+                        if wide.angles == Angles::Right && k % 2 == 1 {
+                            continue;
+                        }
                         let a = anchor.at;
                         let at = |t: i64| Pt::new(a.x + dx * t, a.y + dy * t);
                         let out = lone.exit(a, dx, dy);

@@ -1872,11 +1872,52 @@ fn angles_can_differ_by_class_and_net() {
             .collect();
         json!({"tracks": tracks})
     };
+    for (i, net) in ["A", "P"].iter().enumerate() {
+        assert_eq!(result["nets"][i]["name"], *net);
+        assert_eq!(result["nets"][i]["complete"], true);
+        assert!(!of(net)["tracks"].as_array().unwrap().is_empty());
+        assert_eq!(connected_after(&b, &result, net), (2, 2));
+    }
     assert!(all_tracks(&of("P"), |dx, dy| dx == 0.0 || dy == 0.0));
     assert!(all_tracks(&of("A"), |dx, dy| dx == 0.0
         || dy == 0.0
         || dx == dy));
     assert!(!all_tracks(&of("A"), |dx, dy| dx == 0.0 || dy == 0.0));
+}
+
+#[test]
+fn right_angles_lay_no_slanted_stub() {
+    // Die linke schmale Seite ist versperrt, und gerade vor der rechten
+    // liegt ein fremdes Pad: Frei ist nur der Austritt schräg nach rechts.
+    let b = board(
+        &["F.Cu"],
+        vec![
+            pad_of("U1.1", "A", 0, 0, 2 * MM, 6 * MM / 10, "F.Cu"),
+            pad("R1.1", "A", 10 * MM, 5 * MM, "F.Cu"),
+            pad_of("X1.1", "", -15 * MM / 10, 0, 6 * MM / 10, 2 * MM, "F.Cu"),
+            pad_of(
+                "X2.1",
+                "",
+                17 * MM / 10,
+                0,
+                3 * MM / 10,
+                3 * MM / 10,
+                "F.Cu",
+            ),
+        ],
+        vec![],
+    );
+    let (usual, _) = route_with(&b, &["A"], json!({}), None);
+    let first = &usual["tracks"][0];
+    let (s, e) = (point(&first["start"]), point(&first["end"]));
+    assert!(s.1 == 0.0 && e.1 != 0.0 && e.0 != s.0, "{first}");
+
+    let (result, _) = route_with(&b, &["A"], json!({"angles": "90"}), None);
+    assert!(
+        all_tracks(&result, |dx, dy| dx == 0.0 || dy == 0.0),
+        "{}",
+        result["tracks"]
+    );
 }
 
 #[test]
