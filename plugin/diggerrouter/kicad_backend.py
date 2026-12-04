@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable
 
-from . import actions
+from . import actions, routing_options
 from .actions import DissolveResult, RouteResult
 from .core import board_status
-from .kicad_board import read_board
+from .kicad_board import copper_layers, project_classes, read_board
 
 #: Wartezeit auf eine Antwort von KiCad in Millisekunden. Das Auslesen großer
 #: Platinen braucht mehrere Sekunden.
@@ -48,6 +50,19 @@ def _kipy_errors() -> tuple:
         return (), (), ()
     busy = (ApiStatusCode.AS_BUSY, ApiStatusCode.AS_NOT_READY, ApiStatusCode.AS_TIMEOUT)
     return ApiError, KiCadConnectionError, busy
+
+
+@dataclass
+class RoutingContext:
+    """Was das Fenster "Einstellungen" über die Platine wissen muss."""
+
+    #: Datei der Einstellungen. ``None``, solange die Platine zu keinem
+    #: gespeicherten Projekt gehört.
+    path: Path | None
+    #: Kupferlagen von oben nach unten.
+    layers: list[str] = field(default_factory=list)
+    classes: list[str] = field(default_factory=list)
+    options: routing_options.RoutingOptions = field(default_factory=routing_options.RoutingOptions)
 
 
 class KiCadBackend:
@@ -123,6 +138,18 @@ class KiCadBackend:
                 raise actions.BoardChanged("In KiCad ist inzwischen eine andere Platine offen. Es wurde nichts geroutet.")
             extra = {"progress": progress, "cancel": cancel, "decide": decide}
             return actions.route(board, nets, **{key: value for key, value in extra.items() if value is not None})
+
+        return self._call(run)
+
+    def routing_context(self) -> RoutingContext:
+        """Lagen, Netzklassen und gespeicherte Einstellungen der offenen Platine."""
+
+        def run(board: Any) -> RoutingContext:
+            path = routing_options.options_path(board)
+            names = {getattr(netclass, "name", "") for netclass in project_classes(board)} | {"Default"}
+            classes = ["Default", *sorted(name for name in names if name and name != "Default")]
+            layers = [name for _, name in copper_layers(board)]
+            return RoutingContext(path, layers, classes, routing_options.load(path))
 
         return self._call(run)
 

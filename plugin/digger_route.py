@@ -161,6 +161,9 @@ def main() -> int:
         say("\n\n".join(part for part in parts if part), error=True)
     elif not result.nets:
         say("Die ausgewählten Netze sind schon fertig geroutet.")
+    elif result.excluded and not result.tracks + result.vias:
+        # Ohne den Hinweis sähe es aus, als sei nichts geschehen.
+        say(text)
     else:
         # Die neuen Leiterbahnen sieht der Nutzer im PCB-Editor. Der Text
         # steht in den Meldungen von KiCad.

@@ -1,0 +1,228 @@
+"""Fenster "Einstellungen" für das Routen (UR-012, RK-022, RK-091)."""
+
+from __future__ import annotations
+
+import wx
+
+from . import routing_options
+from .routing_options import DIRECTIONS, USAGES, LayerOption, RoutingOptions
+
+
+class SettingsDialog(wx.Dialog):
+    """Lagen, Vias, Netzklassen und Grenzen des Laufs.
+
+    ``layers`` und ``classes`` nennen, was die Platine kennt. ``options()``
+    liefert nach "OK" die Eingaben. Einstellungen für Lagen und Netzklassen,
+    die die Platine gerade nicht kennt, bleiben erhalten.
+    """
+
+    def __init__(self, parent: wx.Window | None, options: RoutingOptions, layers: list[str], classes: list[str]):
+        style = wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.STAY_ON_TOP
+        super().__init__(parent, title="DiggerRouter: Einstellungen", style=style)
+        self._initial = options
+        self._layers = list(layers)
+        self._classes = list(classes)
+        gap = self.FromDIP(8)
+
+        # -- Lagen ----------------------------------------------------
+        layer_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Lagen")
+        box = layer_box.GetStaticBox()
+        grid = wx.FlexGridSizer(cols=3, vgap=self.FromDIP(4), hgap=gap)
+        for title in ("Lage", "Nutzung", "Vorzugsrichtung"):
+            grid.Add(wx.StaticText(box, label=title))
+        self.usage: dict[str, wx.Choice] = {}
+        self.direction: dict[str, wx.Choice] = {}
+        for name in self._layers:
+            grid.Add(wx.StaticText(box, label=name), 0, wx.ALIGN_CENTER_VERTICAL)
+            usage = wx.Choice(box, choices=[label for _, label in USAGES])
+            usage.SetToolTip(
+                "bevorzugen: Leiterbahnen vorrangig hier. meiden: nur, wenn es ohne diese Lage "
+                "keine Verbindung gibt. ausschließen: keine Leiterbahn auf dieser Lage."
+            )
+            direction = wx.Choice(box, choices=[label for _, label in DIRECTIONS])
+            direction.SetToolTip("Leiterbahnen laufen auf dieser Lage vorrangig in dieser Richtung.")
+            grid.Add(usage)
+            grid.Add(direction)
+            self.usage[name], self.direction[name] = usage, direction
+        layer_box.Add(grid, 0, wx.ALL, gap)
+
+        # -- Vias -----------------------------------------------------
+        via_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Vias")
+        box = via_box.GetStaticBox()
+        self.vias_allowed = wx.CheckBox(box, label="Vias setzen")
+        self.vias_allowed.SetToolTip("Ohne Häkchen verbindet der Kern nur, was ohne Lagenwechsel geht.")
+        self.via_in_pad = wx.CheckBox(box, label="Via im SMD-Pad des eigenen Netzes erlauben")
+        self.via_in_pad.SetToolTip(
+            "Ein Via im Pad zieht beim Löten Lot ab, wenn es nicht gefüllt ist. "
+            "In großflächigen thermischen Pads ist ein Via immer erlaubt."
+        )
+        cost_row = wx.BoxSizer(wx.HORIZONTAL)
+        cost_row.Add(wx.StaticText(box, label="Kosten eines Vias:"), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, gap)
+        self.via_cost = wx.SpinCtrlDouble(
+            box,
+            min=routing_options.VIA_COST_MIN,
+            max=routing_options.VIA_COST_MAX,
+            inc=0.5,
+            initial=routing_options.VIA_COST_DEFAULT,
+        )
+        self.via_cost.SetDigits(1)
+        cost_row.Add(self.via_cost, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, gap)
+        cost_row.Add(wx.StaticText(box, label="mm Leiterbahn"), 0, wx.ALIGN_CENTER_VERTICAL)
+        #: Was der eingegebene Wert bewirkt (RK-091).
+        self.via_hint = wx.StaticText(box, label="")
+        via_box.Add(self.vias_allowed, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
+        via_box.Add(self.via_in_pad, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
+        via_box.Add(cost_row, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
+        via_box.Add(self.via_hint, 0, wx.EXPAND | wx.ALL, gap)
+        self.via_cost.Bind(wx.EVT_SPINCTRLDOUBLE, lambda event: self._show_hint())
+        self.via_cost.Bind(wx.EVT_TEXT, lambda event: self._show_hint())
+        self.vias_allowed.Bind(wx.EVT_CHECKBOX, lambda event: self._enable())
+
+        # -- Netzklassen ----------------------------------------------
+        class_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Netzklassen")
+        box = class_box.GetStaticBox()
+        grid = wx.FlexGridSizer(cols=3, vgap=self.FromDIP(4), hgap=2 * gap)
+        for title in ("Netzklasse", "zuerst routen", "nicht routen"):
+            grid.Add(wx.StaticText(box, label=title))
+        self.priority: dict[str, wx.CheckBox] = {}
+        self.exclude: dict[str, wx.CheckBox] = {}
+        for name in self._classes:
+            grid.Add(wx.StaticText(box, label=name), 0, wx.ALIGN_CENTER_VERTICAL)
+            priority, exclude = wx.CheckBox(box), wx.CheckBox(box)
+            priority.SetToolTip("Netze dieser Klasse bekommen den besten Weg: Der Kern routet sie vor allen anderen.")
+            exclude.SetToolTip("Netze dieser Klasse fasst der Kern nicht an.")
+            grid.Add(priority, 0, wx.ALIGN_CENTER_HORIZONTAL)
+            grid.Add(exclude, 0, wx.ALIGN_CENTER_HORIZONTAL)
+            self.priority[name], self.exclude[name] = priority, exclude
+            exclude.Bind(wx.EVT_CHECKBOX, lambda event: self._enable())
+        class_box.Add(grid, 0, wx.ALL, gap)
+
+        # -- Grenzen --------------------------------------------------
+        limit_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Ende des Routens")
+        box = limit_box.GetStaticBox()
+        grid = wx.FlexGridSizer(cols=2, vgap=self.FromDIP(4), hgap=gap)
+        self.max_passes = wx.SpinCtrl(box, min=1, max=99, initial=4)
+        self.max_passes.SetToolTip("Was in einem Durchgang offen bleibt, versucht der nächste gründlicher.")
+        self.stagnation = wx.SpinCtrl(box, min=1, max=99, initial=1)
+        self.stagnation.SetToolTip("Nach so vielen Durchgängen in Folge ohne neue Verbindung endet das Routen.")
+        self.time_limit = wx.SpinCtrlDouble(
+            box, min=routing_options.TIME_LIMIT_MIN, max=routing_options.TIME_LIMIT_MAX, inc=1, initial=10
+        )
+        self.time_limit.SetDigits(1)
+        self.time_limit.SetToolTip("Danach endet das Routen mit dem Stand, den es erreicht hat.")
+        for label, control in (
+            ("Größte Zahl von Durchgängen:", self.max_passes),
+            ("Durchgänge ohne Fortschritt:", self.stagnation),
+            ("Zeitlimit in Minuten:", self.time_limit),
+        ):
+            grid.Add(wx.StaticText(box, label=label), 0, wx.ALIGN_CENTER_VERTICAL)
+            grid.Add(control)
+        limit_box.Add(grid, 0, wx.ALL, gap)
+
+        self.defaults = wx.Button(self, label="Vorgaben")
+        self.defaults.SetToolTip("Setzt alle Eingaben auf die Vorgaben zurück. Gespeichert wird erst mit OK.")
+        self.defaults.Bind(wx.EVT_BUTTON, lambda event: self.reset())
+        buttons = wx.StdDialogButtonSizer()
+        ok = wx.Button(self, wx.ID_OK, "OK")
+        ok.SetDefault()
+        buttons.AddButton(ok)
+        buttons.AddButton(wx.Button(self, wx.ID_CANCEL, "Abbrechen"))
+        buttons.Realize()
+        bottom = wx.BoxSizer(wx.HORIZONTAL)
+        bottom.Add(self.defaults, 0)
+        bottom.AddStretchSpacer(1)
+        bottom.Add(buttons, 0)
+
+        columns = wx.BoxSizer(wx.HORIZONTAL)
+        left = wx.BoxSizer(wx.VERTICAL)
+        left.Add(layer_box, 0, wx.EXPAND | wx.BOTTOM, gap)
+        left.Add(class_box, 0, wx.EXPAND)
+        right = wx.BoxSizer(wx.VERTICAL)
+        right.Add(via_box, 0, wx.EXPAND | wx.BOTTOM, gap)
+        right.Add(limit_box, 0, wx.EXPAND)
+        columns.Add(left, 0, wx.EXPAND | wx.RIGHT, gap)
+        columns.Add(right, 1, wx.EXPAND)
+        layout = wx.BoxSizer(wx.VERTICAL)
+        layout.Add(columns, 1, wx.EXPAND | wx.ALL, gap)
+        layout.Add(bottom, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, gap)
+        self.SetSizer(layout)
+
+        self.show(options)
+        self.Fit()
+        self.SetMinSize(self.GetSize())
+        if parent is None:
+            self.CentreOnScreen()
+        else:
+            self.CentreOnParent()
+
+    def reset(self) -> None:
+        """Setzt alles auf die Vorgaben, auch was die Platine gerade nicht kennt."""
+        self._initial = RoutingOptions()
+        self.show(self._initial)
+
+    def show(self, options: RoutingOptions) -> None:
+        """Zeigt die Einstellungen in den Feldern."""
+        usages = [value for value, _ in USAGES]
+        directions = [value for value, _ in DIRECTIONS]
+        for name in self._layers:
+            layer = options.layer(name)
+            self.usage[name].SetSelection(usages.index(layer.usage))
+            self.direction[name].SetSelection(directions.index(layer.direction))
+        self.vias_allowed.SetValue(options.vias_allowed)
+        self.via_in_pad.SetValue(options.via_in_pad)
+        self.via_cost.SetValue(options.via_cost_mm)
+        for name in self._classes:
+            self.priority[name].SetValue(name in options.priority_classes)
+            self.exclude[name].SetValue(name in options.exclude_classes)
+        self.max_passes.SetValue(options.max_passes)
+        self.stagnation.SetValue(options.stagnation_passes)
+        self.time_limit.SetValue(options.time_limit_min)
+        self._enable()
+        self._show_hint()
+
+    def _enable(self) -> None:
+        vias = self.vias_allowed.GetValue()
+        self.via_in_pad.Enable(vias)
+        self.via_cost.Enable(vias)
+        for name in self._classes:
+            # Eine ausgeschlossene Klasse kann keinen Vorrang haben.
+            self.priority[name].Enable(not self.exclude[name].GetValue())
+
+    def _show_hint(self) -> None:
+        self.via_hint.SetLabel(routing_options.via_cost_hint(self.via_cost.GetValue()))
+        self.via_hint.Wrap(self.FromDIP(380))
+        self.Layout()
+
+    def options(self) -> RoutingOptions:
+        """Die Eingaben als Einstellungen."""
+        usages = [value for value, _ in USAGES]
+        directions = [value for value, _ in DIRECTIONS]
+        # Was die Platine gerade nicht kennt, bleibt, wie es war.
+        layers = {name: option for name, option in self._initial.layers.items() if name not in self._layers}
+        for name in self._layers:
+            option = LayerOption(
+                usages[self.usage[name].GetSelection()], directions[self.direction[name].GetSelection()]
+            )
+            if option != LayerOption():
+                layers[name] = option
+
+        def classes(boxes: dict[str, wx.CheckBox], before: list[str], *, skip: dict | None = None) -> list[str]:
+            kept = [name for name in before if name not in self._classes]
+            chosen = [
+                name
+                for name in self._classes
+                if boxes[name].GetValue() and not (skip is not None and skip[name].GetValue())
+            ]
+            return kept + chosen
+
+        return RoutingOptions(
+            layers=layers,
+            vias_allowed=self.vias_allowed.GetValue(),
+            via_cost_mm=round(self.via_cost.GetValue(), 1),
+            via_in_pad=self.via_in_pad.GetValue(),
+            exclude_classes=classes(self.exclude, self._initial.exclude_classes),
+            priority_classes=classes(self.priority, self._initial.priority_classes, skip=self.exclude),
+            max_passes=self.max_passes.GetValue(),
+            stagnation_passes=self.stagnation.GetValue(),
+            time_limit_min=round(self.time_limit.GetValue(), 1),
+        )

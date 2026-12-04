@@ -109,6 +109,8 @@ class RouteResult:
     #: Was der Nutzer nach einem Abbruch verworfen hat (RTE-042):
     #: Zahl der Leiterbahnen und Vias, die der Kern verlegt hatte.
     discarded: int = 0
+    #: Netze, deren Netzklasse vom Routen ausgeschlossen ist (RK-043).
+    excluded: list[str] = field(default_factory=list)
 
 
 #: Antworten auf die Rückfrage nach einem Abbruch (RTE-042).
@@ -251,6 +253,21 @@ def build_items(board: Any, result: dict) -> list:
     return items
 
 
+def core_options(board: Any, model: dict) -> dict | None:
+    """Die Einstellungen des Projekts, wie der Kern sie erwartet.
+
+    ``None`` ohne Projekt: Dann gelten die Vorgaben des Kerns.
+    """
+    from . import routing_options
+
+    path = routing_options.options_path(board)
+    if path is None:
+        return None
+    layers = [layer["name"] for layer in model.get("layers", [])]
+    classes = [netclass["name"] for netclass in model.get("classes", [])]
+    return routing_options.load(path).to_core(layers, classes)
+
+
 def route(
     board: Any,
     nets: Iterable[str],
@@ -262,6 +279,7 @@ def route(
     progress: Callable[[dict], None] | None = None,
     cancel: Any = None,
     decide: Callable[[Cancelled], str] | None = None,
+    options: Callable[[Any, dict], dict | None] | None = None,
 ) -> RouteResult:
     """Routet die fehlenden Verbindungen der Netze in einem Undo-Schritt.
 
@@ -274,6 +292,9 @@ def route(
     Abbruch fragt ``decide``, was mit dem Verlegten geschehen soll, und
     antwortet mit ``KEEP``, ``DROP_ACTIVE`` oder ``RESTORE`` (RTE-042). Ohne
     ``decide`` bleibt alles Verlegte.
+
+    ``options`` liefert zu Platine und Modell die Einstellungen für den Kern.
+    Ohne Angabe gelten die des Projekts (``routing_options``).
     """
     from . import core, kicad_board
 
@@ -281,6 +302,7 @@ def route(
     status = status or core.board_status
     solve = solve or core.route
     build = build or build_items
+    options = options or core_options
 
     model = read(board)
     todo = unfinished_nets(status(model), nets)
@@ -293,12 +315,16 @@ def route(
         result.incomplete = [{"name": name, "open": []} for name in todo]
         return result
     extra = {key: value for key, value in (("on_progress", progress), ("cancel", cancel)) if value is not None}
+    chosen = options(board, model)
+    if chosen is not None:
+        extra["options"] = chosen
     solved = solve(model, todo, **extra)
     result.end = solved.get("end", "complete")
     result.passes = solved.get("passes", 1)
     if result.end == "cancelled" and decide is not None and solved["tracks"] + solved["vias"]:
         result.discarded = apply_choice(solved, decide(cancelled_state(solved)))
-    result.incomplete = [net for net in solved["nets"] if not net["complete"]]
+    result.excluded = [net["name"] for net in solved["nets"] if net.get("excluded")]
+    result.incomplete = [net for net in solved["nets"] if not net["complete"] and not net.get("excluded")]
     result.tracks = len(solved["tracks"])
     result.vias = len(solved["vias"])
     result.crossed_zones = list(solved.get("crossed_zones", []))
@@ -354,7 +380,18 @@ def route_summary(result: RouteResult, display: Callable[[str], str] = str) -> s
     """Rückmeldung nach dem Routen in einem Satz (UR-011)."""
     if not result.nets:
         return "Es gab nichts zu routen."
-    label = display(result.nets[0]) if len(result.nets) == 1 else f"{len(result.nets)} Netze"
+    nets = [name for name in result.nets if name not in result.excluded]
+    skipped = ""
+    if result.excluded:
+        one = len(result.excluded) == 1
+        names = ", ".join(display(name) for name in result.excluded[:5]) + (" …" if len(result.excluded) > 5 else "")
+        skipped = (
+            f"{names} gehört" if one else f"{len(result.excluded)} Netze ({names}) gehören"
+        ) + " zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
+    if not nets:
+        return skipped
+    skipped = f" {skipped}" if skipped else ""
+    label = display(nets[0]) if len(nets) == 1 else f"{len(nets)} Netze"
     laid = _count(result.tracks, "Leiterbahn", "Leiterbahnen")
     if result.vias:
         laid += f" und {_count(result.vias, 'Via', 'Vias')}"
@@ -362,15 +399,16 @@ def route_summary(result: RouteResult, display: Callable[[str], str] = str) -> s
     # Warum der Lauf vor dem Ziel geendet hat (RK-070).
     early = {"cancelled": "Routen abgebrochen. ", "time_limit": "Zeitlimit erreicht. "}.get(result.end, "")
     if result.discarded and not result.tracks + result.vias:
-        return f"{early}Es wurde nichts verlegt, die Platine ist wie vor dem Routen."
+        return f"{early}Es wurde nichts verlegt, die Platine ist wie vor dem Routen.{skipped}"
     if result.discarded:
         undo = f" {_count(result.discarded, 'Element', 'Elemente')} verworfen.{undo}"
+    undo += skipped
     if not result.incomplete:
         return f"{early}{label} geroutet: {laid} verlegt.{undo}"
-    if len(result.nets) == 1:
+    if len(nets) == 1:
         return f"{early}{label} ist unvollständig geblieben: {laid} verlegt.{undo}"
-    done = len(result.nets) - len(result.incomplete)
-    return f"{early}{done} von {len(result.nets)} Netzen vollständig geroutet: {laid} verlegt.{undo}"
+    done = len(nets) - len(result.incomplete)
+    return f"{early}{done} von {len(nets)} Netzen vollständig geroutet: {laid} verlegt.{undo}"
 
 
 def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:

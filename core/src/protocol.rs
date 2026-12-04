@@ -12,6 +12,18 @@
 //! {"schema": 1, "ok": false, "error": {"code": "...", "message": "..."}}
 //! ```
 //!
+//! Weitere Einstellungen des Laufs, alle mit Vorgabe:
+//!
+//! ```json
+//! {"layers": [{"name": "In1.Cu", "usage": "avoid", "direction": "horizontal"}],
+//!  "vias": {"allowed": true, "cost": 5000000, "in_pad": false},
+//!  "exclude_classes": ["Power"], "priority_classes": ["HS"]}
+//! ```
+//!
+//! `usage` ist `normal`, `prefer`, `avoid` oder `exclude`, `direction` ist
+//! `none`, `horizontal` oder `vertical`. `cost` nennt die Kosten eines Vias
+//! als Länge einer Leiterbahn in Nanometern.
+//!
 //! Während des Routens meldet der Kern vor der Antwort seinen Stand, je
 //! Meldung eine Zeile:
 //!
