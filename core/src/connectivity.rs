@@ -92,6 +92,28 @@ pub struct Item {
     pub length: f64,
 }
 
+impl Item {
+    pub fn bbox(&self) -> BBox {
+        self.bbox
+    }
+
+    /// Berührt sich das Kupfer der beiden Elemente?
+    pub fn touches(&self, other: &Item) -> bool {
+        self.bbox.intersects(&other.bbox) && connected(self, other)
+    }
+
+    /// Lage und Umriss, wenn das Element die Insel einer Kupferfläche ist.
+    pub fn island(&self) -> Option<(usize, &Polygon)> {
+        match (self.source, self.parts.first()) {
+            (Source::Zone(_), Some(part)) => match &part.shape {
+                Shape::Polygons(polygons) => polygons.first().map(|p| (part.layers.0, p)),
+                Shape::Stroke { .. } => None,
+            },
+            _ => None,
+        }
+    }
+}
+
 /// Das Kupfer eines Netzes und seine zusammenhängenden Gruppen.
 pub struct NetCopper {
     pub items: Vec<Item>,

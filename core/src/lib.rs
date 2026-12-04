@@ -8,6 +8,7 @@
 //! - [`geom`]: exakte Ganzzahl-Geometrie in Nanometern,
 //! - [`model`]: Datenmodell der Platine, wie es das Plugin liefert,
 //! - [`connectivity`]: welches Kupfer eines Netzes zusammenhängt,
+//! - [`planes`]: Kupferflächen, die neues Kupfer zerteilen kann,
 //! - [`status`]: Routing-Stand je Netz,
 //! - [`route`]: Wegsuche ohne Raster für neue Leiterbahnen und Vias,
 //! - [`protocol`]: Anfragen und Antworten zwischen Plugin und Kern.
@@ -15,6 +16,7 @@
 pub mod connectivity;
 pub mod geom;
 pub mod model;
+pub mod planes;
 pub mod protocol;
 pub mod route;
 pub mod status;

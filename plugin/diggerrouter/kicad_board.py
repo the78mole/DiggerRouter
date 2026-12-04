@@ -308,6 +308,29 @@ def text_models(board: Any, layer_names: dict) -> list[dict]:
     return models
 
 
+def keepout_to_model(zone: Any, layer_names: dict) -> dict | None:
+    """Eine Sperrfläche von KiCad im Datenmodell des Kerns (RK-030).
+
+    Sperrflächen, die weder Leiterbahnen noch Vias verbieten, entfallen.
+    ``layer_names`` nennt die Kupferlagen. Andere Lagen entfallen.
+    """
+    settings = zone.proto.rule_area_settings
+    tracks, vias = bool(settings.keepout_tracks), bool(settings.keepout_vias)
+    if not tracks and not vias:
+        return None
+    layers = [layer_names[layer] for layer in zone.layers if layer in layer_names]
+    polygon = polygon_to_model(zone.outline)
+    if not layers or polygon is None:
+        return None
+    return {"id": zone.id.value, "layers": layers, "polygons": [polygon], "tracks": tracks, "vias": vias}
+
+
+def _length(item: Any, name: str) -> int | None:
+    """Eine Länge des Elements in Nanometern. ``None``, wenn es sie nicht nennt."""
+    value = getattr(item, name, None)
+    return int(value) if isinstance(value, (int, float)) and value > 0 else None
+
+
 def _locked(item: Any) -> bool:
     return bool(getattr(item, "locked", False))
 
@@ -321,7 +344,8 @@ def read_board(board: Any) -> dict:
 
     references: dict[str, str] = {}
     components = []
-    for footprint in board.get_footprints():
+    footprints = list(board.get_footprints())
+    for footprint in footprints:
         reference = footprint.reference_field.text.value
         components.append({"reference": reference, "role": None, "target": None})
         for pad in footprint.definition.pads:
@@ -402,7 +426,23 @@ def read_board(board: Any) -> dict:
         )
 
     zone_models = []
-    for zone in board.get_zones():
+    keepouts = []
+    board_zones = list(board.get_zones())
+    for zone in board_zones:
+        if zone.is_rule_area():
+            model = keepout_to_model(zone, layer_names)
+            if model is not None:
+                keepouts.append(model)
+    for footprint in footprints:
+        # Sperrflächen in Footprints, zum Beispiel unter Antennen (RK-030).
+        for item in getattr(footprint.definition, "items", ()):
+            is_rule_area = getattr(item, "is_rule_area", None)
+            if callable(is_rule_area) and is_rule_area():
+                model = keepout_to_model(item, layer_names)
+                if model is not None:
+                    keepouts.append(model)
+
+    for zone in board_zones:
         net = zone.net
         if zone.is_rule_area() or net is None or not net.name:
             continue
@@ -420,6 +460,10 @@ def read_board(board: Any) -> dict:
                 "name": zone.name,
                 "fills": fills,
                 "locked": _locked(zone),
+                # Womit KiCad die Fläche beim nächsten Füllen um fremdes
+                # Kupfer herumführt (RK-034).
+                "clearance": _length(zone, "clearance"),
+                "min_width": _length(zone, "min_thickness"),
             }
         )
 
@@ -451,6 +495,7 @@ def read_board(board: Any) -> dict:
         "vias": via_models,
         "zones": zone_models,
         "graphics": graphic_models,
+        "keepouts": keepouts,
     }
 
 

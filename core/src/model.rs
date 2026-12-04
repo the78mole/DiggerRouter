@@ -39,6 +39,24 @@ pub struct Board {
     /// Grafik auf Kupferlagen, die zu einem Netz gehört.
     #[serde(default)]
     pub graphics: Vec<Graphic>,
+    /// Sperrflächen der Platine und der Footprints (RK-030).
+    #[serde(default)]
+    pub keepouts: Vec<Keepout>,
+}
+
+/// Eine Sperrfläche: Auf ihren Lagen sind Leiterbahnen, Vias oder beides
+/// verboten.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Keepout {
+    pub id: String,
+    /// Lagen der Sperrfläche. Lagen, die keine Kupferlagen sind, überliest
+    /// der Kern.
+    pub layers: Vec<String>,
+    pub polygons: Vec<PolygonData>,
+    #[serde(default)]
+    pub tracks: bool,
+    #[serde(default)]
+    pub vias: bool,
 }
 
 /// Kleinste Abstände und Maße der Platine in Nanometern.
@@ -213,6 +231,13 @@ pub struct Zone {
     pub fills: Vec<LayerShape>,
     #[serde(default)]
     pub locked: bool,
+    /// Abstand, den die Fläche zu fremdem Kupfer hält. Ohne Angabe gilt der
+    /// der Netzklassen.
+    #[serde(default)]
+    pub clearance: Option<i64>,
+    /// Mindestbreite der Füllung.
+    #[serde(default)]
+    pub min_width: Option<i64>,
 }
 
 /// Ein Linienzug mit Breite.

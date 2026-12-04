@@ -694,3 +694,17 @@ def test_hinweis_wenn_wxpython_fehlt(monkeypatch, capsys):
     assert "python3-wxgtk4.0" in text and "Recreate Plugin Environment" in text and sys.executable in text
     monkeypatch.setattr(sys, "platform", "win32")
     assert "apt install" not in wx_check.missing_wx_text(problem)
+
+
+def test_abgetrennte_pads_einer_flaeche_stehen_im_hinweis():
+    # RK-034
+    assert actions.cut_hint(actions.RouteResult()) == ""
+    pads = [{"pad": "p1", "component": "C1", "pin": "2"}, {"pad": "p2", "component": "U3", "pin": "7"}]
+    result = actions.RouteResult(
+        crossed_zones=["GND"],
+        cut_zones=[{"net": "GND", "zone": "", "layer": "F.Cu", "pads": pads}],
+    )
+    assert "GND auf F.Cu: C1.2, U3.7" in actions.cut_hint(result)
+    hint = actions.zone_hint(result)
+    assert hint.startswith("Neue Leiterbahnen laufen durch")
+    assert hint.endswith("GND auf F.Cu: C1.2, U3.7")

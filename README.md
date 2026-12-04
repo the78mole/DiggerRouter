@@ -77,6 +77,7 @@ echo '{"schema": 1, "command": "route", "board": {...}, "nets": ["GND"]}' | digg
 | [`core/src/connectivity.rs`](core/src/connectivity.rs) | Welches Kupfer eines Netzes zusammenhängt, nach den Regeln des Ratsnests von KiCad |
 | [`core/src/status.rs`](core/src/status.rs) | Routing-Stand je Netz |
 | [`core/src/route.rs`](core/src/route.rs) | Wegsuche ohne Raster für neue Leiterbahnen und Vias |
+| [`core/src/planes.rs`](core/src/planes.rs) | Sagt voraus, ob neues Kupfer Pads von ihrer Kupferfläche abtrennt |
 | [`core/src/geom.rs`](core/src/geom.rs) | Geometrie |
 
 Das Kommando `status` liefert je Netz die Zahl der Endpunkte, die Zahl der
@@ -166,6 +167,19 @@ Geprüft mit KiCad 10.0.8: Auf der Beispielplatine `pic_programmer` verlegt der
 Kern von 33 Netzen 32 vollständig, in rund drei Sekunden. Der DRC von KiCad
 meldet für die neuen Leiterbahnen keinen Abstandsfehler.
 
+Sperrflächen und Kupferflächen:
+
+- Sperrflächen der Platine und der Footprints gelten getrennt für
+  Leiterbahnen und Vias, auf den Lagen, die sie nennen.
+- Eine gefüllte Kupferfläche des eigenen Netzes ist ein Ziel: Ein Via oder
+  eine kurze Leiterbahn in die Fläche schließt ein Pad an. Ist der direkte Weg
+  zum nächsten Pad billiger, nimmt der Kern den.
+- Trennte eine neue Leiterbahn nach dem nächsten Füllen Pads von einer
+  fremden Kupferfläche ab, sucht der Kern einen Weg, der die Lage dieser
+  Fläche meidet. Gibt es keinen, geht die Verbindung vor, und die Aktion nennt
+  die abgetrennten Pads. Die Vorhersage rastert die Fläche mit 0,1 mm und
+  rechnet mit Abstand und Mindestbreite der Fläche.
+
 Noch offen in dieser Ausbaustufe:
 
 - Ein nur hervorgehobenes Netz erkennt der Knopf nicht. Die IPC-API von KiCad
@@ -178,8 +192,10 @@ Noch offen in dieser Ausbaustufe:
   wenn die Suche vorher an ihrer Grenze geendet hat. Verbindungen, die ein
   früher verlegtes Netz versperrt, löst erst die Stufe "auflösen".
 - Die Grenzen des Laufs (Durchgänge, Zeitlimit) sind noch fest eingestellt.
-- Sperrflächen, Einstellungen und das Verdrängen vorhandener Leiterbahnen
-  folgen in späteren Schritten.
+- Sperrflächen wirken mit ihrem Umriss. Löcher in einer Sperrfläche zählen
+  als gesperrt.
+- Einstellungen und das Verdrängen vorhandener Leiterbahnen folgen in
+  späteren Schritten.
 
 ## Versionen und Releases
 

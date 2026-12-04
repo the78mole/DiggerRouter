@@ -98,6 +98,9 @@ class RouteResult:
     incomplete: list[dict] = field(default_factory=list)
     #: Netze fremder Kupferflächen, durch die neue Leiterbahnen laufen.
     crossed_zones: list[str] = field(default_factory=list)
+    #: Inseln von Kupferflächen, von denen neues Kupfer Pads abtrennt
+    #: (RK-034): ``net``, ``zone``, ``layer`` und ``pads``.
+    cut_zones: list[dict] = field(default_factory=list)
     #: Warum der Lauf geendet hat (RK-070): ``complete``, ``passes``,
     #: ``stagnation``, ``time_limit`` oder ``cancelled``.
     end: str = "complete"
@@ -295,6 +298,7 @@ def route(
     result.tracks = len(solved["tracks"])
     result.vias = len(solved["vias"])
     result.crossed_zones = list(solved.get("crossed_zones", []))
+    result.cut_zones = list(solved.get("cut_zones", []))
     if result.tracks + result.vias == 0:
         return result
     if read(board) != model:
@@ -377,9 +381,32 @@ def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
     if len(result.crossed_zones) > 5:
         names += " …"
     area = "die Kupferfläche von" if len(result.crossed_zones) == 1 else "Kupferflächen von"
-    return (
+    hint = (
         f"Neue Leiterbahnen laufen durch {area} {names}. "
         "Bitte die Flächen neu füllen (Taste B) und danach den Stand dieser Netze prüfen."
+    )
+    cut = cut_hint(result, display)
+    return f"{hint}\n\n{cut}" if cut else hint
+
+
+def cut_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
+    """Warnung, wenn neues Kupfer Pads von ihrer Kupferfläche abtrennt (RK-034).
+
+    Der Kern weicht solchen Flächen aus, wo es einen anderen Weg gibt. Wo
+    nicht, geht die Verbindung vor, und er meldet die Pads.
+    """
+    if not result.cut_zones:
+        return ""
+    lines = []
+    for zone in result.cut_zones[:5]:
+        pads = [_pad_name(pad) for pad in zone["pads"]]
+        listed = ", ".join(pads[:8]) + (" …" if len(pads) > 8 else "")
+        lines.append(f"{display(zone['net'])} auf {zone['layer']}: {listed}")
+    if len(result.cut_zones) > 5:
+        lines.append("…")
+    return (
+        "Achtung: Nach dem Füllen zerfällt eine Kupferfläche. "
+        "Diese Pads hängen dann nicht mehr am Hauptteil ihrer Fläche, bitte prüfen:\n" + "\n".join(lines)
     )
 
 

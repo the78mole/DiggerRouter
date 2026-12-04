@@ -330,3 +330,29 @@ def test_schema_von_plugin_und_kern_stimmt_ueberein():
     model = (ROOT / "core" / "src" / "model.rs").read_text(encoding="utf-8")
     assert f"pub const SCHEMA: u32 = {core.SCHEMA};" in model
     assert kicad_board.SCHEMA == core.SCHEMA
+
+
+def rule_area(tracks, vias, layers=("F.Cu", "Edge.Cuts")):
+    settings = SimpleNamespace(keepout_tracks=tracks, keepout_vias=vias)
+    outline = polyline(node(0, 0), node(10, 0), node(10, 10), node(0, 10))
+    return SimpleNamespace(
+        id=SimpleNamespace(value="k1"),
+        proto=SimpleNamespace(rule_area_settings=settings),
+        layers=list(layers),
+        outline=SimpleNamespace(outline=outline, holes=[]),
+    )
+
+
+def test_sperrflaeche_nennt_was_sie_verbietet():
+    # RK-030: nur Kupferlagen, getrennt nach Leiterbahnen und Vias.
+    names = {"F.Cu": "F.Cu", "B.Cu": "B.Cu"}
+    model = kicad_board.keepout_to_model(rule_area(True, False), names)
+    assert model["layers"] == ["F.Cu"]
+    assert (model["tracks"], model["vias"]) == (True, False)
+    assert model["polygons"][0]["outline"] == [[0, 0], [10, 0], [10, 10], [0, 10]]
+
+
+def test_sperrflaeche_ohne_verbot_fuer_kupfer_entfaellt():
+    names = {"F.Cu": "F.Cu"}
+    assert kicad_board.keepout_to_model(rule_area(False, False), names) is None
+    assert kicad_board.keepout_to_model(rule_area(True, True, layers=("F.SilkS",)), names) is None

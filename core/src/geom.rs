@@ -263,6 +263,21 @@ impl Polygon {
         self.bbox
     }
 
+    /// Die Ecken des Umrisses, ohne Löcher.
+    pub fn outline(&self) -> Vec<Pt> {
+        let Some(&(first, _)) = self.edges.first() else {
+            return Vec::new();
+        };
+        let mut points = Vec::new();
+        for &(a, b) in &self.edges {
+            points.push(a);
+            if b == first {
+                break;
+            }
+        }
+        points
+    }
+
     pub fn edge_count(&self) -> usize {
         self.edges.len()
     }
@@ -314,6 +329,53 @@ impl Polygon {
         }
         self.edges_in(seg.min.y, seg.max.y)
             .any(|(c, d)| segments_intersect(a, b, c, d))
+    }
+
+    /// Schritte, nach denen der Weg von `a` in Richtung `(dx, dy)` den
+    /// Rand kreuzt, aufgerundet und aufsteigend. Der Weg ist `n` Schritte lang.
+    pub fn crossings(&self, a: Pt, dx: i64, dy: i64, n: i64) -> Vec<i64> {
+        let b = Pt::new(a.x + dx * n, a.y + dy * n);
+        let mut steps: Vec<i64> = self
+            .edges_in(a.y.min(b.y), a.y.max(b.y))
+            .filter_map(|(c, d)| {
+                let (ex, ey) = ((d.x - c.x) as f64, (d.y - c.y) as f64);
+                let denom = dx as f64 * ey - dy as f64 * ex;
+                if denom == 0.0 {
+                    return None;
+                }
+                let (wx, wy) = ((c.x - a.x) as f64, (c.y - a.y) as f64);
+                let s = (wx * ey - wy * ex) / denom;
+                let u = (wx * dy as f64 - wy * dx as f64) / denom;
+                ((0.0..=1.0).contains(&u) && s >= 0.0 && s <= n as f64).then(|| s.ceil() as i64)
+            })
+            .collect();
+        steps.sort_unstable();
+        steps.dedup();
+        steps
+    }
+
+    /// Stellen, an denen die Waagerechte auf Höhe `y` den Rand kreuzt,
+    /// aufsteigend. Zwischen der ersten und zweiten, der dritten und vierten
+    /// und so weiter liegt das Innere.
+    pub fn row(&self, y: i64) -> Vec<f64> {
+        if y < self.bbox.min.y || y > self.bbox.max.y {
+            return Vec::new();
+        }
+        let (slab, _) = self.slab_range(y, y);
+        let mut xs: Vec<f64> = self.slabs[slab]
+            .iter()
+            .map(|&i| self.edges[i as usize])
+            .filter(|(a, b)| (a.y > y) != (b.y > y))
+            .map(|(a, b)| a.x as f64 + (b.x - a.x) as f64 * (y - a.y) as f64 / (b.y - a.y) as f64)
+            .collect();
+        xs.sort_by(f64::total_cmp);
+        xs
+    }
+
+    /// Liegt der Rand näher als `r` am Punkt?
+    pub fn boundary_near(&self, p: Pt, r: i64) -> bool {
+        self.edges_in(p.y - r, p.y + r)
+            .any(|(a, b)| point_near_segment(p, a, b, r))
     }
 
     /// Überdeckt der Kreis um `center` mit Radius `r` einen Teil des Polygons?
