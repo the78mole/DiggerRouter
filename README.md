@@ -169,6 +169,8 @@ Leiterbahnen keinen Abstandsfehler. Auf der vierlagigen Beispielplatine
 `kit-dev-coldfire-xilinx_5213` bleiben im ersten Durchgang 37 von 209 Netzen
 offen, und das Ratsnest von KiCad nennt nach dem Füllen genau diese Netze.
 
+![pic_programmer, vollständig vom Kern verlegt](docs/pic_programmer-geroutet.png)
+
 Sperrflächen und Kupferflächen:
 
 - Sperrflächen der Platine und der Footprints gelten getrennt für
