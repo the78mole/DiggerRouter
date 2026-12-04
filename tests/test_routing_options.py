@@ -22,6 +22,9 @@ def test_vorgaben_entsprechen_dem_kern():
         "time_limit_ms": 600_000,
         "layers": [],
         "vias": {"allowed": True, "cost": 5_000_000, "in_pad": False},
+        "angles": "45",
+        "class_angles": {},
+        "net_angles": {},
         "exclude_classes": [],
         "priority_classes": [],
     }
@@ -37,6 +40,9 @@ def test_einstellungen_fuer_den_kern():
         vias_allowed=False,
         via_cost_mm=12.5,
         via_in_pad=True,
+        angles="any",
+        class_angles={"HS": "90"},
+        net_angles={"CLK": "45"},
         exclude_classes=["Power"],
         priority_classes=["HS"],
         max_passes=7,
@@ -52,6 +58,9 @@ def test_einstellungen_fuer_den_kern():
             {"name": "In1.Cu", "usage": "exclude", "direction": "none"},
         ],
         "vias": {"allowed": False, "cost": 12_500_000, "in_pad": True},
+        "angles": "any",
+        "class_angles": {"HS": "90"},
+        "net_angles": {"CLK": "45"},
         "exclude_classes": ["Power"],
         "priority_classes": ["HS"],
     }
@@ -231,3 +240,23 @@ def test_verworfener_lauf_nennt_ausgeschlossene_netze():
         "Routen abgebrochen. Es wurde nichts verlegt, die Platine ist wie vor dem Routen. "
         "VCC gehört zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
     )
+
+
+def test_winkel_je_netzklasse_und_netz():
+    # RK-002
+    options = RoutingOptions.from_json(
+        {
+            "angles": "any",
+            "class_angles": {"HS": "90", "Alt": "45", "Kaputt": "30"},
+            "net_angles": {"CLK": "45", "X": ["any"]},
+        }
+    )
+    assert (options.angles, options.class_angles, options.net_angles) == (
+        "any",
+        {"HS": "90", "Alt": "45"},
+        {"CLK": "45"},
+    )
+    core = options.to_core(["F.Cu"], ["Default", "HS"])
+    assert (core["angles"], core["class_angles"], core["net_angles"]) == ("any", {"HS": "90"}, {"CLK": "45"})
+    assert RoutingOptions.from_json({"angles": "30"}).angles == "45"
+    assert RoutingOptions.from_json(options.to_json()) == options

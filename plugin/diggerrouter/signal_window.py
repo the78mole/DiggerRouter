@@ -124,8 +124,9 @@ class Worker:
     def route(self, nets: list[str], board: object = None, cancel: threading.Event | None = None) -> None:
         self._jobs.put(lambda: self._route(list(nets), board, cancel))
 
-    def context(self, board: object = None) -> None:
-        self._jobs.put(lambda: self._context(board))
+    def context(self, board: object = None, deliver: Callable | None = None) -> None:
+        """Holt Lagen, Netzklassen und Einstellungen der Platine und gibt sie an ``deliver``."""
+        self._jobs.put(lambda: self._context(board, deliver or self._window.on_context))
 
     def stop(self) -> None:
         """Wartet, bis die laufende Aufgabe beendet ist, und beendet den Thread."""
@@ -160,7 +161,7 @@ class Worker:
         board = getattr(self._backend, "board_name", None)
         self._deliver(self._window.on_refreshed, rows, time.monotonic() - started, board)
 
-    def _context(self, board: object) -> None:
+    def _context(self, board: object, deliver: Callable) -> None:
         try:
             context = self._backend.routing_context()
             # Die Einstellungen gehören zu der Platine, die die Liste zeigt.
@@ -171,7 +172,7 @@ class Worker:
         except Exception as error:  # noqa: BLE001
             self._deliver(self._window.on_context_failed, failure_from(error))
             return
-        self._deliver(self._window.on_context, context)
+        self._deliver(deliver, context)
 
     def _dissolve(self, nets: list[str], allow_locked: int) -> None:
         try:
@@ -522,6 +523,7 @@ class SignalListWindow(wx.Frame):
         self._columns: dict[int, dv.DataViewColumn] = {}
         self._add_columns()
         self.list.Bind(dv.EVT_DATAVIEW_COLUMN_HEADER_CLICK, self._on_header_click)
+        self.list.Bind(dv.EVT_DATAVIEW_ITEM_CONTEXT_MENU, self._on_context_menu)
         self._show_sort()
 
         self.select_all = wx.Button(panel, label="alle auswählen")
@@ -776,6 +778,79 @@ class SignalListWindow(wx.Frame):
             self._show_error("Einstellungen nicht gespeichert", f"{context.path}: {error}")
             return
         self._set_message(f"Einstellungen gespeichert in {context.path.name}. Sie gelten ab dem nächsten Routen.")
+
+    # -- Winkel je Netz (RK-002) ----------------------------------------
+
+    def _on_context_menu(self, event: dv.DataViewEvent) -> None:
+        item = event.GetItem()
+        if not item.IsOk():
+            return
+        row = self.model.row(self.model.GetRow(item))
+        if row is None:
+            return
+        # Gehört die Zeile zur Auswahl, gilt das Menü für die ganze Auswahl.
+        selected = [self.model.row(self.model.GetRow(entry)) for entry in self.list.GetSelections()]
+        names = [entry.name for entry in selected if entry is not None]
+        self.open_angle_menu(names if row.name in names else [row.name])
+
+    def open_angle_menu(self, names: list[str]) -> None:
+        """Zeigt für die Netze das Menü mit der Wahl der Winkel."""
+        if self._busy or self._settings_pending or not self._has_settings or not names:
+            return
+        self._settings_pending = True
+        self._update_buttons()
+        self._worker.context(self._board, lambda context: self._on_angle_context(context, names))
+
+    def _on_angle_context(self, context, names: list[str]) -> None:
+        self._settings_pending = False
+        self._update_buttons()
+        if context.path is None:
+            self.on_context(context)
+            return
+        current = {context.options.net_angles.get(name) for name in names}
+        choice = self._ask_angles(names, current.pop() if len(current) == 1 else "")
+        if choice != "":
+            self.set_net_angles(context, names, choice)
+
+    def _ask_angles(self, names: list[str], current: str | None) -> str | None:
+        """Menü mit der Wahl der Winkel. ``None`` heißt "wie Netzklasse", ``""`` keine Wahl.
+
+        ``current`` ist die geltende Wahl, ``""`` wenn die Netze sich unterscheiden.
+        """
+        menu = wx.Menu()
+        label = signal_list.display_name(names[0]) if len(names) == 1 else f"{len(names)} Netze"
+        title = menu.Append(wx.ID_ANY, f"Winkel der Leiterbahnen für {label}")
+        title.Enable(False)
+        chosen: list = [""]
+        for value, text in ((None, "wie Netzklasse"), *routing_options.ANGLES):
+            entry = menu.AppendRadioItem(wx.ID_ANY, text)
+            entry.Check(value == current)
+            menu.Bind(wx.EVT_MENU, lambda event, value=value: chosen.__setitem__(0, value), entry)
+        if current == "":
+            # Ohne gemeinsame Wahl soll kein Eintrag als gewählt erscheinen.
+            hidden = menu.AppendRadioItem(wx.ID_ANY, "verschieden")
+            hidden.Check(True)
+            hidden.Enable(False)
+        self.PopupMenu(menu)
+        menu.Destroy()
+        return chosen[0]
+
+    def set_net_angles(self, context, names: list[str], choice: str | None) -> None:
+        """Speichert die Wahl der Winkel für die Netze. ``None`` nimmt sie zurück."""
+        options = context.options
+        for name in names:
+            if choice is None:
+                options.net_angles.pop(name, None)
+            else:
+                options.net_angles[name] = choice
+        try:
+            routing_options.save(context.path, options)
+        except OSError as error:
+            self._show_error("Einstellungen nicht gespeichert", f"{context.path}: {error}")
+            return
+        label = signal_list.display_name(names[0]) if len(names) == 1 else f"{len(names)} Netze"
+        what = "wie die Netzklasse" if choice is None else f"mit Winkeln \"{routing_options.angle_label(choice)}\""
+        self._set_message(f"{label}: Leiterbahnen ab dem nächsten Routen {what}.")
 
     def on_context_failed(self, failure: Failure) -> None:
         self._settings_pending = False

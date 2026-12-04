@@ -17,12 +17,14 @@
 //! ```json
 //! {"layers": [{"name": "In1.Cu", "usage": "avoid", "direction": "horizontal"}],
 //!  "vias": {"allowed": true, "cost": 5000000, "in_pad": false},
+//!  "angles": "45", "class_angles": {"HS": "any"}, "net_angles": {"CLK": "90"},
 //!  "exclude_classes": ["Power"], "priority_classes": ["HS"]}
 //! ```
 //!
 //! `usage` ist `normal`, `prefer`, `avoid` oder `exclude`, `direction` ist
 //! `none`, `horizontal` oder `vertical`. `cost` nennt die Kosten eines Vias
-//! als Länge einer Leiterbahn in Nanometern.
+//! als Länge einer Leiterbahn in Nanometern. `angles` ist `45`, `90` oder
+//! `any`, das Netz geht vor der Netzklasse.
 //!
 //! Während des Routens meldet der Kern vor der Antwort seinen Stand, je
 //! Meldung eine Zeile:

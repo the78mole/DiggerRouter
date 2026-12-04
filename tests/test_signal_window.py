@@ -489,6 +489,9 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         exclude_classes=["Alt", "Power"],
         priority_classes=["HS"],
         max_passes=6,
+        angles="any",
+        class_angles={"HS": "90", "Alt": "45"},
+        net_angles={"CLK": "45"},
     )
     dialog = SettingsDialog(None, before, ["F.Cu", "In1.Cu", "B.Cu"], ["Default", "HS", "Power"])
     try:
@@ -501,6 +504,20 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         # Ohne Änderung kommen dieselben Einstellungen zurück, auch die für
         # Lagen und Klassen, die diese Platine nicht kennt.
         assert dialog.options() == before
+
+        # RK-002: Vorgabe, Wahl je Netzklasse und der Hinweis auf Netze mit eigener Wahl.
+        assert dialog.angles.GetStringSelection() == "beliebig"
+        assert dialog.class_angles["HS"].GetStringSelection() == "nur 90°"
+        assert dialog.class_angles["Power"].GetStringSelection() == "wie Vorgabe"
+        assert "CLK (45°)" in dialog.net_angles.GetLabel()
+        dialog.angles.SetStringSelection("nur 90°")
+        dialog.class_angles["HS"].SetStringSelection("wie Vorgabe")
+        dialog.class_angles["Power"].SetStringSelection("beliebig")
+        changed = dialog.options()
+        assert changed.angles == "90"
+        assert changed.class_angles == {"Alt": "45", "Power": "any"}
+        assert changed.net_angles == {"CLK": "45"}
+        dialog.show(before)
 
         dialog.usage["F.Cu"].SetStringSelection("bevorzugen")
         dialog.direction["B.Cu"].SetStringSelection("waagrecht")
@@ -581,3 +598,41 @@ def test_einstellungen_brauchen_ein_gespeichertes_projekt(app, window, monkeypat
     window.open_settings()
     wait_for(app, lambda: bool(told))
     assert "keinem gespeicherten Projekt" in told[0]
+
+
+def test_winkel_je_netz_ueber_das_kontextmenue(app, window, monkeypatch, tmp_path):
+    # RK-002: Der Nutzer überschreibt die Winkel für einzelne Netze.
+    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.routing_options import RoutingOptions, load, save
+
+    path = tmp_path / "demo.diggerrouter.json"
+    save(path, RoutingOptions(net_angles={"D2": "90"}, via_cost_mm=8.0))
+    window.backend.routing_context = lambda: RoutingContext(path, ["F.Cu"], ["Default"], load(path))
+    window._has_settings = True
+    asked = []
+
+    def ask(names, current):
+        asked.append((names, current))
+        return answers.pop(0)
+
+    monkeypatch.setattr(window, "_ask_angles", ask)
+    answers = ["any"]
+    window.open_angle_menu(["D10", "D2"])
+    wait_for(app, lambda: load(path).net_angles == {"D2": "any", "D10": "any"})
+    # Die Netze hatten verschiedene Einstellungen.
+    assert asked == [(["D10", "D2"], "")]
+    assert "2 Netze" in window.last_message and "beliebig" in window.last_message
+    # Der Rest der Einstellungen bleibt.
+    assert load(path).via_cost_mm == 8.0
+
+    answers = [None]
+    window.open_angle_menu(["D2"])
+    wait_for(app, lambda: load(path).net_angles == {"D10": "any"})
+    assert asked[-1] == (["D2"], "any")
+    assert "wie die Netzklasse" in window.last_message
+
+    # Ohne Wahl im Menü ändert sich nichts.
+    answers = [""]
+    window.open_angle_menu(["D10"])
+    wait_for(app, lambda: len(asked) == 3)
+    assert load(path).net_angles == {"D10": "any"}

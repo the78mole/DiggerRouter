@@ -5,7 +5,7 @@ from __future__ import annotations
 import wx
 
 from . import routing_options
-from .routing_options import DIRECTIONS, USAGES, LayerOption, RoutingOptions
+from .routing_options import ANGLES, DIRECTIONS, USAGES, LayerOption, RoutingOptions
 
 
 class SettingsDialog(wx.Dialog):
@@ -22,6 +22,7 @@ class SettingsDialog(wx.Dialog):
         self._initial = options
         self._layers = list(layers)
         self._classes = list(classes)
+        self._net_angles: dict[str, str] = dict(options.net_angles)
         gap = self.FromDIP(8)
 
         # -- Lagen ----------------------------------------------------
@@ -81,11 +82,12 @@ class SettingsDialog(wx.Dialog):
         # -- Netzklassen ----------------------------------------------
         class_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Netzklassen")
         box = class_box.GetStaticBox()
-        grid = wx.FlexGridSizer(cols=3, vgap=self.FromDIP(4), hgap=2 * gap)
-        for title in ("Netzklasse", "zuerst routen", "nicht routen"):
+        grid = wx.FlexGridSizer(cols=4, vgap=self.FromDIP(4), hgap=2 * gap)
+        for title in ("Netzklasse", "zuerst routen", "nicht routen", "Winkel"):
             grid.Add(wx.StaticText(box, label=title))
         self.priority: dict[str, wx.CheckBox] = {}
         self.exclude: dict[str, wx.CheckBox] = {}
+        self.class_angles: dict[str, wx.Choice] = {}
         for name in self._classes:
             grid.Add(wx.StaticText(box, label=name), 0, wx.ALIGN_CENTER_VERTICAL)
             priority, exclude = wx.CheckBox(box), wx.CheckBox(box)
@@ -93,9 +95,28 @@ class SettingsDialog(wx.Dialog):
             exclude.SetToolTip("Netze dieser Klasse fasst der Kern nicht an.")
             grid.Add(priority, 0, wx.ALIGN_CENTER_HORIZONTAL)
             grid.Add(exclude, 0, wx.ALIGN_CENTER_HORIZONTAL)
+            angles = wx.Choice(box, choices=["wie Vorgabe", *(label for _, label in ANGLES)])
+            angles.SetToolTip("Winkel der Leiterbahnen für die Netze dieser Klasse.")
+            grid.Add(angles)
             self.priority[name], self.exclude[name] = priority, exclude
+            self.class_angles[name] = angles
             exclude.Bind(wx.EVT_CHECKBOX, lambda event: self._enable())
         class_box.Add(grid, 0, wx.ALL, gap)
+
+        # -- Winkel ---------------------------------------------------
+        angle_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Winkel der Leiterbahnen")
+        box = angle_box.GetStaticBox()
+        angle_row = wx.BoxSizer(wx.HORIZONTAL)
+        angle_row.Add(wx.StaticText(box, label="Vorgabe:"), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, gap)
+        self.angles = wx.Choice(box, choices=[label for _, label in ANGLES])
+        self.angles.Bind(wx.EVT_CHOICE, lambda event: self._show_hint())
+        angle_row.Add(self.angles, 0, wx.ALIGN_CENTER_VERTICAL)
+        self.angles_hint = wx.StaticText(box, label="")
+        #: Netze mit eigener Wahl. Sie entsteht im Kontextmenü der Signalliste.
+        self.net_angles = wx.StaticText(box, label="")
+        angle_box.Add(angle_row, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
+        angle_box.Add(self.angles_hint, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, gap)
+        angle_box.Add(self.net_angles, 0, wx.EXPAND | wx.ALL, gap)
 
         # -- Grenzen --------------------------------------------------
         limit_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Ende des Routens")
@@ -139,6 +160,7 @@ class SettingsDialog(wx.Dialog):
         left.Add(class_box, 0, wx.EXPAND)
         right = wx.BoxSizer(wx.VERTICAL)
         right.Add(via_box, 0, wx.EXPAND | wx.BOTTOM, gap)
+        right.Add(angle_box, 0, wx.EXPAND | wx.BOTTOM, gap)
         right.Add(limit_box, 0, wx.EXPAND)
         columns.Add(left, 0, wx.EXPAND | wx.RIGHT, gap)
         columns.Add(right, 1, wx.EXPAND)
@@ -171,9 +193,14 @@ class SettingsDialog(wx.Dialog):
         self.vias_allowed.SetValue(options.vias_allowed)
         self.via_in_pad.SetValue(options.via_in_pad)
         self.via_cost.SetValue(options.via_cost_mm)
+        angles = [value for value, _ in ANGLES]
+        self.angles.SetSelection(angles.index(options.angles))
         for name in self._classes:
             self.priority[name].SetValue(name in options.priority_classes)
             self.exclude[name].SetValue(name in options.exclude_classes)
+            chosen = options.class_angles.get(name)
+            self.class_angles[name].SetSelection(angles.index(chosen) + 1 if chosen in angles else 0)
+        self._net_angles = dict(options.net_angles)
         self.max_passes.SetValue(options.max_passes)
         self.stagnation.SetValue(options.stagnation_passes)
         self.time_limit.SetValue(options.time_limit_min)
@@ -191,6 +218,20 @@ class SettingsDialog(wx.Dialog):
     def _show_hint(self) -> None:
         self.via_hint.SetLabel(routing_options.via_cost_hint(self.via_cost.GetValue()))
         self.via_hint.Wrap(self.FromDIP(380))
+        value = ANGLES[self.angles.GetSelection()][0]
+        self.angles_hint.SetLabel(routing_options.angles_hint(value))
+        self.angles_hint.Wrap(self.FromDIP(380))
+        shown = [f"{name} ({routing_options.angle_label(angle)})" for name, angle in sorted(self._net_angles.items())]
+        text = ""
+        if shown:
+            more = " …" if len(shown) > 6 else ""
+            text = (
+                f"Eigene Wahl je Netz: {', '.join(shown[:6])}{more}. "
+                "Sie lässt sich im Kontextmenü der Signalliste ändern."
+            )
+        self.net_angles.SetLabel(text)
+        self.net_angles.Wrap(self.FromDIP(380))
+        self.net_angles.Show(bool(text))
         self.Layout()
 
     def options(self) -> RoutingOptions:
@@ -215,8 +256,18 @@ class SettingsDialog(wx.Dialog):
             ]
             return kept + chosen
 
+        angles = [value for value, _ in ANGLES]
+        class_angles = {name: value for name, value in self._initial.class_angles.items() if name not in self._classes}
+        for name in self._classes:
+            index = self.class_angles[name].GetSelection()
+            if index > 0:
+                class_angles[name] = angles[index - 1]
+
         return RoutingOptions(
             layers=layers,
+            angles=angles[self.angles.GetSelection()],
+            class_angles=class_angles,
+            net_angles=dict(self._net_angles),
             vias_allowed=self.vias_allowed.GetValue(),
             via_cost_mm=round(self.via_cost.GetValue(), 1),
             via_in_pad=self.via_in_pad.GetValue(),

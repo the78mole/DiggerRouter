@@ -26,7 +26,7 @@ use crate::model::Board;
 use crate::planes::{self, Copper, Plane};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::{BTreeMap, BinaryHeap, HashMap};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -37,6 +37,8 @@ const MARGIN: i64 = 1_000;
 const CELL: i64 = 1_000_000;
 /// Schräge Leiterbahnen in anderen Winkeln zerfallen in Stücke dieser Länge.
 const PIECE: i64 = 150_000;
+/// Jedes wievielte Stück einer neuen schrägen Leiterbahn der Suche Linien gibt.
+const LINE_EVERY: usize = 7;
 /// Größte Abweichung zwischen einem Bogen und seinen Sehnen.
 const ARC_ERROR_NM: f64 = 1_000.0;
 
@@ -171,10 +173,31 @@ pub struct Options {
     /// normal nutzbar und hat keine Vorzugsrichtung.
     pub layers: Vec<LayerOption>,
     pub vias: ViaOptions,
+    /// Winkel der Leiterbahnen (RK-002), mit Ausnahmen je Netzklasse und je
+    /// Netz. Das Netz geht vor der Netzklasse.
+    pub angles: Angles,
+    pub class_angles: BTreeMap<String, Angles>,
+    pub net_angles: BTreeMap<String, Angles>,
     /// Netzklassen, deren Netze der Kern nicht routet (RK-043).
     pub exclude_classes: Vec<String>,
     /// Netzklassen mit Vorrang: Ihre Netze routet der Kern zuerst (RK-042).
     pub priority_classes: Vec<String>,
+}
+
+/// In welchen Winkeln der Kern Leiterbahnen verlegt (RK-002).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum Angles {
+    /// In Schritten von 45°.
+    #[default]
+    #[serde(rename = "45")]
+    Octilinear,
+    /// Nur waagrecht und senkrecht.
+    #[serde(rename = "90")]
+    Right,
+    /// In beliebigen Winkeln: Der Kern sucht in 45°-Schritten und zieht den
+    /// Weg danach gerade, wo nichts im Weg ist.
+    #[serde(rename = "any")]
+    Any,
 }
 
 /// Wie der Kern eine Lage nutzen darf.
@@ -241,6 +264,9 @@ impl Default for Options {
             time_limit_ms: None,
             layers: Vec::new(),
             vias: ViaOptions::default(),
+            angles: Angles::default(),
+            class_angles: BTreeMap::new(),
+            net_angles: BTreeMap::new(),
             exclude_classes: Vec::new(),
             priority_classes: Vec::new(),
         }
@@ -395,6 +421,37 @@ impl Oct {
         }
         from < to && from < 2 * n && to > 0
     }
+
+    /// Läuft die Strecke von `a` nach `b` durch das Innere? Für Strecken in
+    /// beliebigem Winkel, mit Brüchen gerechnet und damit ohne Rundung.
+    fn crossed_by(&self, a: Pt, b: Pt) -> bool {
+        let (ca, cb) = (coords(a), coords(b));
+        // Offenes Intervall des Streckenanteils im Inneren, als Brüche.
+        let (mut from, mut to) = ((0i128, 1i128), (1i128, 1i128));
+        for i in 0..4 {
+            let d = (cb[i] - ca[i]) as i128;
+            if d == 0 {
+                if ca[i] <= self.lo[i] || ca[i] >= self.hi[i] {
+                    return false;
+                }
+                continue;
+            }
+            // Eintritt und Austritt als Brüche mit positivem Nenner.
+            let (lo, hi) = ((self.lo[i] - ca[i]) as i128, (self.hi[i] - ca[i]) as i128);
+            let (enter, leave) = if d > 0 {
+                ((lo, d), (hi, d))
+            } else {
+                ((-hi, -d), (-lo, -d))
+            };
+            if enter.0 * from.1 > from.0 * enter.1 {
+                from = enter;
+            }
+            if leave.0 * to.1 < to.0 * leave.1 {
+                to = leave;
+            }
+        }
+        from.0 * to.1 < to.0 * from.1
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -505,6 +562,7 @@ struct Params {
     width: i64,
     via_diameter: i64,
     via_drill: i64,
+    angles: Angles,
 }
 
 #[derive(Default)]
@@ -547,6 +605,8 @@ struct World {
     bounds: Option<BBox>,
     /// Vias dürfen in SMD-Pads des eigenen Netzes sitzen (RK-016).
     via_in_pad: bool,
+    /// Hindernisse, die der Suche keine Linien geben.
+    quiet: std::collections::BTreeSet<u32>,
 }
 
 impl World {
@@ -576,6 +636,14 @@ impl World {
         self.obstacles.push(obstacle);
     }
 
+    /// Wie `add`, aber ohne eigene Linien für die Suche. Eine schräge
+    /// Leiterbahn zerfällt in viele kurze Stücke. Bildete jedes davon Linien,
+    /// wüchse die Suche um ein Vielfaches, ohne bessere Wege zu finden.
+    fn add_quiet(&mut self, obstacle: Obstacle) {
+        self.quiet.insert(self.obstacles.len() as u32);
+        self.add(obstacle);
+    }
+
     /// Nimmt alle Hindernisse ab der Nummer `len` wieder heraus.
     fn truncate(&mut self, len: usize) {
         for ids in self.grid.values_mut() {
@@ -584,6 +652,7 @@ impl World {
             }
         }
         self.obstacles.truncate(len);
+        self.quiet.retain(|&id| (id as usize) < len);
     }
 
     fn clearance_to(&self, obstacle: &Obstacle, p: &Params) -> i64 {
@@ -652,6 +721,26 @@ impl World {
                 }
                 if let Some(d) = self.track_reach(obstacle, p) {
                     if obstacle.oct.inflated(d).hit_by(c, rate, n) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// Wie `track_blocked`, für eine Strecke in beliebigem Winkel.
+    fn segment_blocked(&self, p: &Params, layer: usize, a: Pt, b: Pt) -> bool {
+        let bbox = BBox::of_points([a, b]).expect("zwei Punkte");
+        let bit = 1u32 << layer;
+        for cell in self.cells(bbox) {
+            for &id in cell {
+                let obstacle = &self.obstacles[id as usize];
+                if obstacle.layers & bit == 0 {
+                    continue;
+                }
+                if let Some(d) = self.track_reach(obstacle, p) {
+                    if obstacle.oct.inflated(d).crossed_by(a, b) {
                         return true;
                     }
                 }
@@ -880,6 +969,7 @@ fn net_params(board: &Board) -> Nets {
             width: pick(|c| c.track_width, DEFAULT_TRACK_WIDTH).max(rules.min_track_width),
             via_diameter,
             via_drill: pick(|c| c.via_drill, DEFAULT_VIA_DRILL),
+            angles: Angles::default(),
         }
     };
     let mut nets = Nets {
@@ -939,6 +1029,7 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
         layer_count,
         bounds: None,
         via_in_pad: false,
+        quiet: Default::default(),
     };
     let net_id = |name: &str| {
         if name.is_empty() {
@@ -1244,7 +1335,10 @@ impl<'a> Search<'a> {
         local: i64,
     ) -> Search<'a> {
         let mut lines: [Vec<Line>; 4] = Default::default();
-        for obstacle in &world.obstacles {
+        for (id, obstacle) in world.obstacles.iter().enumerate() {
+            if world.quiet.contains(&(id as u32)) {
+                continue;
+            }
             // Mit Vias zählen auch die Linien, auf denen ein Via gerade noch
             // Platz hat. Sonst fände die Suche in engen Lagen keine Stelle.
             let via = if allow_via {
@@ -1543,7 +1637,7 @@ impl<'a> Search<'a> {
                     continue;
                 }
                 let per = self.tune.rate[layer][k];
-                if per == 0 {
+                if per == 0 || (k % 2 == 1 && self.params.angles == Angles::Right) {
                     continue;
                 }
                 let bend = if dir == NO_DIR {
@@ -2235,7 +2329,10 @@ impl<'a> Router<'a> {
             );
             match search.run(from, allow_via, budget, &stop) {
                 Outcome::Found(path) => {
-                    let path = trim(path, all_sources, &all_goals);
+                    let mut path = trim(path, all_sources, &all_goals);
+                    if params.angles == Angles::Any {
+                        path = self.straighten(tune, params, path, all_sources, &all_goals);
+                    }
                     let (end, layer) = *path.last().expect("ein Weg hat ein Ende");
                     let other = |i: &usize| *i != source;
                     let reached = (0..parts.len())
@@ -2267,6 +2364,67 @@ impl<'a> Router<'a> {
             }
         }
         Err(stuck)
+    }
+
+    /// Zieht den Weg gerade (RK-002, beliebige Winkel): Zwischen zwei
+    /// Punkten derselben Lage fällt weg, was eine freie gerade Strecke
+    /// überbrückt.
+    ///
+    /// Ein Anschlusspunkt mit fester Austrittsrichtung behält sein erstes
+    /// Stück (RK-010). Auf einer Lage mit Vorzugsrichtung bleibt der Weg,
+    /// wie die Suche ihn gefunden hat: Dort hat die Richtung Vorrang.
+    fn straighten(
+        &self,
+        tune: &Tune,
+        params: Params,
+        path: Vec<(Pt, usize)>,
+        sources: &[Anchor],
+        goals: &[Anchor],
+    ) -> Vec<(Pt, usize)> {
+        let fixed = |anchors: &[Anchor], (at, layer): (Pt, usize)| {
+            let mut here = anchors
+                .iter()
+                .filter(|a| a.at == at && a.layers & 1 << layer != 0)
+                .peekable();
+            here.peek().is_some() && here.all(|a| a.dirs != ANY)
+        };
+        let last = path.len() - 1;
+        let (keep_start, keep_end) = (fixed(sources, path[0]), fixed(goals, path[last]));
+        let mut out: Vec<(Pt, usize)> = Vec::with_capacity(path.len());
+        let mut begin = 0;
+        while begin <= last {
+            let layer = path[begin].1;
+            let mut end = begin;
+            while end < last && path[end + 1].1 == layer {
+                end += 1;
+            }
+            let rates = tune.rate[layer];
+            let directed = rates[0] != rates[2];
+            // Erster und letzter Punkt, zwischen denen gekürzt werden darf.
+            let lo = begin + usize::from(keep_start && begin == 0);
+            let hi = end - usize::from(keep_end && end == last && end > begin);
+            if directed || lo >= hi {
+                out.extend_from_slice(&path[begin..=end]);
+            } else {
+                out.extend_from_slice(&path[begin..=lo]);
+                let mut at = lo;
+                while at < hi {
+                    let next = (at + 2..=hi)
+                        .rev()
+                        .find(|&j| {
+                            !self
+                                .world
+                                .segment_blocked(&params, layer, path[at].0, path[j].0)
+                        })
+                        .unwrap_or(at + 1);
+                    out.push(path[next]);
+                    at = next;
+                }
+                out.extend_from_slice(&path[hi + 1..=end]);
+            }
+            begin = end + 1;
+        }
+        out
     }
 
     /// Das Kupfer des Wegs, das die Insel `i` beim Füllen ausspart.
@@ -2473,13 +2631,14 @@ impl<'a> Router<'a> {
                 });
                 continue;
             }
-            let direction = ((b.x - a.x).signum(), (b.y - a.y).signum());
+            // Nur Stücke derselben Geraden und Richtung verschmelzen.
+            let straight = |start: Pt, end: Pt| {
+                let (ux, uy) = ((end.x - start.x) as i128, (end.y - start.y) as i128);
+                let (vx, vy) = ((b.x - a.x) as i128, (b.y - a.y) as i128);
+                ux * vy == uy * vx && ux * vx + uy * vy > 0
+            };
             match &mut run {
-                Some((start, end, layer))
-                    if *layer == la
-                        && ((end.x - start.x).signum(), (end.y - start.y).signum())
-                            == direction =>
-                {
+                Some((start, end, layer)) if *layer == la && straight(*start, *end) => {
                     *end = b;
                 }
                 _ => {
@@ -2499,12 +2658,24 @@ impl<'a> Router<'a> {
                 end,
                 width: params.width,
             });
-            self.world.add(Obstacle {
-                oct: Oct::capsule(start, end, params.width / 2 + params.width % 2),
-                layers: 1 << layer,
-                net: params.net,
-                kind: Kind::Copper,
-            });
+            let mut octs = Vec::new();
+            capsules(start, end, params.width / 2 + params.width % 2, &mut octs);
+            // Von den Stücken einer schrägen Leiterbahn bildet nur etwa
+            // jedes Millimeter eines Linien, und die beiden Enden.
+            let last = octs.len() - 1;
+            for (i, oct) in octs.into_iter().enumerate() {
+                let obstacle = Obstacle {
+                    oct,
+                    layers: 1 << layer,
+                    net: params.net,
+                    kind: Kind::Copper,
+                };
+                if i % LINE_EVERY == 0 || i == last {
+                    self.world.add(obstacle);
+                } else {
+                    self.world.add_quiet(obstacle);
+                }
+            }
         }
         (anchors, tracks, vias)
     }
@@ -2853,7 +3024,16 @@ pub fn route_nets_with(
     for name in names {
         let slot = match (copper.remove(name), nets.ids.get(name)) {
             (Some(items), Some(&id)) if !board.layers.is_empty() => {
-                let params = nets.params[id as usize];
+                let angles = options
+                    .net_angles
+                    .get(name)
+                    .or_else(|| options.class_angles.get(class_of(name)))
+                    .copied()
+                    .unwrap_or(options.angles);
+                let params = Params {
+                    angles,
+                    ..nets.params[id as usize]
+                };
                 if params.via_drill >= params.via_diameter {
                     return Err(ModelError::InvalidVia {
                         net: name.clone(),

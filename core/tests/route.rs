@@ -1771,3 +1771,146 @@ fn class_with_priority_comes_first() {
     let order: Vec<&str> = events.iter().map(|e| e["net"].as_str().unwrap()).collect();
     assert_eq!(order, ["A", "B", "C"]);
 }
+
+// ---------------------------------------------------------------------------
+// Winkel der Leiterbahnen (RK-002)
+
+/// Ist jede neue Leiterbahn waagrecht, senkrecht oder (wenn erlaubt) unter 45°?
+fn all_tracks(result: &Value, allowed: impl Fn(f64, f64) -> bool) -> bool {
+    result["tracks"].as_array().unwrap().iter().all(|t| {
+        let (a, b) = (point(&t["start"]), point(&t["end"]));
+        allowed((b.0 - a.0).abs(), (b.1 - a.1).abs())
+    })
+}
+
+/// Zwei Pads schräg zueinander, 10 mm und 4 mm auseinander.
+fn slanted() -> Value {
+    board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 4 * MM, "F.Cu"),
+            pad("R3.1", "P", 0, 10 * MM, "F.Cu"),
+            pad("R4.1", "P", 10 * MM, 14 * MM, "F.Cu"),
+        ],
+        vec![],
+    )
+}
+
+#[test]
+fn right_angles_use_no_diagonal() {
+    let b = slanted();
+    let (usual, _) = route_with(&b, &["A"], json!({}), None);
+    assert!(!all_tracks(&usual, |dx, dy| dx == 0.0 || dy == 0.0));
+    assert!(all_tracks(&usual, |dx, dy| dx == 0.0
+        || dy == 0.0
+        || dx == dy));
+
+    let (result, _) = route_with(&b, &["A"], json!({"angles": "90"}), None);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert!(
+        all_tracks(&result, |dx, dy| dx == 0.0 || dy == 0.0),
+        "{}",
+        result["tracks"]
+    );
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+}
+
+#[test]
+fn any_angle_takes_the_straight_line() {
+    let b = slanted();
+    let (result, _) = route_with(&b, &["A"], json!({"angles": "any"}), None);
+    assert_eq!(result["nets"][0]["complete"], true);
+    let tracks = result["tracks"].as_array().unwrap();
+    assert_eq!(tracks.len(), 1, "{tracks:?}");
+    assert_eq!(tracks[0]["start"], json!([0, 0]));
+    assert_eq!(tracks[0]["end"], json!([10 * MM, 4 * MM]));
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+}
+
+#[test]
+fn any_angle_keeps_the_clearance() {
+    // Ein fremdes Pad liegt genau auf der geraden Linie. Später verlegte
+    // Netze halten auch zu den schrägen Leiterbahnen Abstand.
+    let mut b = slanted();
+    b["pads"]
+        .as_array_mut()
+        .unwrap()
+        .push(pad("R5.1", "B", 5 * MM, 2 * MM, "F.Cu"));
+    b["pads"]
+        .as_array_mut()
+        .unwrap()
+        .push(pad("R6.1", "B", 5 * MM, -4 * MM, "F.Cu"));
+    let (result, _) = route_with(&b, &["A", "B"], json!({"angles": "any"}), None);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert_eq!(result["nets"][1]["complete"], true);
+    assert!(!all_tracks(&result, |dx, dy| dx == 0.0
+        || dy == 0.0
+        || dx == dy));
+    assert_clear(&b, &result);
+    let (octilinear, _) = route_with(&b, &["A", "B"], json!({}), None);
+    assert!(length(&result) < length(&octilinear));
+}
+
+#[test]
+fn angles_can_differ_by_class_and_net() {
+    // Das Netz geht vor der Netzklasse, die Netzklasse vor der Vorgabe.
+    let b = slanted();
+    let options = json!({
+        "angles": "any",
+        "class_angles": {"Power": "90", "Default": "90"},
+        "net_angles": {"A": "45"}
+    });
+    let (result, _) = route_with(&b, &["A", "P"], options, None);
+    let of = |net: &str| {
+        let tracks: Vec<Value> = result["tracks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t["net"] == net)
+            .cloned()
+            .collect();
+        json!({"tracks": tracks})
+    };
+    assert!(all_tracks(&of("P"), |dx, dy| dx == 0.0 || dy == 0.0));
+    assert!(all_tracks(&of("A"), |dx, dy| dx == 0.0
+        || dy == 0.0
+        || dx == dy));
+    assert!(!all_tracks(&of("A"), |dx, dy| dx == 0.0 || dy == 0.0));
+}
+
+#[test]
+fn any_angle_still_leaves_a_long_pad_through_a_short_side() {
+    // RK-010 gilt auch für gerade gezogene Wege.
+    let b = board(
+        &["F.Cu"],
+        vec![
+            pad_of("U1.1", "A", 0, 0, 6 * MM / 10, 2 * MM, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 3 * MM, "F.Cu"),
+        ],
+        vec![],
+    );
+    let (result, _) = route_with(&b, &["A"], json!({"angles": "any"}), None);
+    assert_eq!(result["nets"][0]["complete"], true);
+    let (x, y) = (0.3 * MM as f64, 0.99 * MM as f64);
+    assert!(!crosses(&result, (x, -y), (x, y)), "{}", result["tracks"]);
+    assert!(!crosses(&result, (-x, -y), (-x, y)), "{}", result["tracks"]);
+    assert!(!all_tracks(&result, |dx, dy| dx == 0.0
+        || dy == 0.0
+        || dx == dy));
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+}
+
+#[test]
+fn layer_with_a_direction_is_not_straightened() {
+    let b = slanted();
+    let options = json!({
+        "angles": "any",
+        "layers": [{"name": "F.Cu", "direction": "horizontal"}]
+    });
+    let (result, _) = route_with(&b, &["A"], options, None);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert!(all_tracks(&result, |dx, dy| dx == 0.0
+        || dy == 0.0
+        || dx == dy));
+}
