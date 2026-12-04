@@ -18,7 +18,9 @@ Jede Systemanforderung verweist mit einer `Parent`-Relation auf die
 Nutzeranforderung, aus der sie folgt.
 
 Das Feld `STATUS` zeigt den Stand einer Anforderung: `Vorschlag`, `Abgestimmt`,
-`Umgesetzt` oder `Verifiziert`. Das Feld `AUSBAUSTUFE` hat den Wert `Basis`, wenn eine Anforderung
+`Umgesetzt` oder `Verifiziert`. `Umgesetzt` heißt, dass der Code auf `main` die ganze Aussage
+erfüllt, `Verifiziert`, dass ein automatischer Test sie nachweist. Jeder Pull Request zieht den
+Status der Anforderungen nach, die er betrifft (siehe [CONTRIBUTING.md](../CONTRIBUTING.md#anforderungen)). Das Feld `AUSBAUSTUFE` hat den Wert `Basis`, wenn eine Anforderung
 zum ersten Umfang gehört, sonst `Später`. Jede Anforderung trägt den Wert ausdrücklich, damit die
 Auswahl-Statistik sie zählt. Das Feld `HERKUNFT` nennt die Quelle, aus der eine
 Anforderung abgeleitet ist. Ein bestätigter Vorschlag aus

@@ -26,7 +26,7 @@ Das Fenster verhält sich wie das DRC-Fenster von KiCad.
 [REQUIREMENT]
 MID: 10b36cb18dbf4f16966614600d40e5c1
 UID: SIG-001
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Nicht-modales Fenster
 STATEMENT: >>>
@@ -39,7 +39,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: b296a30855b84beeae1c8d9e3ed1a424
 UID: SIG-002
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Fenster bleibt offen
 STATEMENT: >>>
@@ -52,7 +52,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: c4928af8f7774094ab08ed4a4d0afe7e
 UID: SIG-003
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Frei verschiebbar
 STATEMENT: >>>
@@ -65,7 +65,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: a03ac20179fa44fbac106aadeeb9c3e5
 UID: SIG-004
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Laufende Aktualisierung
 STATEMENT: >>>
@@ -96,7 +96,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: c55bf87b6b5d4a7ab89cc4370a075a60
 UID: SIG-006
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Bedienbarkeit während des Routings
 STATEMENT: >>>
@@ -115,7 +115,7 @@ TITLE: Inhalt der Liste
 [REQUIREMENT]
 MID: 8af4eb4ebbf14a5c8b851074410376b5
 UID: SIG-010
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Eine Zeile je Netz
 STATEMENT: >>>
@@ -128,7 +128,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 27daa363e2164e2481807f8e80d17be3
 UID: SIG-011
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Netze mit nur einem Endpunkt
 STATEMENT: >>>
@@ -144,7 +144,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 2f1a3443c94b46f7b82fadd4274e04ca
 UID: SIG-012
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Häkchen
 STATEMENT: >>>
@@ -157,7 +157,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 108880a8a7e446efb492b1ffff16f31c
 UID: SIG-013
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Name
 STATEMENT: >>>
@@ -170,7 +170,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 416501fb50504e66a96b0b6417075a82
 UID: SIG-014
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Verbundene Endpunkte
 STATEMENT: >>>
@@ -189,7 +189,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: e1f8c00d88f64e6aa61f550fb6dbc4b3
 UID: SIG-015
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Fortschrittsbalken
 STATEMENT: >>>
@@ -202,7 +202,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: ed8a3056917d4394b3c1b4487c2b4013
 UID: SIG-016
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Beschriftung des Fortschrittsbalkens
 STATEMENT: >>>
@@ -215,7 +215,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 8a514f75e47c4fab8d04824e69dbf48c
 UID: SIG-017
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Farben aus KiCad
 STATEMENT: >>>
@@ -228,7 +228,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 11600b23bfa54b1f8f87b454d25fc6af
 UID: SIG-018
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Hervorhebung nach Routing-Stand
 STATEMENT: >>>
@@ -241,7 +241,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: ab4121b2628b4ecfa16d642a368c8271
 UID: SIG-019
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Minimale Länge
 STATEMENT: >>>
@@ -254,7 +254,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: e0ce5fab5f0a4d3a9d9b07cfb0d61ff0
 UID: SIG-020
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Geroutete Länge
 STATEMENT: >>>
@@ -267,7 +267,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: ba8723687dfe48508a4cdba72087d8b9
 UID: SIG-021
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Knopf "routen" je Zeile
 STATEMENT: >>>
@@ -280,7 +280,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: e1d7b83a170243dba96e3b1572fa66f4
 UID: SIG-022
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Knopf "auflösen" je Zeile
 STATEMENT: >>>
@@ -299,7 +299,7 @@ TITLE: Sortieren, Suchen und Markieren
 [REQUIREMENT]
 MID: d01303ef46e14a6ea699352d77a5632a
 UID: SIG-030
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Sortieren nach Name
 STATEMENT: >>>
@@ -312,7 +312,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: d3c5915f052d49ab8a2add2db30dada2
 UID: SIG-031
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Sortieren nach Vollständigkeit
 STATEMENT: >>>
@@ -325,7 +325,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 2ca680bdd90e4239b3442e77aac523cc
 UID: SIG-032
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Suchfeld
 STATEMENT: >>>
@@ -338,7 +338,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 1eef028ea07c444bad65bbb315cbb075
 UID: SIG-033
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Knopf "alle auswählen"
 STATEMENT: >>>
@@ -351,7 +351,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 8c33d4b2c4534b779dfe4f92cdd3f759
 UID: SIG-034
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Knopf "keine auswählen"
 STATEMENT: >>>
@@ -364,7 +364,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 98a056fd43f347b7942ce7d00f5b3429
 UID: SIG-035
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Markierte Netze routen
 STATEMENT: >>>
@@ -377,7 +377,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: d5af836c3fc6461d826bcc532bdacabf
 UID: SIG-036
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Markierte Netze auflösen
 STATEMENT: >>>

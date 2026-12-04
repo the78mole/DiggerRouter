@@ -20,7 +20,7 @@ TITLE: Routen
 [REQUIREMENT]
 MID: d0a357c8292e4ceeadb3e62089e6c768
 UID: RTE-001
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Routen ergänzt nur
 STATEMENT: >>>
@@ -33,7 +33,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: af8177b4009546f2a13d9e123d31b358
 UID: RTE-002
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Teilweise geroutete Netze fertig routen
 STATEMENT: >>>
@@ -46,7 +46,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: c31fede7e61944f482a6e091298bbb58
 UID: RTE-005
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Design Rules einhalten
 STATEMENT: >>>
@@ -59,7 +59,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 05fb2ef8762749d0827b3d56ec6d4dc1
 UID: RTE-006
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Meldung bei unvollständigem Routing
 STATEMENT: >>>
@@ -78,7 +78,7 @@ TITLE: Auflösen
 [REQUIREMENT]
 MID: aedbd5280bdf430396e9860c13a6a2f0
 UID: RTE-003
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Auflösen löscht das gesamte Routing
 STATEMENT: >>>
@@ -91,7 +91,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: b178b0d8489d4b2bb60984fb11e0b159
 UID: RTE-004
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Auflösen löscht auch manuelle und gesperrte Elemente
 STATEMENT: >>>
@@ -104,7 +104,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: c1b50f709d7848f485c444ed63d008ee
 UID: RTE-007
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Rückfrage vor dem Löschen gesperrter Elemente
 STATEMENT: >>>
@@ -126,7 +126,7 @@ TITLE: Verbindungsstand
 [REQUIREMENT]
 MID: ce95d22a2c1d416aba6cac8c86fb132e
 UID: RTE-010
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Endpunkte eines Netzes
 STATEMENT: >>>
@@ -139,7 +139,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 9b548570d3814f59960635c0edaa9a5a
 UID: RTE-011
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Verbindung über Kupferflächen
 STATEMENT: >>>
@@ -155,7 +155,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 6efa95e19f5c46df91e5b5a97db0d876
 UID: RTE-012
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Zahl der verbundenen Endpunkte
 STATEMENT: >>>
@@ -182,7 +182,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 9826af9a33e34eec9e4a19d8b0885d34
 UID: RTE-014
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Angefangene Verbindung
 STATEMENT: >>>
@@ -202,7 +202,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 7a10bb450f6341bdb9b20a141cbaa735
 UID: RTE-013
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Routing-Stand eines Netzes
 STATEMENT: >>>
@@ -221,7 +221,7 @@ TITLE: Lagen
 [REQUIREMENT]
 MID: b928feda6a30409b97f8b10840afe3dd
 UID: RTE-020
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Lagen ausschließen
 STATEMENT: >>>
@@ -234,7 +234,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 09fd5a29355a405881e1d05ea753fb11
 UID: RTE-021
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Lagen meiden
 STATEMENT: >>>
@@ -250,7 +250,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: bbc19a0c9b43403cb9859ec6ca99e7a9
 UID: RTE-022
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Lagen bevorzugen
 STATEMENT: >>>
@@ -263,7 +263,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 0e0ae00e20eb490c8a7bae3c395f48de
 UID: RTE-023
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Vorzugsrichtung je Lage
 STATEMENT: >>>
@@ -374,7 +374,7 @@ TITLE: Rückgängig und Abbruch
 [REQUIREMENT]
 MID: efabffff8e2c40b9bc3019ecbab6cb13
 UID: RTE-040
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Ein Undo-Schritt je Aktion
 STATEMENT: >>>
@@ -387,7 +387,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: a3da519c7c7e442792d837c193a8dec7
 UID: RTE-041
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Routing abbrechen
 STATEMENT: >>>
@@ -400,7 +400,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 666ccad77eda40b49edeebbf6565e7d6
 UID: RTE-042
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Rückfrage beim Abbruch
 STATEMENT: >>>

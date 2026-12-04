@@ -98,6 +98,17 @@ Browser.
 
 - Nenne im Pull Request die UIDs der Anforderungen, die er umsetzt oder
   berührt (zum Beispiel `RK-030`, `SIG-004`).
+- **Pflege den `STATUS` der betroffenen Anforderungen im selben Pull
+  Request.** Die
+  [Statistik](https://the78mole.github.io/DiggerRouter/choice_statistics.html)
+  zeigt sonst einen Stand, der nicht zum Code passt.
+  - `Umgesetzt`: Der Code auf `main` erfüllt nach dem Merge die ganze Aussage.
+    Ist nur ein Teil erfüllt, bleibt die Anforderung `Abgestimmt`, und der
+    Pull Request nennt, was fehlt.
+  - `Verifiziert`: Ein automatischer Test im Repository weist die Aussage
+    nach. Nenne den Test im Pull Request.
+  - Erfüllt eine Änderung eine Anforderung nicht mehr, geht der Status
+    zurück auf `Abgestimmt`.
 - Verhalten, das keine Anforderung deckt, braucht zuerst eine Anforderung.
   Neue Anforderungen beginnen mit dem Status `Vorschlag`. Bist du unsicher, in
   welches Dokument sie gehört, nimm `06_vorschlaege.sdoc`.
