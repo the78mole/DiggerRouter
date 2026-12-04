@@ -44,7 +44,7 @@ TITLE: Wegsuche und Geometrie
 [REQUIREMENT]
 MID: 117efcdc95fa4ef5b590d0fe1ab5af95
 UID: RK-001
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Routing ohne Raster
 STATEMENT: >>>
@@ -98,7 +98,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: a05f021834f242ea87693fd7befad53f
 UID: RK-003
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Wegwahl nach Kosten
 STATEMENT: >>>
@@ -116,7 +116,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: be7e322e95954719a4674cb0bbc3e865
 UID: RK-004
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Anschluss an beliebiges Kupfer des Netzes
 STATEMENT: >>>
@@ -137,7 +137,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 8568f28f1ade4d3eac75a7e161ceaa0e
 UID: RK-005
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Keine Verletzung durch Rundung
 STATEMENT: >>>
@@ -178,7 +178,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 3d93660727c446abbe1c61827e31b5f8
 UID: RK-011
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Verjüngung am Pad
 STATEMENT: >>>
@@ -196,7 +196,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 5b9c99cb3fb2458e90fed9703c75f320
 UID: RK-012
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Direkte Verbindung vor Via
 STATEMENT: >>>
@@ -247,7 +247,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 45886b106c9d4be7a54ac51b0eb06240
 UID: RK-015
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Gerader Austritt bei engem Pinabstand
 STATEMENT: >>>
@@ -266,7 +266,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 030f8d6b5682471ca551f47a987472a4
 UID: RK-016
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Via im Pad
 STATEMENT: >>>
@@ -285,7 +285,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: e52281e234364fd5a8916c50b3ba841c
 UID: RK-017
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Durchsteck-Pads als Lagenwechsel
 STATEMENT: >>>
@@ -319,7 +319,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 0532b0a882fa4b418e6ffe7d9be0c750
 UID: RK-019
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Pads am Platinenrand
 STATEMENT: >>>
@@ -389,7 +389,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 86145cb7d85945458f2fd8a46717199c
 UID: RK-091
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Hinweis zu den Kosten eines Vias
 STATEMENT: >>>
@@ -408,7 +408,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 22b6fa4e9fee44bc8061e10f05c2f9ce
 UID: RK-023
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Abstand zwischen Bohrungen
 STATEMENT: >>>
@@ -427,7 +427,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: cc66f9d4453d47cf80e5d59618b1551f
 UID: RK-024
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Routing ohne Vias
 STATEMENT: >>>
@@ -465,7 +465,7 @@ TITLE: Sperrflächen, Platinenrand und Kupferflächen
 [REQUIREMENT]
 MID: 00021f609540454b837e5cf29fa3f112
 UID: RK-030
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Sperrflächen
 STATEMENT: >>>
@@ -481,7 +481,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 38542bc3669e4ee48f2c2ab38d064cdb
 UID: RK-031
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Abstand zum Platinenrand
 STATEMENT: >>>
@@ -497,7 +497,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 097ca17e44834a7d99749d78aea3677d
 UID: RK-032
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Anschluss an eine Kupferfläche
 STATEMENT: >>>
@@ -535,7 +535,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 1c4ec806cf924d399a78864e8355c402
 UID: RK-034
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Kupferflächen nicht zerteilen
 STATEMENT: >>>
@@ -610,7 +610,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: de50341522f94bd5b6852b04e1e3d985
 UID: RK-041
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Abstände zwischen Netzklassen
 STATEMENT: >>>
@@ -645,7 +645,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: d752f589a3dc4462997f13d223c1c4d4
 UID: RK-043
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Netzklassen ausschließen
 STATEMENT: >>>
@@ -765,7 +765,7 @@ TITLE: Ablauf: Durchgänge, Auflösen, Schieben
 [REQUIREMENT]
 MID: 337d3814979f4566a4de7fc9acea4cb0
 UID: RK-050
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Mehrere Durchgänge
 STATEMENT: >>>
@@ -1239,7 +1239,7 @@ TITLE: Ende, Abbruch und Fehlerfälle
 [REQUIREMENT]
 MID: 4650ef1ee4f8408daca597d03dee3c3d
 UID: RK-070
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Ende des Routings
 STATEMENT: >>>
@@ -1265,7 +1265,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: d35ede184bc346969e0676f3a1fc7061
 UID: RK-071
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Bestes Zwischenergebnis
 STATEMENT: >>>
@@ -1284,7 +1284,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 8d0aa6059b694bec9f959d1c86440077
 UID: RK-072
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Bericht über offene Verbindungen
 STATEMENT: >>>
@@ -1300,7 +1300,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 898ec0742b1747329aaf4b14f82b5d98
 UID: RK-073
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Wiederholte Fehlschläge
 STATEMENT: >>>
@@ -1336,7 +1336,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: f1b8f80c25584d1cb9e65811fc8fa955
 UID: RK-075
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Vergleichbares Ergebnis bei gleicher Eingabe
 STATEMENT: >>>

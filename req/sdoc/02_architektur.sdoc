@@ -16,7 +16,7 @@ IMPORT_FROM_FILE: @diggerrouter
 [REQUIREMENT]
 MID: f4897cb281c442b2a867cd0a329de702
 UID: ARCH-001
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Anbindung über die IPC-API
 STATEMENT: >>>
@@ -32,7 +32,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 800bacf6dd094d59acc80367567034a7
 UID: ARCH-002
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Plugin in Python
 STATEMENT: >>>
@@ -45,7 +45,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: da21bbf77afc421fae817b65c7c2f616
 UID: ARCH-003
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Routing-Kern in Rust
 STATEMENT: >>>
@@ -61,7 +61,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 2cee74dd30d2488e92723ff9267a4fe4
 UID: ARCH-004
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Umfang des Routings
 STATEMENT: >>>
@@ -74,7 +74,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 21cd9107710a409fac1392f85c2f9397
 UID: ARCH-005
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Eigener Prozess bleibt unsichtbar
 STATEMENT: >>>
@@ -92,7 +92,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 30031ef7959d44f5b97df121389ae0d2
 UID: ARCH-006
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Zielversion KiCad 10
 STATEMENT: >>>
@@ -160,7 +160,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: c95dfa9b253a4e53ab062dfd94bdc38c
 UID: ARCH-010
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Vorgaben je Netz im Datenmodell
 STATEMENT: >>>
@@ -178,7 +178,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 8b27c446516e42b58f74a4642c66909e
 UID: ARCH-011
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Rollen von Bauteilen im Datenmodell
 STATEMENT: >>>

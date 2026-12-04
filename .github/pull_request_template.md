@@ -17,7 +17,12 @@ Issue: #
 
 ## Anforderungen
 
-<!-- UIDs der umgesetzten oder berührten Anforderungen, z. B. RK-030, SIG-004. "Keine" ist in Ordnung. -->
+<!--
+UIDs der umgesetzten oder berührten Anforderungen, z. B. RK-030, SIG-004.
+"Keine" ist in Ordnung. Zu jeder UID der neue STATUS: Umgesetzt (ganze Aussage
+erfüllt), Verifiziert (mit Name des Tests) oder weiter Abgestimmt (mit dem,
+was fehlt). Neue Anforderungen beginnen mit Vorschlag.
+-->
 
 ## Screenshot
 
@@ -41,6 +46,7 @@ Sinnvoll auch bei Änderungen an der Oberfläche. Sonst den Abschnitt löschen.
 ## Checkliste
 
 - [ ] Der Diff enthält nur die Arbeit dieses Pull Requests, keine Build-Ausgaben und kein Aufräumen nebenbei.
+- [ ] Der `STATUS` der betroffenen Anforderungen in `req/sdoc` ist nachgezogen.
 - [ ] Neues Verhalten und neue Fehlerfälle haben Tests.
 - [ ] Das README ist angepasst, wenn sich das Verhalten für Nutzer ändert.
 - [ ] Änderungen am Protokoll zwischen Plugin und Kern sind auf beiden Seiten nachgezogen.
