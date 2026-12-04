@@ -23,7 +23,7 @@ from typing import Callable, Protocol
 import wx
 import wx.dataview as dv
 
-from . import actions, signal_list
+from . import actions, routing_options, signal_list
 from .actions import DissolveResult, RouteResult
 from .kicad_backend import BackendBusy, BackendNoBoard, BackendUnavailable
 from .kicad_theme import Theme
@@ -124,6 +124,9 @@ class Worker:
     def route(self, nets: list[str], board: object = None, cancel: threading.Event | None = None) -> None:
         self._jobs.put(lambda: self._route(list(nets), board, cancel))
 
+    def context(self) -> None:
+        self._jobs.put(self._context)
+
     def stop(self) -> None:
         """Wartet, bis die laufende Aufgabe beendet ist, und beendet den Thread."""
         self._stopped = True
@@ -156,6 +159,14 @@ class Worker:
             return
         board = getattr(self._backend, "board_name", None)
         self._deliver(self._window.on_refreshed, rows, time.monotonic() - started, board)
+
+    def _context(self) -> None:
+        try:
+            context = self._backend.routing_context()
+        except Exception as error:  # noqa: BLE001
+            self._deliver(self._window.on_context_failed, failure_from(error))
+            return
+        self._deliver(self._window.on_context, context)
 
     def _dissolve(self, nets: list[str], allow_locked: int) -> None:
         try:
@@ -494,6 +505,13 @@ class SignalListWindow(wx.Frame):
         self.on_top.SetValue(on_top)
         self.on_top.Bind(wx.EVT_CHECKBOX, lambda event: self._apply_on_top(self.on_top.GetValue()))
 
+        self.settings_button = wx.Button(panel, label="Einstellungen …")
+        self.settings_button.SetToolTip("Lagen, Vias, Netzklassen und Grenzen für das Routen dieser Platine.")
+        self.settings_button.Bind(wx.EVT_BUTTON, lambda event: self.open_settings())
+        #: Ohne Zugriff auf die Platine gibt es nichts einzustellen.
+        self._has_settings = hasattr(backend, "routing_context")
+        self._settings_pending = False
+
         self.list = dv.DataViewCtrl(panel, style=dv.DV_ROW_LINES | dv.DV_MULTIPLE)
         self.list.AssociateModel(self.model)
         self._columns: dict[int, dv.DataViewColumn] = {}
@@ -527,7 +545,8 @@ class SignalListWindow(wx.Frame):
 
         top = wx.BoxSizer(wx.HORIZONTAL)
         top.Add(self.search, 1, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
-        top.Add(self.on_top, 0, wx.ALIGN_CENTER_VERTICAL)
+        top.Add(self.on_top, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
+        top.Add(self.settings_button, 0, wx.ALIGN_CENTER_VERTICAL)
         bottom = wx.BoxSizer(wx.HORIZONTAL)
         bottom.Add(self.select_all, 0, wx.RIGHT, 6)
         bottom.Add(self.select_none, 0)
@@ -723,6 +742,52 @@ class SignalListWindow(wx.Frame):
         self.dissolve_checked.Enable(not self._busy and any(row.can_dissolve for row in checked))
         self.select_all.Enable(bool(self.table.visible))
         self.select_none.Enable(bool(checked))
+        self.settings_button.Enable(self._has_settings and not self._busy and not self._settings_pending)
+
+    def open_settings(self) -> None:
+        """Öffnet das Fenster "Einstellungen" für die offene Platine (UR-012)."""
+        if self._busy or self._settings_pending or not self._has_settings:
+            return
+        self._settings_pending = True
+        self._update_buttons()
+        self._worker.context()
+
+    def on_context(self, context) -> None:
+        self._settings_pending = False
+        self._update_buttons()
+        if context.path is None:
+            self._show_info(
+                "Einstellungen",
+                "Die Platine gehört zu keinem gespeicherten Projekt. "
+                "Bitte das Projekt in KiCad speichern, dann lassen sich Einstellungen dazu ablegen.",
+            )
+            return
+        options = self._edit_options(context)
+        if options is None:
+            return
+        try:
+            routing_options.save(context.path, options)
+        except OSError as error:
+            self._show_error("Einstellungen nicht gespeichert", f"{context.path}: {error}")
+            return
+        self._set_message(f"Einstellungen gespeichert in {context.path.name}. Sie gelten ab dem nächsten Routen.")
+
+    def on_context_failed(self, failure: Failure) -> None:
+        self._settings_pending = False
+        self._update_buttons()
+        self._show_error("Einstellungen nicht verfügbar", failure.message)
+
+    def _edit_options(self, context) -> routing_options.RoutingOptions | None:
+        """Zeigt das Fenster und liefert die Eingaben, ``None`` nach "Abbrechen"."""
+        from .settings_dialog import SettingsDialog
+
+        dialog = SettingsDialog(self, context.options, context.layers, context.classes)
+        try:
+            if dialog.ShowModal() != wx.ID_OK:
+                return None
+            return dialog.options()
+        finally:
+            dialog.Destroy()
 
     def route(self, names: list[str]) -> None:
         """Ergänzt die fehlenden Verbindungen der Netze (SIG-021)."""

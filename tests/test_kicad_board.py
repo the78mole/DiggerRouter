@@ -226,7 +226,8 @@ def test_kern_routet_ein_netz(core_path):
     result = core.route(board, ["A"], path=core_path)
     assert (result["end"], result["passes"]) == ("complete", 1)
     assert result["nets"] == [
-        {"name": "A", "found": True, "complete": True, "search_limit": False, "tracks": 1, "vias": 0, "open": []}
+        {"name": "A", "found": True, "complete": True, "search_limit": False, "tracks": 1, "vias": 0, "open": [],
+             "excluded": False}
     ]
     assert result["tracks"] == [
         {"net": "A", "layer": "F.Cu", "start": [0, 0], "end": [10 * MM, 0], "width": 300_000}

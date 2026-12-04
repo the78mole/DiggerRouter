@@ -134,6 +134,9 @@ pub struct NetReport {
     pub vias: usize,
     /// Verbindungen, die offen geblieben sind (RTE-006).
     pub open: Vec<OpenConnection>,
+    /// Die Netzklasse ist vom Routing ausgeschlossen (RK-043): Der Kern hat
+    /// das Netz nicht angefasst.
+    pub excluded: bool,
 }
 
 /// Warum das Routing geendet hat (RK-070).
@@ -164,6 +167,70 @@ pub struct Options {
     pub stagnation_passes: u32,
     /// Zeitlimit in Millisekunden, ohne Angabe keines.
     pub time_limit_ms: Option<u64>,
+    /// Vorgaben je Lage (RTE-020 bis RTE-023). Eine Lage ohne Eintrag ist
+    /// normal nutzbar und hat keine Vorzugsrichtung.
+    pub layers: Vec<LayerOption>,
+    pub vias: ViaOptions,
+    /// Netzklassen, deren Netze der Kern nicht routet (RK-043).
+    pub exclude_classes: Vec<String>,
+    /// Netzklassen mit Vorrang: Ihre Netze routet der Kern zuerst (RK-042).
+    pub priority_classes: Vec<String>,
+}
+
+/// Wie der Kern eine Lage nutzen darf.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Usage {
+    #[default]
+    Normal,
+    /// Leiterbahnen vorrangig hier (RTE-022).
+    Prefer,
+    /// Nur nutzen, wenn es ohne die Lage keine Verbindung gibt (RTE-021).
+    Avoid,
+    /// Keine Leiterbahn auf dieser Lage (RTE-020).
+    Exclude,
+}
+
+/// Vorzugsrichtung einer Lage (RTE-023).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    #[default]
+    None,
+    Horizontal,
+    Vertical,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct LayerOption {
+    pub name: String,
+    #[serde(default)]
+    pub usage: Usage,
+    #[serde(default)]
+    pub direction: Direction,
+}
+
+/// Einstellungen für Vias.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default)]
+pub struct ViaOptions {
+    /// Der Kern darf Vias setzen (RK-024).
+    pub allowed: bool,
+    /// Kosten eines durchgehenden Vias als Länge einer Leiterbahn in
+    /// Nanometern (RK-022): Ein Via lohnt sich, wenn es mehr Umweg spart.
+    pub cost: u64,
+    /// Ein Via darf in einem SMD-Pad des eigenen Netzes sitzen (RK-016).
+    pub in_pad: bool,
+}
+
+impl Default for ViaOptions {
+    fn default() -> ViaOptions {
+        ViaOptions {
+            allowed: true,
+            cost: VIA_COST,
+            in_pad: false,
+        }
+    }
 }
 
 impl Default for Options {
@@ -172,6 +239,10 @@ impl Default for Options {
             max_passes: 4,
             stagnation_passes: 1,
             time_limit_ms: None,
+            layers: Vec::new(),
+            vias: ViaOptions::default(),
+            exclude_classes: Vec::new(),
+            priority_classes: Vec::new(),
         }
     }
 }
@@ -352,6 +423,74 @@ struct Obstacle {
     kind: Kind,
 }
 
+/// Kosten der Suche, aus den Einstellungen des Laufs.
+struct Tune {
+    /// Kosten eines Schritts von 1 nm je Lage und Richtung, in
+    /// Zehntausendsteln. 0 sperrt die Lage für Leiterbahnen.
+    rate: Vec<[u64; 8]>,
+    via_cost: u64,
+}
+
+/// Aufschlag in Prozent für Lagen, die nicht bevorzugt sind, wenn es
+/// bevorzugte gibt (RTE-022).
+const OTHER_LAYER: u64 = 200;
+/// Aufschlag für eine Lage, die zu meiden ist, sobald sie doch nötig wird.
+const AVOIDED_LAYER: u64 = 400;
+/// Aufschlag quer zur Vorzugsrichtung und schräg zu ihr (RTE-023).
+const ACROSS: u64 = 200;
+const SLANTED: u64 = 150;
+
+impl Tune {
+    /// `relaxed`: Auch die Lagen, die zu meiden sind, sind nutzbar.
+    fn new(
+        count: usize,
+        usage: &[Usage],
+        direction: &[Direction],
+        via_cost: u64,
+        relaxed: bool,
+    ) -> Tune {
+        let preferred = usage.contains(&Usage::Prefer);
+        let rate = (0..count)
+            .map(|layer| {
+                let percent = match usage[layer] {
+                    Usage::Exclude => 0,
+                    Usage::Avoid if !relaxed => 0,
+                    Usage::Avoid => AVOIDED_LAYER,
+                    Usage::Normal if preferred => OTHER_LAYER,
+                    Usage::Normal | Usage::Prefer => 100,
+                };
+                let mut rates = [0; 8];
+                for (k, &(dx, dy)) in DIRS.iter().enumerate() {
+                    let across = match direction[layer] {
+                        Direction::None => 0,
+                        Direction::Horizontal => dy,
+                        Direction::Vertical => dx,
+                    };
+                    let slanted = dx != 0 && dy != 0;
+                    let turn = match (across != 0, slanted) {
+                        (false, _) => 100,
+                        (true, true) => SLANTED,
+                        (true, false) => ACROSS,
+                    };
+                    let length = if slanted { 14_142 } else { 10_000 };
+                    rates[k] = length * percent * turn / 10_000;
+                }
+                rates
+            })
+            .collect();
+        Tune { rate, via_cost }
+    }
+
+    /// Lagen, auf denen Leiterbahnen laufen dürfen, als Bitmaske.
+    fn open(&self) -> u32 {
+        self.rate
+            .iter()
+            .enumerate()
+            .filter(|(_, rates)| rates[0] != 0)
+            .fold(0, |mask, (layer, _)| mask | 1 << layer)
+    }
+}
+
 /// Vorgaben für das Netz, das gerade geroutet wird.
 #[derive(Clone, Copy)]
 struct Params {
@@ -400,6 +539,8 @@ struct World {
     hole_to_hole: i64,
     layer_count: usize,
     bounds: Option<BBox>,
+    /// Vias dürfen in SMD-Pads des eigenen Netzes sitzen (RK-016).
+    via_in_pad: bool,
 }
 
 impl World {
@@ -466,11 +607,8 @@ impl World {
         let half = p.via_diameter / 2 + p.via_diameter % 2;
         match obstacle.kind {
             Kind::Copper => (obstacle.net != p.net).then(|| self.clearance_to(obstacle, p) + half),
-            Kind::SmdPad => Some(if obstacle.net == p.net {
-                half
-            } else {
-                self.clearance_to(obstacle, p) + half
-            }),
+            Kind::SmdPad if obstacle.net == p.net => (!self.via_in_pad).then_some(half),
+            Kind::SmdPad => Some(self.clearance_to(obstacle, p) + half),
             Kind::Edge => Some(self.edge_clearance + MARGIN + half),
             Kind::Hole => {
                 // Bohrung zu Bohrung gilt auch im eigenen Netz (RK-023).
@@ -794,6 +932,7 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
         hole_to_hole: rules.min_hole_to_hole,
         layer_count,
         bounds: None,
+        via_in_pad: false,
     };
     let net_id = |name: &str| {
         if name.is_empty() {
@@ -1045,6 +1184,7 @@ impl Area {
 
 struct Search<'a> {
     world: &'a World,
+    tune: &'a Tune,
     params: Params,
     /// Flächen, in denen die Suche enden darf.
     areas: Vec<&'a Area>,
@@ -1088,6 +1228,7 @@ impl<'a> Search<'a> {
     #[allow(clippy::too_many_arguments)]
     fn new(
         world: &'a World,
+        tune: &'a Tune,
         params: Params,
         sources: &[Anchor],
         goals: &[Anchor],
@@ -1165,6 +1306,7 @@ impl<'a> Search<'a> {
                 .push((source.layers, source.dirs));
         }
         Search {
+            tune,
             world,
             params,
             lines,
@@ -1179,15 +1321,16 @@ impl<'a> Search<'a> {
 
     fn heuristic(&self, p: Pt, layer: usize) -> u64 {
         let bit = 1u32 << layer;
+        let via = self.tune.via_cost;
         let points = self
             .goal_list
             .iter()
-            .map(|g| octile(p, g.at) + if g.layers & bit == 0 { VIA_COST } else { 0 });
+            .map(|g| octile(p, g.at) + if g.layers & bit == 0 { via } else { 0 });
         // Bis zu einer Fläche mindestens der Weg bis zu ihrem Rechteck.
         let areas = self.areas.iter().map(|a| {
             let b = a.polygon.bbox();
             let nearest = Pt::new(p.x.clamp(b.min.x, b.max.x), p.y.clamp(b.min.y, b.max.y));
-            octile(p, nearest) + if a.layer == layer { 0 } else { VIA_COST }
+            octile(p, nearest) + if a.layer == layer { 0 } else { via }
         });
         points.chain(areas).min().unwrap_or(0)
     }
@@ -1393,6 +1536,10 @@ impl<'a> Search<'a> {
                 if leave & 1 << k == 0 {
                     continue;
                 }
+                let per = self.tune.rate[layer][k];
+                if per == 0 {
+                    continue;
+                }
                 let bend = if dir == NO_DIR {
                     0
                 } else {
@@ -1414,13 +1561,7 @@ impl<'a> Search<'a> {
                     continue;
                 };
                 let q = Pt::new(p.x + dx * t, p.y + dy * t);
-                let length = |steps: i64| {
-                    if dx != 0 && dy != 0 {
-                        steps as u64 * 14_142 / 10_000
-                    } else {
-                        steps as u64
-                    }
-                };
+                let length = |steps: i64| steps as u64 * per / 10_000;
                 // Unterwegs in eine Fläche des Netzes: Dort darf der Weg enden.
                 if let Some(s) = self.entry(p, layer, dx, dy, t) {
                     let e = Pt::new(p.x + dx * s, p.y + dy * s);
@@ -1447,10 +1588,12 @@ impl<'a> Search<'a> {
                     cost + length(t) + bend,
                 );
             }
-            if allow_via && layer_count > 1 && leave == ANY && self.via_allowed(p) {
+            let free = leave == ANY || self.world.via_in_pad;
+            if allow_via && layer_count > 1 && free && self.via_allowed(p) {
+                let via = self.tune.via_cost;
                 for other in 0..layer_count {
                     if other != layer {
-                        relax(self, key(p, other, NO_DIR), p, other, cost + VIA_COST);
+                        relax(self, key(p, other, NO_DIR), p, other, cost + via);
                     }
                 }
             }
@@ -1859,6 +2002,10 @@ struct Job {
     parts: Vec<Component>,
     tracks: usize,
     vias: usize,
+    /// Die Netzklasse hat Vorrang (RK-042).
+    priority: bool,
+    /// Die Netzklasse ist ausgeschlossen (RK-043).
+    excluded: bool,
 }
 
 impl Job {
@@ -1894,7 +2041,7 @@ impl Job {
 
     /// Es gibt eine Gruppe, die der Kern noch versuchen darf.
     fn open(&self) -> bool {
-        !self.complete() && self.next().is_some()
+        !self.excluded && !self.complete() && self.next().is_some()
     }
 
     /// Mindestens eine offene Verbindung ist nicht als unmöglich erkannt.
@@ -1937,6 +2084,13 @@ struct Router<'a> {
     planes: Vec<Plane>,
     /// Netz und Abstand je Insel.
     plane_rules: Vec<(u32, i64)>,
+    /// Kosten der Suche. Die zweite Fassung lässt auch die Lagen zu, die zu
+    /// meiden sind, und kommt erst zum Zug, wenn die erste nichts findet
+    /// (RTE-021).
+    tune: Tune,
+    relaxed: Option<Tune>,
+    /// Der Kern darf Vias setzen (RK-024).
+    vias: bool,
 }
 
 impl<'a> Router<'a> {
@@ -1985,7 +2139,12 @@ impl<'a> Router<'a> {
         });
         let near = with(source_box, &goals);
         let extent = (near.max.x - near.min.x).max(near.max.y - near.min.y);
-        let window = near.expanded((extent / 3).max(3_000_000));
+        let margin = (extent / 3).max(3_000_000);
+        let window = near.expanded(margin);
+        // Sind Vias teurer als üblich, lohnt ein weiterer Umweg ohne Via.
+        // Die Suche mit Via sieht deshalb entsprechend weiter (RK-022).
+        let dear = self.tune.via_cost.saturating_sub(VIA_COST).min(1 << 40) as i64;
+        let via_window = near.expanded(margin + dear);
         let board_window = self
             .world
             .bounds
@@ -2000,7 +2159,7 @@ impl<'a> Router<'a> {
         let same_layer = !plane
             && (goals.iter().any(|g| source_layers & g.layers != 0)
                 || areas.iter().any(|a| source_layers & 1 << a.layer != 0));
-        let multilayer = self.world.layer_count > 1;
+        let multilayer = self.world.layer_count > 1 && self.vias;
         // Erst ohne Via (RK-012), dann mit, zuletzt auf der ganzen Platine.
         // Der letzte Versuch nimmt alle Anschlusspunkte, nicht nur die nächsten.
         // Nach einem Fehlschlag nur noch die ganze Platine, gründlicher als
@@ -2009,34 +2168,61 @@ impl<'a> Router<'a> {
         let mut attempts = Vec::new();
         if level == 0 {
             if same_layer {
-                attempts.push((window, false, BUDGET_WINDOW, LOCAL, false));
+                attempts.push((&self.tune, window, false, BUDGET_WINDOW, LOCAL, false));
             }
             if multilayer {
-                attempts.push((window, true, BUDGET_WINDOW, LOCAL, false));
+                attempts.push((&self.tune, via_window, true, BUDGET_WINDOW, LOCAL, false));
             }
         }
-        attempts.push((
-            board_window,
-            multilayer,
-            BUDGET_BOARD << level,
-            (3 * LOCAL) << level,
-            true,
-        ));
+        for tune in [Some(&self.tune), self.relaxed.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            attempts.push((
+                tune,
+                board_window,
+                multilayer,
+                BUDGET_BOARD << level,
+                (3 * LOCAL) << level,
+                true,
+            ));
+        }
 
         let stop = || self.stop().is_some();
         let mut stuck = Stuck::Blocked;
-        for (window, allow_via, budget, local, everything) in attempts {
+        for (tune, window, allow_via, budget, local, everything) in attempts {
             let (from, to) = if everything {
                 (all_sources.as_slice(), all_goals.as_slice())
             } else {
                 (sources.as_slice(), goals.as_slice())
             };
+            // Ein Ziel, das nur auf gesperrten Lagen liegt, erreicht allein
+            // ein Via genau an seiner Stelle. Geht das nicht, würde die
+            // Suche die ganze Platine vergeblich absuchen.
+            let open = tune.open();
+            let to: Vec<Anchor> = to
+                .iter()
+                .filter(|g| {
+                    g.layers & open != 0 || (allow_via && !self.world.via_blocked(&params, g.at))
+                })
+                .copied()
+                .collect();
+            let areas: Vec<&Area> = areas
+                .iter()
+                .filter(|a| allow_via || open & 1 << a.layer != 0)
+                .copied()
+                .collect();
+            if to.is_empty() && areas.is_empty() {
+                continue;
+            }
+            let to = to.as_slice();
             let mut search = Search::new(
                 &self.world,
+                tune,
                 params,
                 from,
                 to,
-                areas.clone(),
+                areas,
                 window,
                 allow_via,
                 local,
@@ -2333,13 +2519,18 @@ impl<'a> Router<'a> {
                 break;
             }
             let job = &mut jobs[j];
-            if job.parts.iter().filter(|p| !p.pads.is_empty()).count() < 2 {
+            if job.excluded || job.parts.iter().filter(|p| !p.pads.is_empty()).count() < 2 {
                 continue;
             }
             for i in 0..job.parts.len() {
                 let Some(lone) = job.parts[i].lone else {
                     continue;
                 };
+                // Auf einer gesperrten Lage liegt auch kein Stummel.
+                let loose = self.relaxed.as_ref().unwrap_or(&self.tune);
+                if loose.open() & 1 << lone.layer == 0 {
+                    continue;
+                }
                 let wide = job.params;
                 let neck = Some(lone.short().max(min_width)).filter(|&w| w < wide.width);
                 let narrow = Params {
@@ -2546,6 +2737,7 @@ impl<'a> Router<'a> {
             tracks: job.tracks,
             vias: job.vias,
             open,
+            excluded: job.excluded,
         }
     }
 }
@@ -2595,7 +2787,30 @@ pub fn route_nets_with(
         .time_limit_ms
         .map(|ms| Instant::now() + Duration::from_millis(ms));
     let nets = net_params(board);
-    let world = build_world(board, &nets, &layers)?;
+    let mut world = build_world(board, &nets, &layers)?;
+    world.via_in_pad = options.vias.in_pad;
+    let mut usage = vec![Usage::Normal; board.layers.len()];
+    let mut direction = vec![Direction::None; board.layers.len()];
+    for layer in &options.layers {
+        let i = layers.get(&layer.name, "options.layers")?;
+        usage[i] = layer.usage;
+        direction[i] = layer.direction;
+    }
+    let count = board.layers.len();
+    let via_cost = options.vias.cost;
+    let tune = Tune::new(count, &usage, &direction, via_cost, false);
+    let relaxed = usage
+        .contains(&Usage::Avoid)
+        .then(|| Tune::new(count, &usage, &direction, via_cost, true));
+    let class_of = |name: &str| {
+        board
+            .nets
+            .iter()
+            .find(|net| net.name == name)
+            .and_then(|net| net.class.as_deref())
+            .unwrap_or("Default")
+    };
+    let listed = |classes: &[String], name: &str| classes.iter().any(|c| c == class_of(name));
     let mut copper = connectivity::collect(board)?;
     let planes = planes::planes(board, &copper);
     let plane_rules = planes
@@ -2619,6 +2834,9 @@ pub fn route_nets_with(
         deadline,
         planes,
         plane_rules,
+        tune,
+        relaxed,
+        vias: options.vias.allowed,
     };
     let progress = control.progress;
 
@@ -2648,6 +2866,8 @@ pub fn route_nets_with(
                     )?,
                     tracks: 0,
                     vias: 0,
+                    priority: listed(&options.priority_classes, name),
+                    excluded: listed(&options.exclude_classes, name),
                 });
                 Ok(jobs.len() - 1)
             }
@@ -2661,24 +2881,26 @@ pub fn route_nets_with(
                 tracks: 0,
                 vias: 0,
                 open: Vec::new(),
+                excluded: false,
             }),
         };
         slots.push(slot);
     }
 
     let stubs = router.stubs(&mut jobs, board.rules.min_track_width);
-    let total = jobs.len();
+    let total = jobs.iter().filter(|job| !job.excluded).count();
     let mut end = None;
     let mut stagnant = 0;
     while end.is_none() {
         for part in jobs.iter_mut().flat_map(|job| job.parts.iter_mut()) {
             part.skip = false;
         }
-        let mut order: Vec<(u64, usize)> = jobs
+        // Netze mit Vorrang zuerst (RK-042), dann die kurzen Lücken.
+        let mut order: Vec<((bool, u64), usize)> = jobs
             .iter()
             .enumerate()
             .filter(|(_, job)| job.open())
-            .map(|(i, job)| (job.gap(board), i))
+            .map(|(i, job)| ((!job.priority, job.gap(board)), i))
             .collect();
         if order.is_empty() {
             end = Some(End::Passes);
@@ -2705,7 +2927,10 @@ pub fn route_nets_with(
                 net: &jobs[i].name,
                 index: index + 1,
                 count: order.len(),
-                complete: jobs.iter().filter(|job| job.complete()).count(),
+                complete: jobs
+                    .iter()
+                    .filter(|job| !job.excluded && job.complete())
+                    .count(),
                 total,
             });
             let job = &mut jobs[i];

@@ -1,0 +1,179 @@
+"""Einstellungen des Routens, je Projekt gespeichert.
+
+Die Einstellungen liegen als ``<Projekt>.diggerrouter.json`` neben der
+Platine. So gelten sie für die Signalliste und den Knopf "Ausgewähltes Netz
+routen" gleich, und sie wandern mit dem Projekt mit: Welche Lage für die
+Versorgung reserviert ist, hängt an der Platine, nicht am Rechner.
+
+Dieses Modul kennt weder KiCad noch wx, damit es sich ohne beides testen
+lässt.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+#: Nutzung einer Lage: Wert für den Kern und Text für den Nutzer.
+USAGES = (
+    ("normal", "normal"),
+    ("prefer", "bevorzugen"),
+    ("avoid", "meiden"),
+    ("exclude", "ausschließen"),
+)
+#: Vorzugsrichtung einer Lage.
+DIRECTIONS = (
+    ("none", "keine"),
+    ("horizontal", "waagrecht"),
+    ("vertical", "senkrecht"),
+)
+
+#: Grenzen der Eingabe für die Kosten eines Vias in Millimetern (RK-091).
+VIA_COST_MIN = 0.5
+VIA_COST_MAX = 100.0
+VIA_COST_DEFAULT = 5.0
+
+
+@dataclass
+class LayerOption:
+    usage: str = "normal"
+    direction: str = "none"
+
+
+@dataclass
+class RoutingOptions:
+    """Was der Nutzer für das Routen eingestellt hat."""
+
+    #: Vorgaben je Lage (RTE-020 bis RTE-023), nach dem Namen der Lage.
+    layers: dict[str, LayerOption] = field(default_factory=dict)
+    #: Der Kern darf Vias setzen (RK-024).
+    vias_allowed: bool = True
+    #: Kosten eines Vias als Länge einer Leiterbahn in Millimetern (RK-022).
+    via_cost_mm: float = VIA_COST_DEFAULT
+    #: Ein Via darf in einem SMD-Pad des eigenen Netzes sitzen (RK-016).
+    via_in_pad: bool = False
+    #: Netzklassen, die nicht geroutet werden (RK-043).
+    exclude_classes: list[str] = field(default_factory=list)
+    #: Netzklassen, deren Netze zuerst geroutet werden (RK-042).
+    priority_classes: list[str] = field(default_factory=list)
+    #: Grenzen des Laufs (RK-070).
+    max_passes: int = 4
+    stagnation_passes: int = 1
+    time_limit_min: float = 10.0
+
+    def layer(self, name: str) -> LayerOption:
+        return self.layers.get(name, LayerOption())
+
+    def to_core(self, layers: list[str] | None = None, classes: list[str] | None = None) -> dict:
+        """Die Einstellungen, wie der Kern sie erwartet.
+
+        ``layers`` und ``classes`` nennen, was die Platine kennt. Einträge
+        für anderes bleiben weg: Eine Lage, die es nicht mehr gibt, soll das
+        Routen nicht verhindern.
+        """
+
+        def known(name: str, names: list[str] | None) -> bool:
+            return names is None or name in names
+
+        return {
+            "max_passes": self.max_passes,
+            "stagnation_passes": self.stagnation_passes,
+            "time_limit_ms": round(self.time_limit_min * 60_000),
+            "layers": [
+                {"name": name, "usage": option.usage, "direction": option.direction}
+                for name, option in self.layers.items()
+                if known(name, layers) and (option.usage != "normal" or option.direction != "none")
+            ],
+            "vias": {
+                "allowed": self.vias_allowed,
+                "cost": round(self.via_cost_mm * 1_000_000),
+                "in_pad": self.via_in_pad,
+            },
+            "exclude_classes": [name for name in self.exclude_classes if known(name, classes)],
+            "priority_classes": [name for name in self.priority_classes if known(name, classes)],
+        }
+
+    def to_json(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_json(cls, data: Any) -> RoutingOptions:
+        """Liest gespeicherte Einstellungen. Was fehlt oder nicht passt, bekommt die Vorgabe."""
+        options = cls()
+        if not isinstance(data, dict):
+            return options
+        usages = {value for value, _ in USAGES}
+        directions = {value for value, _ in DIRECTIONS}
+        layers = data.get("layers")
+        if isinstance(layers, dict):
+            for name, entry in layers.items():
+                if not isinstance(entry, dict):
+                    continue
+                usage, direction = entry.get("usage"), entry.get("direction")
+                options.layers[str(name)] = LayerOption(
+                    usage if usage in usages else "normal",
+                    direction if direction in directions else "none",
+                )
+        for key in ("vias_allowed", "via_in_pad"):
+            if isinstance(data.get(key), bool):
+                setattr(options, key, data[key])
+        cost = data.get("via_cost_mm")
+        if _number(cost):
+            options.via_cost_mm = min(max(float(cost), VIA_COST_MIN), VIA_COST_MAX)
+        for key in ("exclude_classes", "priority_classes"):
+            names = data.get(key)
+            if isinstance(names, list):
+                setattr(options, key, [name for name in names if isinstance(name, str)])
+        for key, low, high in (("max_passes", 1, 99), ("stagnation_passes", 1, 99)):
+            value = data.get(key)
+            if _number(value):
+                setattr(options, key, int(min(max(value, low), high)))
+        limit = data.get("time_limit_min")
+        if _number(limit):
+            options.time_limit_min = min(max(float(limit), 0.1), 24 * 60.0)
+        return options
+
+
+def _number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def options_path(board: Any) -> Path | None:
+    """Datei mit den Einstellungen des Projekts, zu dem die Platine gehört."""
+    try:
+        project = board.get_project()
+        if not project.path or not project.name:
+            return None
+        return Path(project.path) / f"{project.name}.diggerrouter.json"
+    except Exception:  # noqa: BLE001 - ohne Projekt gelten die Vorgaben
+        return None
+
+
+def load(path: Path | None) -> RoutingOptions:
+    if path is None:
+        return RoutingOptions()
+    try:
+        return RoutingOptions.from_json(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return RoutingOptions()
+
+
+def save(path: Path, options: RoutingOptions) -> None:
+    """Speichert die Einstellungen. Fehler meldet der Aufrufer dem Nutzer."""
+    path.write_text(json.dumps(options.to_json(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def _mm(value: float) -> str:
+    return f"{value:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def via_cost_hint(cost_mm: float) -> str:
+    """Was die Kosten eines Vias bewirken, im Verhältnis zur Leiterbahnlänge (RK-091)."""
+    return (
+        f"Ein Via zählt wie {_mm(cost_mm)} mm Leiterbahn. Der Kern wechselt die Lage und wieder zurück, "
+        f"wenn der Weg ohne Vias um mehr als {_mm(2 * cost_mm)} mm länger wäre. "
+        f"Sinnvoll sind {_mm(1)} bis {_mm(30)} mm, die Vorgabe ist {_mm(VIA_COST_DEFAULT)} mm: "
+        "kleine Werte für dichte Platinen mit vielen Lagenwechseln, große für wenige Vias und längere Umwege."
+    )

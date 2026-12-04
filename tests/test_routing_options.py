@@ -1,0 +1,184 @@
+"""Tests für die Einstellungen des Routens."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "plugin"))
+
+from diggerrouter import actions, routing_options  # noqa: E402
+from diggerrouter.actions import RouteResult  # noqa: E402
+from diggerrouter.routing_options import LayerOption, RoutingOptions  # noqa: E402
+
+
+def test_vorgaben_entsprechen_dem_kern():
+    assert RoutingOptions().to_core() == {
+        "max_passes": 4,
+        "stagnation_passes": 1,
+        "time_limit_ms": 600_000,
+        "layers": [],
+        "vias": {"allowed": True, "cost": 5_000_000, "in_pad": False},
+        "exclude_classes": [],
+        "priority_classes": [],
+    }
+
+
+def test_einstellungen_fuer_den_kern():
+    options = RoutingOptions(
+        layers={
+            "F.Cu": LayerOption("prefer", "horizontal"),
+            "In1.Cu": LayerOption("exclude"),
+            "B.Cu": LayerOption(),
+        },
+        vias_allowed=False,
+        via_cost_mm=12.5,
+        via_in_pad=True,
+        exclude_classes=["Power"],
+        priority_classes=["HS"],
+        max_passes=7,
+        stagnation_passes=2,
+        time_limit_min=1.5,
+    )
+    assert options.to_core() == {
+        "max_passes": 7,
+        "stagnation_passes": 2,
+        "time_limit_ms": 90_000,
+        "layers": [
+            {"name": "F.Cu", "usage": "prefer", "direction": "horizontal"},
+            {"name": "In1.Cu", "usage": "exclude", "direction": "none"},
+        ],
+        "vias": {"allowed": False, "cost": 12_500_000, "in_pad": True},
+        "exclude_classes": ["Power"],
+        "priority_classes": ["HS"],
+    }
+
+
+def test_unbekannte_lagen_und_klassen_bleiben_weg():
+    # Eine Lage, die es nicht mehr gibt, soll das Routen nicht verhindern.
+    options = RoutingOptions(
+        layers={"F.Cu": LayerOption("avoid"), "In1.Cu": LayerOption("exclude")},
+        exclude_classes=["Power", "Alt"],
+        priority_classes=["Alt"],
+    )
+    core = options.to_core(["F.Cu", "B.Cu"], ["Default", "Power"])
+    assert core["layers"] == [{"name": "F.Cu", "usage": "avoid", "direction": "none"}]
+    assert core["exclude_classes"] == ["Power"]
+    assert core["priority_classes"] == []
+
+
+def test_speichern_und_laden(tmp_path):
+    path = tmp_path / "demo.diggerrouter.json"
+    options = RoutingOptions(
+        layers={"In2.Cu": LayerOption("avoid", "vertical")},
+        via_cost_mm=8.0,
+        exclude_classes=["Power"],
+        time_limit_min=3.0,
+    )
+    routing_options.save(path, options)
+    assert routing_options.load(path) == options
+    assert json.loads(path.read_text(encoding="utf-8"))["layers"] == {
+        "In2.Cu": {"usage": "avoid", "direction": "vertical"}
+    }
+
+
+def test_fehlende_oder_kaputte_datei_ergibt_die_vorgaben(tmp_path):
+    assert routing_options.load(None) == RoutingOptions()
+    assert routing_options.load(tmp_path / "fehlt.json") == RoutingOptions()
+    broken = tmp_path / "kaputt.json"
+    broken.write_text("{", encoding="utf-8")
+    assert routing_options.load(broken) == RoutingOptions()
+
+
+def test_unpassende_werte_bekommen_die_vorgabe():
+    options = RoutingOptions.from_json(
+        {
+            "layers": {"F.Cu": {"usage": "oben", "direction": "vertical"}, "B.Cu": 3},
+            "vias_allowed": "nein",
+            "via_cost_mm": 1000,
+            "exclude_classes": ["Power", 7],
+            "max_passes": 0,
+            "stagnation_passes": True,
+            "time_limit_min": -1,
+        }
+    )
+    assert options.layers == {"F.Cu": LayerOption("normal", "vertical")}
+    assert options.vias_allowed is True
+    assert options.via_cost_mm == routing_options.VIA_COST_MAX
+    assert options.exclude_classes == ["Power"]
+    assert options.max_passes == 1
+    assert options.stagnation_passes == 1
+    assert options.time_limit_min == 0.1
+
+
+def test_datei_liegt_neben_dem_projekt(tmp_path):
+    board = SimpleNamespace(get_project=lambda: SimpleNamespace(path=str(tmp_path), name="demo"))
+    assert routing_options.options_path(board) == tmp_path / "demo.diggerrouter.json"
+    unsaved = SimpleNamespace(get_project=lambda: SimpleNamespace(path="", name=""))
+    assert routing_options.options_path(unsaved) is None
+    assert routing_options.options_path(object()) is None
+
+
+def test_hinweis_nennt_die_wirkung_in_leiterbahnlaenge():
+    # RK-091
+    hint = routing_options.via_cost_hint(7.5)
+    assert "Ein Via zählt wie 7,5 mm Leiterbahn." in hint
+    assert "um mehr als 15 mm länger" in hint
+    assert "Sinnvoll sind 1 bis 30 mm, die Vorgabe ist 5 mm" in hint
+
+
+def test_routen_gibt_dem_kern_die_einstellungen_des_projekts(tmp_path):
+    routing_options.save(
+        tmp_path / "demo.diggerrouter.json",
+        RoutingOptions(layers={"B.Cu": LayerOption("avoid"), "In1.Cu": LayerOption("exclude")}, via_cost_mm=9.0),
+    )
+    board = SimpleNamespace(get_project=lambda: SimpleNamespace(path=str(tmp_path), name="demo"))
+    model = {"layers": [{"name": "F.Cu"}, {"name": "B.Cu"}], "classes": [{"name": "Default"}]}
+    seen = {}
+
+    def solve(model, todo, options):
+        seen.update(options)
+        return {"tracks": [], "vias": [], "nets": [{"name": "A", "complete": False, "open": []}], "end": "passes"}
+
+    actions.route(
+        board,
+        ["A"],
+        read=lambda board: model,
+        status=lambda model: [{"name": "A", "state": "unrouted", "min_length": 1}],
+        solve=solve,
+    )
+    assert seen["layers"] == [{"name": "B.Cu", "usage": "avoid", "direction": "none"}]
+    assert seen["vias"]["cost"] == 9_000_000
+
+
+def test_ausgeschlossene_netze_sind_nicht_unvollstaendig():
+    # RK-043
+    solved = {
+        "tracks": [],
+        "vias": [],
+        "nets": [{"name": "VCC", "complete": False, "excluded": True, "open": []}],
+        "end": "passes",
+    }
+    result = actions.route(
+        object(),
+        ["VCC"],
+        read=lambda board: {},
+        status=lambda model: [{"name": "VCC", "state": "unrouted", "min_length": 1}],
+        solve=lambda model, todo: solved,
+    )
+    assert result.excluded == ["VCC"]
+    assert result.incomplete == []
+    assert actions.route_summary(result) == (
+        "VCC gehört zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
+    )
+
+
+def test_rueckmeldung_nennt_ausgeschlossene_netze():
+    result = RouteResult(nets=["A", "B", "VCC", "VDD"], tracks=3, excluded=["VCC", "VDD"])
+    assert actions.route_summary(result) == (
+        "2 Netze geroutet: 3 Leiterbahnen verlegt. Rückgängig mit Strg+Z im PCB-Editor. "
+        "2 Netze gehören zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
+    )

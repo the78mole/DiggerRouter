@@ -1557,3 +1557,211 @@ fn pad_on_the_board_edge_is_connected() {
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
     assert_clear(&b, &result);
 }
+
+// ---------------------------------------------------------------------------
+// Einstellungen des Laufs
+
+fn layers_of(result: &Value) -> Vec<&str> {
+    let mut layers: Vec<&str> = result["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["layer"].as_str().unwrap())
+        .collect();
+    layers.sort();
+    layers.dedup();
+    layers
+}
+
+/// Zwei durchkontaktierte Pads, 20 mm auseinander, auf zwei Lagen.
+fn two_layers() -> Value {
+    board(
+        &["F.Cu", "B.Cu"],
+        vec![tht("J1.1", "A", 0, 0), tht("J2.1", "A", 20 * MM, 0)],
+        vec![],
+    )
+}
+
+#[test]
+fn excluded_layer_carries_no_track() {
+    // RTE-020
+    for (excluded, used) in [("F.Cu", "B.Cu"), ("B.Cu", "F.Cu")] {
+        let options = json!({"layers": [{"name": excluded, "usage": "exclude"}]});
+        let (result, _) = route_with(&two_layers(), &["A"], options, None);
+        assert_eq!(result["nets"][0]["complete"], true);
+        assert_eq!(layers_of(&result), [used]);
+    }
+}
+
+#[test]
+fn pad_on_an_excluded_layer_stays_open() {
+    let b = board(
+        &["F.Cu", "B.Cu"],
+        vec![pad("R1.1", "A", 0, 0, "F.Cu"), tht("J1.1", "A", 10 * MM, 0)],
+        vec![],
+    );
+    let options = json!({"layers": [{"name": "F.Cu", "usage": "exclude"}]});
+    let (result, _) = route_with(&b, &["A"], options, None);
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["tracks"].as_array().unwrap().len(), 0);
+    assert_eq!(result["vias"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn via_in_the_pad_is_a_setting() {
+    // RK-016: Mit der Erlaubnis sitzt das Via im Pad, und die Leiterbahn
+    // läuft auf der anderen Lage.
+    let b = board(
+        &["F.Cu", "B.Cu"],
+        vec![pad("R1.1", "A", 0, 0, "F.Cu"), tht("J1.1", "A", 10 * MM, 0)],
+        vec![],
+    );
+    let options = json!({
+        "layers": [{"name": "F.Cu", "usage": "exclude"}],
+        "vias": {"in_pad": true}
+    });
+    let (result, _) = route_with(&b, &["A"], options, None);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert_eq!(result["vias"][0]["position"], json!([0, 0]));
+    assert_eq!(layers_of(&result), ["B.Cu"]);
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+}
+
+#[test]
+fn avoided_layer_is_used_only_when_nothing_else_works() {
+    // RTE-021
+    let options = json!({"layers": [{"name": "B.Cu", "usage": "avoid"}]});
+    let (result, _) = route_with(&two_layers(), &["A"], options.clone(), None);
+    assert_eq!(layers_of(&result), ["F.Cu"]);
+
+    // Eine fremde Leiterbahn quer über die Platine versperrt die obere Lage.
+    let mut b = two_layers();
+    b["outline"] = json!([{"points": [
+        [-5 * MM, -5 * MM], [25 * MM, -5 * MM], [25 * MM, 5 * MM], [-5 * MM, 5 * MM],
+        [-5 * MM, -5 * MM]
+    ], "width": 0}]);
+    b["tracks"] = json!([track(
+        "t1",
+        "B",
+        "F.Cu",
+        (10 * MM, -5 * MM),
+        (10 * MM, 5 * MM)
+    )]);
+    let (result, _) = route_with(&b, &["A"], options, None);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert!(layers_of(&result).contains(&"B.Cu"));
+    assert_clear(&b, &result);
+}
+
+#[test]
+fn preferred_layer_takes_the_tracks() {
+    // RTE-022
+    for preferred in ["F.Cu", "B.Cu"] {
+        let options = json!({"layers": [{"name": preferred, "usage": "prefer"}]});
+        let (result, _) = route_with(&two_layers(), &["A"], options, None);
+        assert_eq!(result["nets"][0]["complete"], true);
+        assert_eq!(layers_of(&result), [preferred]);
+    }
+}
+
+#[test]
+fn track_follows_the_direction_of_its_layer() {
+    // RTE-023: Die Verbindung läuft waagrecht, also auf der Lage dafür.
+    for (horizontal, vertical) in [("F.Cu", "B.Cu"), ("B.Cu", "F.Cu")] {
+        let options = json!({"layers": [
+            {"name": horizontal, "direction": "horizontal"},
+            {"name": vertical, "direction": "vertical"}
+        ]});
+        let (result, _) = route_with(&two_layers(), &["A"], options, None);
+        assert_eq!(layers_of(&result), [horizontal]);
+    }
+}
+
+#[test]
+fn unknown_layer_in_the_options_is_an_error() {
+    let request = json!({
+        "schema": 1, "command": "route", "board": two_layers(), "nets": ["A"],
+        "options": {"layers": [{"name": "In7.Cu", "usage": "avoid"}]}
+    });
+    let response = serde_json::to_value(handle(&request.to_string())).unwrap();
+    assert_eq!(response["ok"], false);
+    assert_eq!(response["error"]["code"], "invalid_board");
+}
+
+#[test]
+fn vias_can_be_forbidden() {
+    // RK-024
+    let b = board(
+        &["F.Cu", "B.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "B.Cu"),
+        ],
+        vec![],
+    );
+    let (result, _) = route_with(&b, &["A"], json!({"vias": {"allowed": false}}), None);
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["vias"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn via_cost_decides_between_via_and_detour() {
+    // RK-022: Um die fremde Leiterbahn herum sind es gut 26 mm, unten durch
+    // 10 mm und zwei Vias.
+    let b = board(
+        &["F.Cu", "B.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "F.Cu"),
+        ],
+        vec![track(
+            "t1",
+            "B",
+            "F.Cu",
+            (5 * MM, -12 * MM),
+            (5 * MM, 12 * MM),
+        )],
+    );
+    let (cheap, _) = route_with(&b, &["A"], json!({"vias": {"cost": 2_000_000}}), None);
+    assert_eq!(cheap["nets"][0]["complete"], true);
+    assert_eq!(cheap["vias"].as_array().unwrap().len(), 2);
+    let (dear, _) = route_with(&b, &["A"], json!({"vias": {"cost": 20_000_000}}), None);
+    assert_eq!(dear["nets"][0]["complete"], true);
+    assert_eq!(dear["vias"].as_array().unwrap().len(), 0);
+    assert_clear(&b, &dear);
+}
+
+#[test]
+fn excluded_class_is_left_alone() {
+    // RK-043
+    let b = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R1.2", "A", 5 * MM, 0, "F.Cu"),
+            pad("R2.1", "P", 0, 5 * MM, "F.Cu"),
+            pad("R2.2", "P", 5 * MM, 5 * MM, "F.Cu"),
+        ],
+        vec![],
+    );
+    let options = json!({"exclude_classes": ["Power"]});
+    let (result, events) = route_with(&b, &["A", "P"], options, None);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert_eq!(result["nets"][0]["excluded"], false);
+    assert_eq!(result["nets"][1]["complete"], false);
+    assert_eq!(result["nets"][1]["excluded"], true);
+    assert_eq!(result["nets"][1]["tracks"], 0);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["total"], 1);
+}
+
+#[test]
+fn class_with_priority_comes_first() {
+    // RK-042
+    let mut b = three_nets();
+    b["nets"][0]["class"] = json!("Power");
+    let options = json!({"priority_classes": ["Power"]});
+    let (_, events) = route_with(&b, &["A", "B", "C"], options, None);
+    let order: Vec<&str> = events.iter().map(|e| e["net"].as_str().unwrap()).collect();
+    assert_eq!(order, ["A", "B", "C"]);
+}

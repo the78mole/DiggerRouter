@@ -215,12 +215,50 @@ Noch offen in dieser Ausbaustufe:
 - Diese Stufe entfernt nie etwas. Ein weiterer Durchgang hilft deshalb nur,
   wenn die Suche vorher an ihrer Grenze geendet hat. Verbindungen, die ein
   früher verlegtes Netz versperrt, löst erst die Stufe "auflösen".
-- Die Grenzen des Laufs (Durchgänge, Zeitlimit) sind noch fest eingestellt.
 - Gedrehte längliche Pads behandelt der Kern wie Pads ohne Vorzugsrichtung.
 - Sperrflächen wirken mit ihrem Umriss. Löcher in einer Sperrfläche zählen
   als gesperrt.
-- Einstellungen und das Verdrängen vorhandener Leiterbahnen folgen in
+- Die Winkel der Leiterbahnen (nur 90° oder beliebig), der Kostenfaktor für
+  fremde Kupferflächen und das Verdrängen vorhandener Leiterbahnen folgen in
   späteren Schritten.
+- Der Vorrang einer Netzklasse bestimmt bisher nur die Reihenfolge. Den
+  Schutz vor dem Auflösen bringt die Stufe "auflösen".
+- Eine Lage, die zu meiden ist, kostet Zeit: Der Kern sucht erst die ganze
+  Platine ohne sie ab, bevor er sie zulässt.
+
+### Einstellungen
+
+Der Knopf "Einstellungen …" in der Signalliste öffnet die Einstellungen für
+das Routen der offenen Platine. Sie gelten für die Signalliste und für den
+Knopf "Ausgewähltes Netz routen". Das Plugin speichert sie als
+`<Projekt>.diggerrouter.json` neben der Platine, damit sie mit dem Projekt
+mitwandern.
+
+![Einstellungen](docs/einstellungen.png)
+
+- **Lagen.** "bevorzugen": Leiterbahnen auf den anderen Lagen zählen doppelt
+  so lang. "meiden": Der Kern nutzt die Lage nur, wenn er ohne sie keine
+  Verbindung findet, und dann so kurz wie möglich. "ausschließen": keine
+  Leiterbahn auf dieser Lage. Vias durchqueren auch ausgeschlossene Lagen
+  und schließen dort an Kupferflächen des eigenen Netzes an. Ein SMD-Pad auf
+  einer ausgeschlossenen Lage bleibt offen, außer ein Via im Pad ist erlaubt.
+- **Vorzugsrichtung.** Quer zur Vorzugsrichtung zählt eine Leiterbahn doppelt
+  so lang, schräg dazu anderthalbfach.
+- **Vias.** Vias lassen sich ganz verbieten. Die Kosten eines Vias stehen als
+  Länge einer Leiterbahn in Millimetern da: Ein Via lohnt sich für den Kern,
+  wenn es mehr Umweg spart, als es kostet. Das Fenster nennt zu jedem Wert
+  die Wirkung und den sinnvollen Bereich. Pads derselben Lage versucht der
+  Kern weiterhin zuerst ohne Via zu verbinden.
+- **Netzklassen.** Netze einer Klasse mit "zuerst routen" kommen vor allen
+  anderen an die Reihe. Netze einer Klasse mit "nicht routen" fasst der Kern
+  nicht an, die Rückmeldung nennt sie.
+- **Ende des Routens.** Größte Zahl von Durchgängen, Durchgänge ohne
+  Fortschritt und Zeitlimit.
+
+Das Bild zeigt `pic_programmer` mit waagrechter Vorzugsrichtung oben und
+senkrechter unten: alle 33 Netze, 246 Leiterbahnstücke, kein Via.
+
+![pic_programmer mit Vorzugsrichtungen](docs/pic_programmer-vorzugsrichtung.png)
 
 ## Versionen und Releases
 

@@ -474,3 +474,99 @@ def test_kaputte_einstellungen_stoeren_nicht(app, tmp_path):
     path = tmp_path / "signalliste.json"
     path.write_text("{kaputt")
     assert Settings(path).get("on_top", True) is True
+
+
+# -- Einstellungen ------------------------------------------------------
+
+
+def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
+    from diggerrouter.routing_options import LayerOption, RoutingOptions
+    from diggerrouter.settings_dialog import SettingsDialog
+
+    before = RoutingOptions(
+        layers={"In1.Cu": LayerOption("avoid", "vertical"), "In5.Cu": LayerOption("exclude")},
+        via_cost_mm=8.0,
+        exclude_classes=["Alt", "Power"],
+        priority_classes=["HS"],
+        max_passes=6,
+    )
+    dialog = SettingsDialog(None, before, ["F.Cu", "In1.Cu", "B.Cu"], ["Default", "HS", "Power"])
+    try:
+        assert dialog.usage["In1.Cu"].GetStringSelection() == "meiden"
+        assert dialog.direction["In1.Cu"].GetStringSelection() == "senkrecht"
+        assert dialog.usage["F.Cu"].GetStringSelection() == "normal"
+        assert dialog.exclude["Power"].GetValue() and dialog.priority["HS"].GetValue()
+        # RK-091: Der Hinweis nennt die Wirkung des eingegebenen Werts.
+        assert "Ein Via zählt wie 8 mm Leiterbahn." in dialog.via_hint.GetLabel().replace("\n", " ")
+        # Ohne Änderung kommen dieselben Einstellungen zurück, auch die für
+        # Lagen und Klassen, die diese Platine nicht kennt.
+        assert dialog.options() == before
+
+        dialog.usage["F.Cu"].SetStringSelection("bevorzugen")
+        dialog.direction["B.Cu"].SetStringSelection("waagrecht")
+        dialog.usage["In1.Cu"].SetStringSelection("normal")
+        dialog.direction["In1.Cu"].SetStringSelection("keine")
+        dialog.vias_allowed.SetValue(False)
+        dialog.exclude["HS"].SetValue(True)
+        dialog.max_passes.SetValue(2)
+        after = dialog.options()
+        assert after.layers == {
+            "In5.Cu": LayerOption("exclude"),
+            "F.Cu": LayerOption("prefer"),
+            "B.Cu": LayerOption("normal", "horizontal"),
+        }
+        assert after.vias_allowed is False
+        assert after.exclude_classes == ["Alt", "HS", "Power"]
+        # Eine ausgeschlossene Klasse hat keinen Vorrang.
+        assert after.priority_classes == []
+        assert after.max_passes == 2
+
+        dialog.show(RoutingOptions())
+        assert dialog.options().to_core(["F.Cu", "In1.Cu", "B.Cu"], ["Default", "HS", "Power"]) == (
+            RoutingOptions().to_core()
+        )
+    finally:
+        dialog.Destroy()
+
+
+def test_knopf_einstellungen_speichert_neben_dem_projekt(app, window, monkeypatch, tmp_path):
+    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.routing_options import LayerOption, RoutingOptions, load
+
+    path = tmp_path / "demo.diggerrouter.json"
+    context = RoutingContext(path, ["F.Cu", "B.Cu"], ["Default"], RoutingOptions())
+    window.backend.routing_context = lambda: context
+    window._has_settings = True
+    window._update_buttons()
+    assert window.settings_button.IsEnabled()
+    shown = []
+
+    def edit(context):
+        shown.append(context)
+        return RoutingOptions(layers={"B.Cu": LayerOption("avoid")})
+
+    monkeypatch.setattr(window, "_edit_options", edit)
+    window.open_settings()
+    wait_for(app, lambda: bool(shown) and path.exists())
+    assert load(path).layers == {"B.Cu": LayerOption("avoid")}
+    assert "Einstellungen gespeichert in demo.diggerrouter.json" in window.last_message
+    assert window.settings_button.IsEnabled()
+
+    # "Abbrechen" ändert die Datei nicht.
+    monkeypatch.setattr(window, "_edit_options", lambda context: shown.append(context))
+    window.open_settings()
+    wait_for(app, lambda: len(shown) == 2)
+    assert load(path).layers == {"B.Cu": LayerOption("avoid")}
+
+
+def test_einstellungen_brauchen_ein_gespeichertes_projekt(app, window, monkeypatch):
+    from diggerrouter.kicad_backend import RoutingContext
+
+    window.backend.routing_context = lambda: RoutingContext(None)
+    window._has_settings = True
+    told = []
+    monkeypatch.setattr(window, "_show_info", lambda title, message: told.append(message))
+    monkeypatch.setattr(window, "_edit_options", lambda context: pytest.fail("darf nicht fragen"))
+    window.open_settings()
+    wait_for(app, lambda: bool(told))
+    assert "keinem gespeicherten Projekt" in told[0]
