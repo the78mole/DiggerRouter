@@ -17,12 +17,14 @@
 //! ```json
 //! {"layers": [{"name": "In1.Cu", "usage": "avoid", "direction": "horizontal"}],
 //!  "vias": {"allowed": true, "cost": 5000000, "in_pad": false},
+//!  "angles": "45", "class_angles": {"HS": "any"}, "net_angles": {"CLK": "90"},
 //!  "exclude_classes": ["Power"], "priority_classes": ["HS"]}
 //! ```
 //!
 //! `usage` ist `normal`, `prefer`, `avoid` oder `exclude`, `direction` ist
 //! `none`, `horizontal` oder `vertical`. `cost` nennt die Kosten eines Vias
-//! als Länge einer Leiterbahn in Nanometern.
+//! als Länge einer Leiterbahn in Nanometern. `angles` ist `45`, `90` oder
+//! `any`, das Netz geht vor der Netzklasse.
 //!
 //! Während des Routens meldet der Kern vor der Antwort seinen Stand, je
 //! Meldung eine Zeile:
@@ -44,8 +46,9 @@ use std::sync::atomic::AtomicBool;
 
 /// Stand des Ablaufs zwischen Plugin und Kern, den `--version` nennt.
 /// Ab 2 liest der Kern genau eine Anfrage und danach Kommandos, statt bis
-/// zum Ende der Standardeingabe zu warten.
-pub const PROTOCOL: u32 = 2;
+/// zum Ende der Standardeingabe zu warten. Ab 3 kennt er die Wahl der
+/// Winkel in den Optionen des Routens.
+pub const PROTOCOL: u32 = 3;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {

@@ -32,6 +32,12 @@ DIRECTIONS = (
     ("horizontal", "waagrecht"),
     ("vertical", "senkrecht"),
 )
+#: Winkel der Leiterbahnen (RK-002).
+ANGLES = (
+    ("45", "45°"),
+    ("90", "nur 90°"),
+    ("any", "beliebig"),
+)
 
 #: Grenzen der Eingabe für die Kosten eines Vias in Millimetern (RK-091).
 VIA_COST_MIN = 0.5
@@ -60,6 +66,11 @@ class RoutingOptions:
     via_cost_mm: float = VIA_COST_DEFAULT
     #: Ein Via darf in einem SMD-Pad des eigenen Netzes sitzen (RK-016).
     via_in_pad: bool = False
+    #: Winkel der Leiterbahnen (RK-002), mit Ausnahmen je Netzklasse und je
+    #: Netz. Das Netz geht vor der Netzklasse.
+    angles: str = "45"
+    class_angles: dict[str, str] = field(default_factory=dict)
+    net_angles: dict[str, str] = field(default_factory=dict)
     #: Netzklassen, die nicht geroutet werden (RK-043).
     exclude_classes: list[str] = field(default_factory=list)
     #: Netzklassen, deren Netze zuerst geroutet werden (RK-042).
@@ -97,6 +108,9 @@ class RoutingOptions:
                 "cost": round(self.via_cost_mm * 1_000_000),
                 "in_pad": self.via_in_pad,
             },
+            "angles": self.angles,
+            "class_angles": {name: value for name, value in self.class_angles.items() if known(name, classes)},
+            "net_angles": dict(self.net_angles),
             "exclude_classes": [name for name in self.exclude_classes if known(name, classes)],
             "priority_classes": [name for name in self.priority_classes if known(name, classes)],
         }
@@ -128,6 +142,16 @@ class RoutingOptions:
         cost = data.get("via_cost_mm")
         if _number(cost):
             options.via_cost_mm = min(max(float(cost), VIA_COST_MIN), VIA_COST_MAX)
+        angles = {value for value, _ in ANGLES}
+        if isinstance(data.get("angles"), str) and data["angles"] in angles:
+            options.angles = data["angles"]
+        for key in ("class_angles", "net_angles"):
+            entries = data.get(key)
+            if isinstance(entries, dict):
+                chosen = {
+                    str(name): value for name, value in entries.items() if isinstance(value, str) and value in angles
+                }
+                setattr(options, key, chosen)
         for key in ("exclude_classes", "priority_classes"):
             names = data.get(key)
             if isinstance(names, list):
@@ -200,3 +224,17 @@ def via_cost_hint(cost_mm: float) -> str:
         f"Sinnvoll sind {_mm(1)} bis {_mm(30)} mm, die Vorgabe ist {_mm(VIA_COST_DEFAULT)} mm: "
         "kleine Werte für dichte Platinen mit vielen Lagenwechseln, große für wenige Vias und längere Umwege."
     )
+
+
+def angle_label(value: str) -> str:
+    return dict(ANGLES).get(value, value)
+
+
+def angles_hint(value: str) -> str:
+    """Was die Wahl der Winkel bewirkt."""
+    return {
+        "45": "Leiterbahnen laufen waagrecht, senkrecht oder unter 45°.",
+        "90": "Leiterbahnen laufen nur waagrecht und senkrecht.",
+        "any": "Der Kern sucht in 45°-Schritten und zieht den Weg danach gerade, wo nichts im Weg ist. "
+        "Auf Lagen mit Vorzugsrichtung bleibt es bei 45°.",
+    }.get(value, "")

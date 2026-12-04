@@ -141,7 +141,8 @@ soll. In der Signalliste routet "routen" ein Netz oder die markierten Netze.
 
 - Stufe "kein Eingriff": Vorhandene Leiterbahnen und Vias bleiben unverändert
   und werden mitbenutzt. Der Kern ergänzt nur, was fehlt.
-- Ohne Raster, in 45°-Schritten. Abstände, Leiterbahnbreite und Via-Größe
+- Ohne Raster, in 45°-Schritten, auf Wunsch nur in 90°-Schritten oder in
+  beliebigen Winkeln. Abstände, Leiterbahnbreite und Via-Größe
   kommen aus den Netzklassen und den Vorgaben der Platine.
 - Jedes Routen ist ein Undo-Schritt in KiCad.
 - Findet der Kern für eine Verbindung keinen Weg, bleibt das Verlegte stehen,
@@ -219,9 +220,8 @@ Noch offen in dieser Ausbaustufe:
 - Gedrehte längliche Pads behandelt der Kern wie Pads ohne Vorzugsrichtung.
 - Sperrflächen wirken mit ihrem Umriss. Löcher in einer Sperrfläche zählen
   als gesperrt.
-- Die Winkel der Leiterbahnen (nur 90° oder beliebig), der Kostenfaktor für
-  fremde Kupferflächen und das Verdrängen vorhandener Leiterbahnen folgen in
-  späteren Schritten.
+- Der Kostenfaktor für fremde Kupferflächen und das Verdrängen vorhandener
+  Leiterbahnen folgen in späteren Schritten.
 - Der Vorrang einer Netzklasse bestimmt bisher nur die Reihenfolge. Den
   Schutz vor dem Auflösen bringt die Stufe "auflösen".
 - Eine Lage, die zu meiden ist, kostet Zeit: Der Kern sucht erst die ganze
@@ -250,6 +250,13 @@ mitwandern.
   wenn es mehr Umweg spart, als es kostet. Das Fenster nennt zu jedem Wert
   die Wirkung und den sinnvollen Bereich. Pads derselben Lage versucht der
   Kern weiterhin zuerst ohne Via zu verbinden.
+- **Winkel der Leiterbahnen.** 45° (Vorgabe), nur 90° oder beliebig. Bei
+  "beliebig" sucht der Kern in 45°-Schritten und zieht den Weg danach gerade,
+  wo nichts im Weg ist. Längliche Pads verlässt die Leiterbahn weiter über
+  eine schmale Seite, und auf einer Lage mit Vorzugsrichtung bleibt es bei
+  45°. Die Wahl lässt sich je Netzklasse im Fenster und je Netz im
+  Kontextmenü der Signalliste (Rechtsklick auf ein Netz oder die Auswahl)
+  überschreiben. Das Netz geht vor der Netzklasse.
 - **Netzklassen.** Netze einer Klasse mit "zuerst routen" kommen vor allen
   anderen an die Reihe. Netze einer Klasse mit "nicht routen" fasst der Kern
   nicht an, die Rückmeldung nennt sie.
@@ -260,6 +267,11 @@ Das Bild zeigt `pic_programmer` mit waagrechter Vorzugsrichtung oben und
 senkrechter unten: alle 33 Netze, 246 Leiterbahnstücke, kein Via.
 
 ![pic_programmer mit Vorzugsrichtungen](docs/pic_programmer-vorzugsrichtung.png)
+
+Dieselbe Platine mit beliebigen Winkeln: alle 33 Netze, 178 Leiterbahnstücke
+statt 231, der DRC von KiCad meldet keinen Abstandsfehler.
+
+![pic_programmer mit beliebigen Winkeln](docs/pic_programmer-beliebige-winkel.png)
 
 ## Versionen und Releases
 

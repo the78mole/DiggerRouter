@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "plugin"))
 if os.environ.get("DIGGERROUTER_REQUIRE_WX"):
     # Im Workflow dürfen die Tests des Fensters nicht still ausfallen.
     import wx
+    import wx.dataview
 else:
     wx = pytest.importorskip("wx")
     if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
@@ -489,6 +490,9 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         exclude_classes=["Alt", "Power"],
         priority_classes=["HS"],
         max_passes=6,
+        angles="any",
+        class_angles={"HS": "90", "Alt": "45"},
+        net_angles={"CLK": "45"},
     )
     dialog = SettingsDialog(None, before, ["F.Cu", "In1.Cu", "B.Cu"], ["Default", "HS", "Power"])
     try:
@@ -501,6 +505,20 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         # Ohne Änderung kommen dieselben Einstellungen zurück, auch die für
         # Lagen und Klassen, die diese Platine nicht kennt.
         assert dialog.options() == before
+
+        # RK-002: Vorgabe, Wahl je Netzklasse und der Hinweis auf Netze mit eigener Wahl.
+        assert dialog.angles.GetStringSelection() == "beliebig"
+        assert dialog.class_angles["HS"].GetStringSelection() == "nur 90°"
+        assert dialog.class_angles["Power"].GetStringSelection() == "wie Vorgabe"
+        assert "CLK (45°)" in dialog.net_angles.GetLabel()
+        dialog.angles.SetStringSelection("nur 90°")
+        dialog.class_angles["HS"].SetStringSelection("wie Vorgabe")
+        dialog.class_angles["Power"].SetStringSelection("beliebig")
+        changed = dialog.options()
+        assert changed.angles == "90"
+        assert changed.class_angles == {"Alt": "45", "Power": "any"}
+        assert changed.net_angles == {"CLK": "45"}
+        dialog.show(before)
 
         dialog.usage["F.Cu"].SetStringSelection("bevorzugen")
         dialog.direction["B.Cu"].SetStringSelection("waagrecht")
@@ -581,3 +599,143 @@ def test_einstellungen_brauchen_ein_gespeichertes_projekt(app, window, monkeypat
     window.open_settings()
     wait_for(app, lambda: bool(told))
     assert "keinem gespeicherten Projekt" in told[0]
+
+
+def test_winkel_je_netz_ueber_das_kontextmenue(app, window, monkeypatch, tmp_path):
+    # RK-002: Der Nutzer überschreibt die Winkel für einzelne Netze.
+    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.routing_options import RoutingOptions, load, save
+
+    path = tmp_path / "demo.diggerrouter.json"
+    save(path, RoutingOptions(net_angles={"D2": "90"}, via_cost_mm=8.0))
+    window.backend.routing_context = lambda: RoutingContext(path, ["F.Cu"], ["Default"], load(path))
+    window._has_settings = True
+    asked = []
+
+    def ask(names, current):
+        asked.append((names, current))
+        return answers.pop(0)
+
+    monkeypatch.setattr(window, "_ask_angles", ask)
+    answers = ["any"]
+    window.open_angle_menu(["D10", "D2"])
+    wait_for(app, lambda: load(path).net_angles == {"D2": "any", "D10": "any"})
+    # Die Netze hatten verschiedene Einstellungen.
+    assert asked == [(["D10", "D2"], "")]
+    assert "2 Netze" in window.last_message and "beliebig" in window.last_message
+    # Der Rest der Einstellungen bleibt.
+    assert load(path).via_cost_mm == 8.0
+
+    answers = [None]
+    window.open_angle_menu(["D2"])
+    wait_for(app, lambda: load(path).net_angles == {"D10": "any"})
+    assert asked[-1] == (["D2"], "any")
+    assert "wie die Netzklasse" in window.last_message
+
+    # Ohne Wahl im Menü ändert sich nichts.
+    answers = [""]
+    window.open_angle_menu(["D10"])
+    wait_for(app, lambda: len(asked) == 3)
+    assert load(path).net_angles == {"D10": "any"}
+
+
+def choose_in_menu(window, monkeypatch, label, seen=None):
+    """Ersetzt das Aufklappen des Menüs: wählt den Eintrag mit dem Text ``label``."""
+
+    def popup(menu):
+        entries = {entry.GetItemLabelText(): entry for entry in menu.GetMenuItems()}
+        if seen is not None:
+            seen.append({text: entry.IsChecked() for text, entry in entries.items() if entry.IsCheckable()})
+        menu.ProcessEvent(wx.CommandEvent(wx.wxEVT_MENU, entries[label].GetId()))
+        return True
+
+    monkeypatch.setattr(window, "PopupMenu", popup)
+
+
+class ContextMenuEvent:
+    def __init__(self, item):
+        self._item = item
+
+    def GetItem(self):  # noqa: N802
+        return self._item
+
+
+def test_kontextmenue_gilt_fuer_die_auswahl(app, window, monkeypatch, tmp_path):
+    # RK-002: Rechtsklick auf eine Zeile der Auswahl stellt alle gewählten Netze ein.
+    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.routing_options import RoutingOptions, load, save
+
+    path = tmp_path / "demo.diggerrouter.json"
+    save(path, RoutingOptions(net_angles={names(window)[0]: "90"}))
+    window.backend.routing_context = lambda: RoutingContext(path, ["F.Cu"], ["Default"], load(path))
+    window._has_settings = True
+    first, second, third = names(window)[:3]
+    seen = []
+
+    # Die Zeile gehört zur Auswahl: Das Menü gilt für beide Netze.
+    window.list.UnselectAll()
+    window.list.Select(window.model.GetItem(0))
+    window.list.Select(window.model.GetItem(1))
+    choose_in_menu(window, monkeypatch, "beliebig", seen)
+    window._on_context_menu(ContextMenuEvent(window.model.GetItem(1)))
+    wait_for(app, lambda: load(path).net_angles == {first: "any", second: "any"})
+    # Die Netze waren verschieden eingestellt: Keine Wahl ist angehakt.
+    assert seen[-1] == {"wie Netzklasse": False, "45°": False, "nur 90°": False, "beliebig": False, "verschieden": True}
+
+    # Die Zeile gehört nicht zur Auswahl: Das Menü gilt nur für sie.
+    choose_in_menu(window, monkeypatch, "nur 90°", seen)
+    window._on_context_menu(ContextMenuEvent(window.model.GetItem(2)))
+    wait_for(app, lambda: load(path).net_angles == {first: "any", second: "any", third: "90"})
+    assert seen[-1] == {"wie Netzklasse": True, "45°": False, "nur 90°": False, "beliebig": False}
+
+    # Ein Klick neben die Zeilen öffnet kein Menü.
+    monkeypatch.setattr(window, "PopupMenu", lambda menu: pytest.fail("kein Menü erwartet"))
+    window._on_context_menu(ContextMenuEvent(wx.dataview.DataViewItem()))
+    pump(app)
+    assert not window._settings_pending
+
+
+def test_winkel_je_netz_kommt_in_den_aktuellen_stand(app, window, monkeypatch, tmp_path):
+    # Was sich ändert, während das Menü offen ist, bleibt erhalten.
+    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.routing_options import RoutingOptions, load, save
+
+    path = tmp_path / "demo.diggerrouter.json"
+    save(path, RoutingOptions())
+    window.backend.routing_context = lambda: RoutingContext(path, ["F.Cu"], ["Default"], load(path))
+    window._has_settings = True
+
+    def ask(chosen, current):
+        save(path, RoutingOptions(net_angles={"GND": "90"}, via_cost_mm=12.0))
+        return "any"
+
+    monkeypatch.setattr(window, "_ask_angles", ask)
+    window.open_angle_menu(["D10"])
+    wait_for(app, lambda: load(path).net_angles == {"GND": "90", "D10": "any"})
+    assert load(path).via_cost_mm == 12.0
+
+
+def test_winkel_je_netz_nicht_in_ein_anderes_projekt(app, window, monkeypatch, tmp_path):
+    # Wechselt die Platine, während das Menü offen ist, wird nichts gespeichert.
+    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.routing_options import RoutingOptions, load, save
+
+    old, new = tmp_path / "alt.diggerrouter.json", tmp_path / "neu.diggerrouter.json"
+    save(old, RoutingOptions())
+    save(new, RoutingOptions())
+    current = [old]
+    window.backend.routing_context = lambda: RoutingContext(current[0], ["F.Cu"], ["Default"], load(current[0]))
+    window._has_settings = True
+    told = []
+    monkeypatch.setattr(window, "_show_info", lambda title, message: told.append(message))
+
+    def ask(chosen, current_choice):
+        current[0] = new
+        return "any"
+
+    monkeypatch.setattr(window, "_ask_angles", ask)
+    window.open_angle_menu(["D10"])
+    wait_for(app, lambda: bool(told))
+    assert "gewechselt" in told[0]
+    assert load(old).net_angles == {} and load(new).net_angles == {}
+    assert not window._settings_pending
