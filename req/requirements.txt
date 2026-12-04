@@ -1,3 +1,5 @@
-# StrictDoc aus dem Fork the78mole/strictdoc, Branch feature/static-editing.
-# Der Commit enthält STATIC_EDITING und den Single-File-Export (html-single).
-strictdoc @ git+https://github.com/the78mole/strictdoc@11993b6dc376a34bc41d769570b5c5b2e6735272
+# StrictDoc aus dem Fork the78mole/strictdoc, Branch integration/all-features.
+# Der Branch vereint STATIC_EDITING (mit apply-changes), den Single-File-Export
+# (html-single) und CHOICE_STATISTICS_SCREEN. Der Commit ist festgelegt, damit
+# jeder Lauf dieselbe Version nutzt.
+strictdoc @ git+https://github.com/the78mole/strictdoc@b323fae1e7a5178c2ca5ace32b4c12e4793999da

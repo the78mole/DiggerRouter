@@ -1,0 +1,159 @@
+name: StrictDoc
+
+# Wendet Änderungen aus dem statischen Editor (Feature STATIC_EDITING) auf die
+# SDoc-Dateien an und öffnet dafür einen Pull Request.
+#
+# Ablauf für Reviewer:
+#   1. Im Export auf GitHub Pages Anforderungen bearbeiten.
+#   2. "Export changes as JSON" wählen (strictdoc-changes-*.json).
+#   3. Die Datei im Webeditor von GitHub in den Ordner changes/ hochladen und
+#      dabei einen neuen Branch changes/<name> anlegen.
+#
+# Den Export und GitHub Pages baut der Workflow "Build" (build.yml). Je Repo
+# gibt es nur eine Veröffentlichung auf Pages, und dort liegt neben den
+# Anforderungen auch das PCM-Repository unter /pcm/.
+#
+# Einstellung im Repo: Settings > Actions > General > Workflow permissions >
+# "Allow GitHub Actions to create and approve pull requests".
+
+on:
+  push:
+    branches: ["changes/**"]
+    # Nur Änderungen an den JSON-Dateien starten den Lauf, keine Nacharbeit
+    # am Branch.
+    paths: ["changes/*.json"]
+
+permissions:
+  contents: read
+
+# Läufe eines Branch nacheinander. Jeder Lauf arbeitet auf dem aktuellen Kopf
+# des Branch und wendet alle JSON-Dateien an, die dort liegen.
+concurrency:
+  group: strictdoc-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apply-changes:
+    name: Änderungen anwenden
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # Kopf des Branch statt des Commits, der den Lauf gestartet hat. Ein
+          # wartender oder erneut gestarteter Lauf sieht so den Commit des
+          # vorigen Laufs und kann pushen.
+          ref: ${{ github.ref }}
+          # Ganze Historie für den Rebase vor dem Push.
+          fetch-depth: 0
+      - name: JSON-Dateien suchen
+        id: files
+        # Keine Datei mehr da: Ein früherer Lauf hat sie schon angewendet oder
+        # jemand hat sie gelöscht. Dann bleibt nur der Pull Request zu prüfen.
+        run: |
+          shopt -s nullglob
+          files=(changes/*.json)
+          echo "count=${#files[@]}" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "${files[@]}"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        if: steps.files.outputs.count != '0'
+        with:
+          python-version: "3.15"
+      - name: StrictDoc installieren
+        if: steps.files.outputs.count != '0'
+        run: pip install -r req/requirements.txt
+      - name: Änderungen anwenden
+        id: apply
+        if: steps.files.outputs.count != '0'
+        # Bei einem Konflikt endet apply-changes mit 1 und lässt den Knoten
+        # unverändert. Der Lauf geht weiter, der Pull Request nennt den Konflikt.
+        run: |
+          set +e
+          strictdoc apply-changes . changes/*.json > "$RUNNER_TEMP/apply.log" 2>&1
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/apply.log"
+      - name: Export prüfen
+        id: export
+        if: steps.files.outputs.count != '0'
+        # Der Workflow "Build" startet für Pull Requests von GitHub Actions
+        # nicht von selbst. Deshalb prüft dieser Lauf den Export.
+        run: |
+          set +e
+          strictdoc export . --output-dir "$RUNNER_TEMP/output" > "$RUNNER_TEMP/export.log" 2>&1
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          tail -n 30 "$RUNNER_TEMP/export.log"
+      - name: Commit
+        if: steps.files.outputs.count != '0'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q changes/*.json
+          git add -A
+          git commit -m "docs(req): Änderungen aus dem statischen Editor anwenden (${GITHUB_REF_NAME})"
+          # Kam während des Laufs ein weiterer Commit auf den Branch, setzt
+          # der Rebase den Commit dieses Laufs darauf. Eine neue JSON-Datei
+          # wendet der nächste Lauf an.
+          git push origin "HEAD:${GITHUB_REF}" || {
+            git pull --rebase origin "$GITHUB_REF_NAME"
+            git push origin "HEAD:${GITHUB_REF}"
+          }
+      - name: Pull Request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE_COUNT: ${{ steps.files.outputs.count }}
+          APPLY_EXIT: ${{ steps.apply.outputs.exit_code }}
+          EXPORT_EXIT: ${{ steps.export.outputs.exit_code }}
+        run: |
+          {
+            if [ "$FILE_COUNT" = "0" ]; then
+              echo "Der Branch enthält keine JSON-Datei unter \`changes/\` mehr."
+              echo "Ein früherer Lauf hat die Änderungen schon angewendet."
+            else
+              if [ "$APPLY_EXIT" != "0" ]; then
+                echo "**Achtung: Konflikte oder Fehler.** Die betroffenen Knoten sind unverändert."
+                echo
+              fi
+              echo "Ergebnis von \`strictdoc apply-changes\`:"
+              echo
+              echo '```'
+              # Ohne die Fortschrittszeilen vor dem Ergebnis der ersten Datei.
+              sed -n '/^changes\//,$p' "$RUNNER_TEMP/apply.log" > "$RUNNER_TEMP/result.log"
+              if [ -s "$RUNNER_TEMP/result.log" ]; then
+                cat "$RUNNER_TEMP/result.log"
+              else
+                cat "$RUNNER_TEMP/apply.log"
+              fi
+              echo '```'
+              echo
+              if [ "$EXPORT_EXIT" = "0" ]; then
+                echo "\`strictdoc export\` läuft mit den Änderungen durch."
+              else
+                echo "**\`strictdoc export\` bricht mit den Änderungen ab:**"
+                echo
+                echo '```'
+                tail -n 30 "$RUNNER_TEMP/export.log"
+                echo '```'
+              fi
+            fi
+            echo
+            echo "Der Workflow \"Build\" startet für diesen Pull Request nicht von selbst."
+            echo "Er lässt sich unter Actions > Build > Run workflow für den Branch starten."
+          } > "$RUNNER_TEMP/body.md"
+          # Ein erneuter Lauf legt den Pull Request nach, falls das Anlegen
+          # nach dem Push gescheitert ist.
+          if gh pr view "$GITHUB_REF_NAME" --json state --jq .state | grep -qx OPEN; then
+            if [ "$FILE_COUNT" != "0" ]; then
+              gh pr comment "$GITHUB_REF_NAME" --body-file "$RUNNER_TEMP/body.md"
+            fi
+          else
+            gh pr create --base main --head "$GITHUB_REF_NAME" \
+              --title "docs(req): Review ${GITHUB_REF_NAME#changes/}" \
+              --body-file "$RUNNER_TEMP/body.md"
+          fi
+          if [ "$FILE_COUNT" != "0" ]; then
+            if [ "$APPLY_EXIT" != "0" ] || [ "$EXPORT_EXIT" != "0" ]; then
+              exit 1
+            fi
+          fi

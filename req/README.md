@@ -28,7 +28,8 @@ Themengebiets.
 ## HTML erzeugen
 
 StrictDoc kommt aus dem Fork `the78mole/strictdoc`. `req/requirements.txt`
-legt den Commit des Branch `feature/static-editing` fest. Die Befehle laufen im Wurzelverzeichnis des Repos. Dort
+legt den Commit des Branch `integration/all-features` fest. Der Branch vereint
+`STATIC_EDITING`, den Single-File-Export und `CHOICE_STATISTICS_SCREEN`. Die Befehle laufen im Wurzelverzeichnis des Repos. Dort
 liegt die Konfiguration `strictdoc_config.py`.
 
 ```sh
@@ -67,14 +68,25 @@ Anforderungen direkt im Browser, ohne Server:
 1. Im Dokument auf den Bearbeiten-Knopf eines Knotens klicken, Felder ändern
    und speichern.
 2. Unten rechts den Namen eintragen und "Export changes as JSON" wählen.
-3. Die JSON-Datei auf die SDoc-Dateien anwenden:
+3. Die JSON-Datei auf GitHub im Ordner `changes/` hochladen ("Add file",
+   "Upload files") und dabei einen neuen Branch `changes/<name>` anlegen.
 
-   ```sh
-   strictdoc apply-changes . strictdoc-changes-<name>-<zeit>.json --dry-run
-   strictdoc apply-changes . strictdoc-changes-<name>-<zeit>.json
-   ```
+Der Workflow `StrictDoc` wendet die Datei auf die SDoc-Dateien an, löscht sie
+aus dem Branch und öffnet einen Pull Request. Der Pull Request nennt das
+Ergebnis je Knoten. Bei einem Konflikt bleibt der betroffene Knoten
+unverändert. Der Workflow `Build` startet für diesen Pull Request nicht von
+selbst. Er lässt sich unter "Actions", "Build", "Run workflow" für den Branch
+starten.
 
-4. Die geänderten SDoc-Dateien als Pull Request einreichen.
+Der Workflow braucht die Einstellung "Allow GitHub Actions to create and
+approve pull requests" unter "Settings", "Actions", "General".
+
+Lokal geht es so:
+
+```sh
+strictdoc apply-changes . strictdoc-changes-<name>-<zeit>.json --dry-run
+strictdoc apply-changes . strictdoc-changes-<name>-<zeit>.json
+```
 
 Alle Knoten haben eine MID in der Quelldatei und sind damit änderbar. Neue
 Knoten erhalten ihre MID mit `strictdoc format .`.
