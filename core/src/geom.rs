@@ -278,6 +278,19 @@ impl Polygon {
         points
     }
 
+    /// Die Kanten der Löcher.
+    pub fn hole_edges(&self) -> &[(Pt, Pt)] {
+        let Some(&(first, _)) = self.edges.first() else {
+            return &[];
+        };
+        let ring = self
+            .edges
+            .iter()
+            .position(|&(_, b)| b == first)
+            .map_or(self.edges.len(), |i| i + 1);
+        &self.edges[ring..]
+    }
+
     pub fn edge_count(&self) -> usize {
         self.edges.len()
     }

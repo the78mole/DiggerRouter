@@ -182,6 +182,64 @@ pub struct Options {
     pub exclude_classes: Vec<String>,
     /// Netzklassen mit Vorrang: Ihre Netze routet der Kern zuerst (RK-042).
     pub priority_classes: Vec<String>,
+    /// Leiterbahnen durch Kupferflächen fremder Netze (RK-033).
+    pub zones: ZoneOptions,
+}
+
+/// Was eine Leiterbahn in der Kupferfläche eines fremden Netzes kostet
+/// (RK-033). Die Angabe an der Fläche geht vor der am Netz, die am Netz vor
+/// der Vorgabe.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default)]
+pub struct ZoneOptions {
+    /// Vorgabe für alle Flächen.
+    pub cost: ZoneCost,
+    /// Je Netz der Fläche.
+    pub nets: BTreeMap<String, ZoneCost>,
+    /// Je Fläche, nach ihrer ID.
+    pub areas: BTreeMap<String, ZoneCost>,
+}
+
+impl Default for ZoneOptions {
+    fn default() -> ZoneOptions {
+        ZoneOptions {
+            cost: ZoneCost::Factor(1.0),
+            nets: BTreeMap::new(),
+            areas: BTreeMap::new(),
+        }
+    }
+}
+
+/// Ein Kostenfaktor oder das Wort `"obstacle"`.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum ZoneCost {
+    /// Die Länge in der Fläche zählt so viele Male. 1 heißt: wie überall.
+    Factor(f64),
+    /// Keine fremde Leiterbahn und kein fremdes Via in der Fläche.
+    Obstacle(ObstacleWord),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ObstacleWord {
+    Obstacle,
+}
+
+/// Größter Kostenfaktor einer Fläche. Darüber hilft nur noch das Hindernis.
+pub const MAX_ZONE_FACTOR: f64 = 100.0;
+
+impl ZoneCost {
+    /// Aufschlag auf die Länge in Hundertsteln, `None` für das Hindernis.
+    fn extra(self) -> Option<u64> {
+        match self {
+            ZoneCost::Factor(f) if f.is_finite() => {
+                Some(((f.clamp(1.0, MAX_ZONE_FACTOR) - 1.0) * 100.0).round() as u64)
+            }
+            ZoneCost::Factor(_) => Some(0),
+            ZoneCost::Obstacle(_) => None,
+        }
+    }
 }
 
 /// In welchen Winkeln der Kern Leiterbahnen verlegt (RK-002).
@@ -269,6 +327,7 @@ impl Default for Options {
             net_angles: BTreeMap::new(),
             exclude_classes: Vec::new(),
             priority_classes: Vec::new(),
+            zones: ZoneOptions::default(),
         }
     }
 }
@@ -470,7 +529,22 @@ enum Kind {
         tracks: bool,
         vias: bool,
     },
+    /// Kupferfläche, die der Nutzer zum Hindernis erklärt hat (RK-033). Sie
+    /// gilt für fremde Netze und ohne Abstand, wie eine Sperrfläche.
+    Plane,
 }
+
+/// Insel einer fremden Kupferfläche, in der Leiterbahnen mehr kosten (RK-033).
+struct Costly {
+    polygon: Polygon,
+    layer: usize,
+    net: u32,
+    /// Aufschlag auf die Länge in Hundertsteln.
+    extra: u64,
+}
+
+/// In diesen Abständen prüft die Suche, ob eine Strecke in einer Fläche liegt.
+const ZONE_SAMPLE: i64 = 250_000;
 
 struct Obstacle {
     oct: Oct,
@@ -607,6 +681,8 @@ struct World {
     via_in_pad: bool,
     /// Hindernisse, die der Suche keine Linien geben.
     quiet: std::collections::BTreeSet<u32>,
+    /// Flächen mit Aufschlag für fremde Leiterbahnen (RK-033).
+    costly: Vec<Costly>,
 }
 
 impl World {
@@ -674,6 +750,7 @@ impl World {
             Kind::Edge => Some(self.edge_clearance + MARGIN + half),
             Kind::Hole => (obstacle.net != p.net).then(|| self.hole_clearance + MARGIN + half),
             Kind::Keepout { tracks, .. } => tracks.then_some(MARGIN + half),
+            Kind::Plane => (obstacle.net != p.net).then_some(MARGIN + half),
         }
     }
 
@@ -695,6 +772,7 @@ impl World {
                 })
             }
             Kind::Keepout { vias, .. } => vias.then_some(MARGIN + half),
+            Kind::Plane => (obstacle.net != p.net).then_some(MARGIN + half),
         }
     }
 
@@ -727,6 +805,47 @@ impl World {
             }
         }
         false
+    }
+
+    /// Aufschlag für die Strecke von `a` nach `b` in fremden Kupferflächen,
+    /// in Hundertsteln ihrer Länge mal `steps` (RK-033). Die Strecke wird
+    /// dazu in Abständen abgetastet. Streift nur der Rand der Leiterbahn mit
+    /// der halben Breite `half` die Fläche, zählt das wie ein Stück in ihr.
+    fn zone_extra(
+        &self,
+        costly: &[&Costly],
+        half: i64,
+        layer: usize,
+        a: Pt,
+        b: Pt,
+        steps: u64,
+    ) -> u64 {
+        if costly.is_empty() {
+            return 0;
+        }
+        let bbox = BBox::of_points([a, b]).expect("zwei Punkte").expanded(half);
+        let n = ((b.x - a.x).abs().max((b.y - a.y).abs()) / ZONE_SAMPLE + 1) as i128;
+        let mut sum = 0u128;
+        for zone in costly {
+            if zone.layer != layer || !zone.polygon.bbox().intersects(&bbox) {
+                continue;
+            }
+            let hits = (0..n)
+                .filter(|&i| {
+                    // Mitte des i-ten von n gleichen Stücken.
+                    let at = |from: i64, to: i64| {
+                        (from as i128 + (to - from) as i128 * (2 * i + 1) / (2 * n)) as i64
+                    };
+                    zone.polygon.contains(Pt::new(at(a.x, b.x), at(a.y, b.y)))
+                })
+                .count() as u128;
+            let hits = match hits {
+                0 => u128::from(zone.polygon.near_segment(a, b, half)),
+                hits => hits,
+            };
+            sum += steps as u128 * hits * zone.extra as u128 / n as u128;
+        }
+        (sum / 100) as u64
     }
 
     /// Wie `track_blocked`, für eine Strecke in beliebigem Winkel.
@@ -815,6 +934,11 @@ const MAX_AREA_OCTS: usize = 4096;
 /// Bei senkrechten Seiten und Seiten unter 45° ist das genau, sonst ragt es
 /// um einen Bruchteil der Streifenhöhe über. Die Überdeckung ist nie zu klein.
 fn area_octs(outline: &[Pt], out: &mut Vec<Oct>) {
+    area_octs_with_holes(outline, &[], out);
+}
+
+/// Wie `area_octs`, ohne die Löcher mit den Kanten `holes`.
+fn area_octs_with_holes(outline: &[Pt], holes: &[(Pt, Pt)], out: &mut Vec<Oct>) {
     let n = outline.len();
     let start = out.len();
     let whole = |out: &mut Vec<Oct>| {
@@ -826,10 +950,15 @@ fn area_octs(outline: &[Pt], out: &mut Vec<Oct>) {
     }
     let edges: Vec<(Pt, Pt)> = (0..n)
         .map(|i| (outline[i], outline[(i + 1) % n]))
+        .chain(holes.iter().copied())
         .filter(|(a, b)| a.y != b.y)
         .map(|(a, b)| if a.y < b.y { (a, b) } else { (b, a) })
         .collect();
-    let mut ys: Vec<i64> = outline.iter().map(|p| p.y).collect();
+    let mut ys: Vec<i64> = outline
+        .iter()
+        .map(|p| p.y)
+        .chain(holes.iter().map(|(a, _)| a.y))
+        .collect();
     ys.sort_unstable();
     ys.dedup();
     let x_at = |(a, b): (Pt, Pt), y: i64| {
@@ -1030,6 +1159,7 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
         bounds: None,
         via_in_pad: false,
         quiet: Default::default(),
+        costly: Vec::new(),
     };
     let net_id = |name: &str| {
         if name.is_empty() {
@@ -1285,6 +1415,8 @@ struct Search<'a> {
     params: Params,
     /// Flächen, in denen die Suche enden darf.
     areas: Vec<&'a Area>,
+    /// Fremde Flächen, in denen die Leiterbahn mehr kostet (RK-033).
+    costly: Vec<&'a Costly>,
     /// Linien je Richtung: x, y, x + y, x - y. Nach `at` sortiert.
     lines: [Vec<Line>; 4],
     window: BBox,
@@ -1367,6 +1499,25 @@ impl<'a> Search<'a> {
                 }
             }
         }
+        // Um eine Fläche mit Aufschlag herum führen Linien, damit die Suche
+        // auch den Weg außen herum kennt.
+        let costly: Vec<&Costly> = world
+            .costly
+            .iter()
+            .filter(|zone| zone.net != params.net && zone.polygon.bbox().intersects(&window))
+            .collect();
+        for zone in &costly {
+            let half = params.width / 2 + params.width % 2;
+            if let Some(oct) = polygon_oct(&zone.polygon.outline()) {
+                let oct = oct.inflated(MARGIN + half);
+                let active = oct.bbox().expanded(local);
+                for (i, set) in lines.iter_mut().enumerate() {
+                    for at in [oct.lo[i], oct.hi[i]] {
+                        set.push(Line { at, active });
+                    }
+                }
+            }
+        }
         for anchor in sources.iter().chain(goals) {
             // Vor einem Punkt mit festem Austritt liegt ein zweiter Punkt,
             // an dem die Leiterbahn abbiegen kann, sobald sie das Pad
@@ -1412,6 +1563,7 @@ impl<'a> Search<'a> {
             lines,
             window,
             areas,
+            costly,
             goals: goal_map,
             starts,
             goal_list: goals.to_vec(),
@@ -1661,7 +1813,15 @@ impl<'a> Search<'a> {
                     continue;
                 };
                 let q = Pt::new(p.x + dx * t, p.y + dy * t);
-                let length = |steps: i64| steps as u64 * per / 10_000;
+                let length = |steps: i64| {
+                    let plain = steps as u64 * per / 10_000;
+                    let to = Pt::new(p.x + dx * steps, p.y + dy * steps);
+                    let half = self.params.width / 2 + self.params.width % 2;
+                    plain
+                        + self
+                            .world
+                            .zone_extra(&self.costly, half, layer, p, to, plain)
+                };
                 // Unterwegs in eine Fläche des Netzes: Dort darf der Weg enden.
                 if let Some(s) = self.entry(p, layer, dx, dy, t) {
                     let e = Pt::new(p.x + dx * s, p.y + dy * s);
@@ -2390,6 +2550,13 @@ impl<'a> Router<'a> {
         };
         let last = path.len() - 1;
         let (keep_start, keep_end) = (fixed(sources, path[0]), fixed(goals, path[last]));
+        let half = params.width / 2 + params.width % 2;
+        let costly: Vec<&Costly> = self
+            .world
+            .costly
+            .iter()
+            .filter(|zone| zone.net != params.net)
+            .collect();
         let mut out: Vec<(Pt, usize)> = Vec::with_capacity(path.len());
         let mut begin = 0;
         while begin <= last {
@@ -2407,14 +2574,29 @@ impl<'a> Router<'a> {
                 out.extend_from_slice(&path[begin..=end]);
             } else {
                 out.extend_from_slice(&path[begin..=lo]);
+                let extra = |a: Pt, b: Pt| {
+                    let steps = ((a.x - b.x) as f64).hypot((a.y - b.y) as f64);
+                    self.world
+                        .zone_extra(&costly, half, layer, a, b, steps as u64)
+                };
+                // Aufschlag des gefundenen Wegs bis zu jedem Punkt.
+                let mut paid = vec![0u64; path.len()];
+                if !costly.is_empty() {
+                    for i in lo + 1..=hi {
+                        paid[i] = paid[i - 1] + extra(path[i - 1].0, path[i].0);
+                    }
+                }
                 let mut at = lo;
                 while at < hi {
                     let next = (at + 2..=hi)
                         .rev()
                         .find(|&j| {
-                            !self
-                                .world
-                                .segment_blocked(&params, layer, path[at].0, path[j].0)
+                            let (a, b) = (path[at].0, path[j].0);
+                            // Die Abkürzung darf nicht tiefer durch eine
+                            // fremde Fläche führen als der gefundene Weg.
+                            let dearer = || extra(a, b) > paid[j] - paid[at];
+                            !self.world.segment_blocked(&params, layer, a, b)
+                                && (costly.is_empty() || !dearer())
                         })
                         .unwrap_or(at + 1);
                     out.push(path[next]);
@@ -2995,7 +3177,7 @@ pub fn route_nets_with(
     let listed = |classes: &[String], name: &str| classes.iter().any(|c| c == class_of(name));
     let mut copper = connectivity::collect(board)?;
     let planes = planes::planes(board, &copper);
-    let plane_rules = planes
+    let plane_rules: Vec<(u32, i64)> = planes
         .iter()
         .map(|plane| {
             let zone = &board.zones[plane.zone];
@@ -3008,6 +3190,41 @@ pub fn route_nets_with(
             )
         })
         .collect();
+    // Fremde Flächen kosten mehr oder sind ein Hindernis (RK-033).
+    let mut octs = Vec::new();
+    for (plane, &(net, _)) in planes.iter().zip(&plane_rules) {
+        let zone = &board.zones[plane.zone];
+        let cost = options
+            .zones
+            .areas
+            .get(&zone.id)
+            .or_else(|| options.zones.nets.get(&zone.net))
+            .copied()
+            .unwrap_or(options.zones.cost);
+        match cost.extra() {
+            Some(0) => {}
+            Some(extra) => world.costly.push(Costly {
+                polygon: plane.polygon.clone(),
+                layer: plane.layer,
+                net,
+                extra,
+            }),
+            None => {
+                octs.clear();
+                // Was die Füllung ausspart, bleibt frei.
+                let polygon = &plane.polygon;
+                area_octs_with_holes(&polygon.outline(), polygon.hole_edges(), &mut octs);
+                for &oct in &octs {
+                    world.add(Obstacle {
+                        oct,
+                        layers: 1 << plane.layer,
+                        net,
+                        kind: Kind::Plane,
+                    });
+                }
+            }
+        }
+    }
     let mut router = Router {
         board,
         world,

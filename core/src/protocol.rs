@@ -18,13 +18,17 @@
 //! {"layers": [{"name": "In1.Cu", "usage": "avoid", "direction": "horizontal"}],
 //!  "vias": {"allowed": true, "cost": 5000000, "in_pad": false},
 //!  "angles": "45", "class_angles": {"HS": "any"}, "net_angles": {"CLK": "90"},
-//!  "exclude_classes": ["Power"], "priority_classes": ["HS"]}
+//!  "exclude_classes": ["Power"], "priority_classes": ["HS"],
+//!  "zones": {"cost": 1.0, "nets": {"GND": 5.0}, "areas": {"<ID>": "obstacle"}}}
 //! ```
 //!
 //! `usage` ist `normal`, `prefer`, `avoid` oder `exclude`, `direction` ist
 //! `none`, `horizontal` oder `vertical`. `cost` nennt die Kosten eines Vias
 //! als Länge einer Leiterbahn in Nanometern. `angles` ist `45`, `90` oder
-//! `any`, das Netz geht vor der Netzklasse.
+//! `any`, das Netz geht vor der Netzklasse. `zones` nennt, was eine
+//! Leiterbahn in der Kupferfläche eines fremden Netzes kostet (RK-033): ein
+//! Faktor von 1 bis 100 auf ihre Länge oder `"obstacle"`. Die Angabe an der
+//! Fläche geht vor der am Netz der Fläche, die am Netz vor `cost`.
 //!
 //! Während des Routens meldet der Kern vor der Antwort seinen Stand, je
 //! Meldung eine Zeile:
@@ -47,8 +51,8 @@ use std::sync::atomic::AtomicBool;
 /// Stand des Ablaufs zwischen Plugin und Kern, den `--version` nennt.
 /// Ab 2 liest der Kern genau eine Anfrage und danach Kommandos, statt bis
 /// zum Ende der Standardeingabe zu warten. Ab 3 kennt er die Wahl der
-/// Winkel in den Optionen des Routens.
-pub const PROTOCOL: u32 = 3;
+/// Winkel in den Optionen des Routens, ab 4 die Kosten fremder Kupferflächen.
+pub const PROTOCOL: u32 = 4;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {

@@ -43,6 +43,12 @@ ANGLES = (
 VIA_COST_MIN = 0.5
 VIA_COST_MAX = 100.0
 VIA_COST_DEFAULT = 5.0
+#: Grenzen des Kostenfaktors für Leiterbahnen in fremden Kupferflächen (RK-033).
+ZONE_COST_MIN = 1.0
+ZONE_COST_MAX = 100.0
+ZONE_COST_DEFAULT = 1.0
+#: Statt eines Kostenfaktors: Die Fläche ist ein Hindernis.
+OBSTACLE = "obstacle"
 #: Grenzen der Eingabe für das Zeitlimit in Minuten.
 TIME_LIMIT_MIN = 0.1
 TIME_LIMIT_MAX = 24 * 60.0
@@ -75,6 +81,12 @@ class RoutingOptions:
     exclude_classes: list[str] = field(default_factory=list)
     #: Netzklassen, deren Netze zuerst geroutet werden (RK-042).
     priority_classes: list[str] = field(default_factory=list)
+    #: Leiterbahnen durch Kupferflächen fremder Netze (RK-033): Kostenfaktor
+    #: oder ``OBSTACLE``. Die Angabe an der Fläche (nach ihrer ID) geht vor
+    #: der am Netz der Fläche, die am Netz vor der Vorgabe.
+    zone_cost: float | str = ZONE_COST_DEFAULT
+    zone_net_costs: dict[str, float | str] = field(default_factory=dict)
+    zone_costs: dict[str, float | str] = field(default_factory=dict)
     #: Grenzen des Laufs (RK-070).
     max_passes: int = 4
     stagnation_passes: int = 1
@@ -113,6 +125,11 @@ class RoutingOptions:
             "net_angles": dict(self.net_angles),
             "exclude_classes": [name for name in self.exclude_classes if known(name, classes)],
             "priority_classes": [name for name in self.priority_classes if known(name, classes)],
+            "zones": {
+                "cost": self.zone_cost,
+                "nets": dict(self.zone_net_costs),
+                "areas": dict(self.zone_costs),
+            },
         }
 
     def to_json(self) -> dict:
@@ -156,6 +173,14 @@ class RoutingOptions:
             names = data.get(key)
             if isinstance(names, list):
                 setattr(options, key, [name for name in names if isinstance(name, str)])
+        cost = _zone_cost(data.get("zone_cost"))
+        if cost is not None:
+            options.zone_cost = cost
+        for key in ("zone_net_costs", "zone_costs"):
+            entries = data.get(key)
+            if isinstance(entries, dict):
+                costs = {str(name): _zone_cost(value) for name, value in entries.items()}
+                setattr(options, key, {name: value for name, value in costs.items() if value is not None})
         for key, low, high in (("max_passes", 1, 99), ("stagnation_passes", 1, 99)):
             value = data.get(key)
             if _number(value):
@@ -168,6 +193,15 @@ class RoutingOptions:
 
 def _number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _zone_cost(value: Any) -> float | str | None:
+    """Kostenfaktor in seinen Grenzen oder ``OBSTACLE``, ``None`` für alles andere."""
+    if value == OBSTACLE:
+        return OBSTACLE
+    if _number(value):
+        return min(max(float(value), ZONE_COST_MIN), ZONE_COST_MAX)
+    return None
 
 
 def options_path(board: Any) -> Path | None:
@@ -238,3 +272,22 @@ def angles_hint(value: str) -> str:
         "any": "Der Kern sucht in 45°-Schritten und zieht den Weg danach gerade, wo nichts im Weg ist. "
         "Auf Lagen mit Vorzugsrichtung bleibt es bei 45°.",
     }.get(value, "")
+
+
+def zone_cost_label(value: float | str) -> str:
+    return "Hindernis" if value == OBSTACLE else f"Faktor {_mm(value)}"
+
+
+def zone_cost_hint(value: float | str) -> str:
+    """Was die Vorgabe für fremde Kupferflächen bewirkt (RK-033)."""
+    if value == OBSTACLE:
+        return (
+            "Keine Leiterbahn und kein Via führt durch die Kupferfläche eines fremden Netzes. "
+            "Was nur durch eine Fläche erreichbar ist, bleibt offen."
+        )
+    if value <= ZONE_COST_MIN:
+        return "Eine Leiterbahn durch die Kupferfläche eines fremden Netzes kostet so viel wie überall."
+    return (
+        f"1 mm Leiterbahn in der Kupferfläche eines fremden Netzes zählt wie {_mm(value)} mm. "
+        "Der Kern nimmt dafür Umwege und andere Lagen in Kauf, die Fläche bleibt eher ganz."
+    )

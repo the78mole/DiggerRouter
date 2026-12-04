@@ -260,6 +260,15 @@ mitwandern.
 - **Netzklassen.** Netze einer Klasse mit "zuerst routen" kommen vor allen
   anderen an die Reihe. Netze einer Klasse mit "nicht routen" fasst der Kern
   nicht an, die Rückmeldung nennt sie.
+- **Leiterbahnen durch fremde Kupferflächen.** Mit einem Kostenfaktor über 1
+  zählt die Länge einer Leiterbahn in der gefüllten Kupferfläche eines
+  fremden Netzes entsprechend mehr. Der Kern nimmt dann Umwege und andere
+  Lagen in Kauf, und die Fläche bleibt eher ganz. "Hindernis" sperrt die
+  Fläche für fremde Leiterbahnen und Vias. Was nur durch sie erreichbar ist,
+  bleibt offen. Die Angabe gibt es als Vorgabe, für alle Flächen eines Netzes
+  und für die einzelne Fläche. Die Fläche geht vor ihrem Netz, das Netz vor
+  der Vorgabe. Gezählt wird die Füllung, wie sie beim Start des Routens ist:
+  Eine ungefüllte Fläche kostet nichts.
 - **Ende des Routens.** Größte Zahl von Durchgängen, Durchgänge ohne
   Fortschritt und Zeitlimit.
 
@@ -272,6 +281,12 @@ Dieselbe Platine mit beliebigen Winkeln: alle 33 Netze, 178 Leiterbahnstücke
 statt 231, der DRC von KiCad meldet keinen Abstandsfehler.
 
 ![pic_programmer mit beliebigen Winkeln](docs/pic_programmer-beliebige-winkel.png)
+
+Und mit dem Kostenfaktor 5 für fremde Kupferflächen: alle 33 Netze, auf der
+Unterseite mit der Massefläche liegen 379 mm Leiterbahn statt 647 mm, und
+die Fläche bleibt an einem Stück.
+
+![pic_programmer mit Kostenfaktor für Kupferflächen](docs/pic_programmer-kupferflaechen.png)
 
 ## Versionen und Releases
 

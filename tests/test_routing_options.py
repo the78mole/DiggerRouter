@@ -27,6 +27,7 @@ def test_vorgaben_entsprechen_dem_kern():
         "net_angles": {},
         "exclude_classes": [],
         "priority_classes": [],
+        "zones": {"cost": 1.0, "nets": {}, "areas": {}},
     }
 
 
@@ -63,6 +64,7 @@ def test_einstellungen_fuer_den_kern():
         "net_angles": {"CLK": "45"},
         "exclude_classes": ["Power"],
         "priority_classes": ["HS"],
+        "zones": {"cost": 1.0, "nets": {}, "areas": {}},
     }
 
 
@@ -260,3 +262,36 @@ def test_winkel_je_netzklasse_und_netz():
     assert (core["angles"], core["class_angles"], core["net_angles"]) == ("any", {"HS": "90"}, {"CLK": "45"})
     assert RoutingOptions.from_json({"angles": "30"}).angles == "45"
     assert RoutingOptions.from_json(options.to_json()) == options
+
+
+def test_kostenfaktor_fuer_fremde_kupferflaechen(tmp_path):
+    # RK-033: Vorgabe, je Netz der Fläche und je Fläche, als Faktor oder Hindernis.
+    options = RoutingOptions(zone_cost=3.0, zone_net_costs={"GND": "obstacle"}, zone_costs={"z-1": 1.0, "z-2": 12.5})
+    assert options.to_core()["zones"] == {
+        "cost": 3.0,
+        "nets": {"GND": "obstacle"},
+        "areas": {"z-1": 1.0, "z-2": 12.5},
+    }
+    path = tmp_path / "demo.diggerrouter.json"
+    routing_options.save(path, options)
+    assert routing_options.load(path) == options
+
+    # Was nicht passt, fällt weg oder kommt in die Grenzen.
+    loaded = RoutingOptions.from_json(
+        {
+            "zone_cost": "Hindernis",
+            "zone_net_costs": {"GND": 0.2, "VCC": 500, "X": None, "Y": True},
+            "zone_costs": {"z-1": "obstacle", "z-2": float("nan"), "z-3": [1]},
+        }
+    )
+    assert loaded.zone_cost == 1.0
+    assert loaded.zone_net_costs == {"GND": 1.0, "VCC": 100.0}
+    assert loaded.zone_costs == {"z-1": "obstacle"}
+    assert RoutingOptions.from_json({"zone_cost": "obstacle"}).zone_cost == "obstacle"
+
+
+def test_hinweis_zum_kostenfaktor_der_flaechen():
+    assert "wie überall" in routing_options.zone_cost_hint(1.0)
+    assert "zählt wie 2,5 mm" in routing_options.zone_cost_hint(2.5)
+    assert "kein Via" in routing_options.zone_cost_hint("obstacle")
+

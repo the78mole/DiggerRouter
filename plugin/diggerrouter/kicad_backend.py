@@ -53,6 +53,21 @@ def _kipy_errors() -> tuple:
 
 
 @dataclass
+class ZoneInfo:
+    """Eine Kupferfläche, wie das Fenster "Einstellungen" sie nennt."""
+
+    id: str
+    net: str
+    name: str = ""
+    layers: list[str] = field(default_factory=list)
+
+    @property
+    def label(self) -> str:
+        where = ", ".join(self.layers) or "keiner Kupferlage"
+        return f"{self.net} auf {where}" + (f" ({self.name})" if self.name else "")
+
+
+@dataclass
 class RoutingContext:
     """Was das Fenster "Einstellungen" über die Platine wissen muss."""
 
@@ -63,6 +78,21 @@ class RoutingContext:
     layers: list[str] = field(default_factory=list)
     classes: list[str] = field(default_factory=list)
     options: routing_options.RoutingOptions = field(default_factory=routing_options.RoutingOptions)
+    #: Kupferflächen mit Netz, in der Reihenfolge der Anzeige.
+    zones: list[ZoneInfo] = field(default_factory=list)
+
+
+def board_zones(board: Any) -> list[ZoneInfo]:
+    """Die Kupferflächen der Platine, die zu einem Netz gehören (RK-033)."""
+    names = dict(copper_layers(board))
+    zones = []
+    for zone in board.get_zones():
+        net = zone.net
+        if zone.is_rule_area() or net is None or not net.name:
+            continue
+        layers = [names[layer] for layer in zone.layers if layer in names]
+        zones.append(ZoneInfo(zone.id.value, net.name, zone.name or "", layers))
+    return sorted(zones, key=lambda zone: (zone.net, zone.layers, zone.name, zone.id))
 
 
 class KiCadBackend:
@@ -149,7 +179,7 @@ class KiCadBackend:
             names = {getattr(netclass, "name", "") for netclass in project_classes(board)} | {"Default"}
             classes = ["Default", *sorted(name for name in names if name and name != "Default")]
             layers = [name for _, name in copper_layers(board)]
-            return RoutingContext(path, layers, classes, routing_options.load(path))
+            return RoutingContext(path, layers, classes, routing_options.load(path), board_zones(board))
 
         return self._call(run)
 
