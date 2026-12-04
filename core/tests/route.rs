@@ -1385,16 +1385,17 @@ fn track_leaves_a_long_pad_through_a_short_side() {
 
 #[test]
 fn track_arrives_at_a_long_pad_through_a_short_side() {
-    // Wie oben, aber das längliche Pad ist das Ziel der Suche: Das kurze
-    // Netz B liegt schon, A beginnt am quadratischen Pad.
+    // Das längliche Pad ist das Ziel der Suche: A beginnt an der
+    // vorhandenen Leiterbahn genau über der Mitte des Pads. Der kürzeste
+    // Weg käme über die lange Seite an.
     let b = board(
         &["F.Cu"],
         vec![
-            pad("R2.1", "A", -10 * MM, 0, "F.Cu"),
-            pad("R3.1", "A", -12 * MM, 0, "F.Cu"),
+            pad("R2.1", "A", 0, -10 * MM, "F.Cu"),
+            pad("R3.1", "A", 0, -12 * MM, "F.Cu"),
             pad_of("U1.1", "A", 0, 0, 2 * MM, 6 * MM / 10, "F.Cu"),
         ],
-        vec![track("t1", "A", "F.Cu", (-12 * MM, 0), (-10 * MM, 0))],
+        vec![track("t1", "A", "F.Cu", (0, -12 * MM), (0, -10 * MM))],
     );
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], true);
@@ -1402,6 +1403,31 @@ fn track_arrives_at_a_long_pad_through_a_short_side() {
     assert!(!crosses(&result, (-x, y), (x, y)), "{}", result["tracks"]);
     assert!(!crosses(&result, (-x, -y), (x, -y)), "{}", result["tracks"]);
     assert_eq!(connected_after(&b, &result, "A"), (3, 3));
+}
+
+#[test]
+fn only_free_short_side_of_a_long_pad_is_reserved() {
+    // RK-015: Die linke schmale Seite ist durch ein fremdes Pad versperrt.
+    // Der Stummel nach rechts liegt, bevor das kürzere Netz B geroutet wird.
+    let b = board(
+        &["F.Cu"],
+        vec![
+            pad_of("U1.1", "A", 0, 0, 2 * MM, 6 * MM / 10, "F.Cu"),
+            pad("R1.1", "A", 10 * MM, 5 * MM, "F.Cu"),
+            pad_of("X1.1", "", -15 * MM / 10, 0, 6 * MM / 10, 2 * MM, "F.Cu"),
+            pad("R2.1", "B", 20 * MM, 0, "F.Cu"),
+            pad("R3.1", "B", 22 * MM, 0, "F.Cu"),
+        ],
+        vec![],
+    );
+    let result = route(&b, &["A", "B"]);
+    assert_eq!(result["nets"][0]["complete"], true);
+    let first = &result["tracks"][0];
+    assert_eq!(first["net"], "A");
+    assert_eq!(point(&first["start"]).1, 0.0);
+    assert_eq!(point(&first["end"]).1, 0.0);
+    assert!(point(&first["end"]).0 > MM as f64, "{first}");
+    assert_clear(&b, &result);
 }
 
 #[test]

@@ -267,6 +267,9 @@ impl Raster {
         let mut largest = pads.iter().filter(|(_, p)| p.len() == most);
         match (largest.next(), largest.next()) {
             (Some((&main, _)), None) => !self.cells(at).any(|i| labels[i] == main),
+            // Mehrere gleich große Stücke: Keines ist "die" Insel, ein
+            // Anschluss an eines erreicht die Pads der anderen nicht.
+            (Some(_), Some(_)) => true,
             _ => false,
         }
     }
@@ -355,6 +358,15 @@ impl Plane {
         }
         // Schon gelegtes Kupfer kann die neuen Pads vom Rest trennen.
         self.cut = self.cut_with(&[]);
+    }
+
+    /// Vergisst Kupfer von `a` nach `b`, das wieder entfernt wurde.
+    pub fn remove(&mut self, a: Pt, b: Pt) {
+        let before = self.copper.len();
+        self.copper.retain(|c| !(c.a == a && c.b == b));
+        if self.copper.len() != before {
+            self.cut = self.cut_with(&[]);
+        }
     }
 
     /// Nimmt das Kupfer als gelegt auf und merkt sich, was es abtrennt.

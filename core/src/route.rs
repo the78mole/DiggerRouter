@@ -21,7 +21,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use crate::connectivity::{self, ModelError, NetCopper, Source};
-use crate::geom::{flatten_arc, BBox, Polygon, Pt};
+use crate::geom::{flatten_arc, point_near_segment, segments_intersect, BBox, Polygon, Pt};
 use crate::model::Board;
 use crate::planes::{self, Copper, Plane};
 use serde::{Deserialize, Serialize};
@@ -808,22 +808,27 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
         let net = net_id(&pad.net);
         // In ein großes Pad passt ein Via des eigenen Netzes mit Rand ringsum:
         // Das ist ein thermisches Pad, dort ist ein Via immer erlaubt (RK-016).
-        let large = |polygons: &[crate::model::PolygonData]| {
+        // Gemessen wird jedes Stück Kupfer für sich, und nur, wenn es sein
+        // umschließendes Rechteck ausfüllt: Ein schmales gedrehtes Pad ist
+        // nicht groß.
+        let large = |polygon: &crate::model::PolygonData| {
             let via = nets
                 .params
                 .get(net as usize)
                 .map_or(DEFAULT_VIA_DIAMETER, |p| p.via_diameter);
-            shape_size(polygons).is_some_and(|(short, _)| short >= LARGE_PAD * via)
+            let short = rect_like(&polygon.outline)
+                .map_or(0, |b| (b.max.x - b.min.x).min(b.max.y - b.min.y));
+            short >= LARGE_PAD * via
         };
         let smd = pad.drill.is_none();
         for shape in &pad.shapes {
             let layer = layers.get(&shape.layer, &pad.id)?;
-            let kind = if smd && !large(&shape.polygons) {
-                Kind::SmdPad
-            } else {
-                Kind::Copper
-            };
             for polygon in &shape.polygons {
+                let kind = if smd && !large(polygon) {
+                    Kind::SmdPad
+                } else {
+                    Kind::Copper
+                };
                 if let Some(oct) = polygon_oct(&polygon.outline) {
                     world.add(Obstacle {
                         oct,
@@ -1047,7 +1052,7 @@ struct Search<'a> {
     lines: [Vec<Line>; 4],
     window: BBox,
     goals: FxMap<(i64, i64), Vec<(u32, u8)>>,
-    /// Startpunkte, die nicht jede Richtung erlauben.
+    /// Die Startpunkte mit ihren Lagen und Richtungen.
     starts: FxMap<(i64, i64), Vec<(u32, u8)>>,
     goal_list: Vec<Anchor>,
     via_checked: FxMap<(i64, i64), bool>,
@@ -1153,7 +1158,7 @@ impl<'a> Search<'a> {
                 .push((goal.layers, goal.dirs));
         }
         let mut starts: FxMap<(i64, i64), Vec<(u32, u8)>> = FxMap::default();
-        for source in sources.iter().filter(|s| s.dirs != ANY) {
+        for source in sources {
             starts
                 .entry((source.at.x, source.at.y))
                 .or_default()
@@ -1369,10 +1374,19 @@ impl<'a> Search<'a> {
             };
             // Am Start gelten die Richtungen des Anschlusspunkts (RK-010).
             let leave = match (cost, self.starts.get(&(p.x, p.y))) {
-                (0, Some(starts)) => starts
-                    .iter()
-                    .filter(|&&(layers, _)| layers & 1 << layer != 0)
-                    .fold(0, |mask, &(_, dirs)| mask | dirs),
+                (0, Some(starts)) => {
+                    let here = starts
+                        .iter()
+                        .filter(|&&(layers, _)| layers & 1 << layer != 0)
+                        .fold(0, |mask, &(_, dirs)| mask | dirs);
+                    // Ein Lagenwechsel am Start führt auf eine Lage, für die
+                    // der Punkt nichts vorgibt.
+                    if here == 0 {
+                        ANY
+                    } else {
+                        here
+                    }
+                }
                 _ => ANY,
             };
             for (k, &(dx, dy)) in DIRS.iter().enumerate() {
@@ -1655,11 +1669,19 @@ fn pad_anchor(position: Pt, polygons: &[crate::model::PolygonData]) -> Option<Pt
     })
 }
 
-/// Kurze und lange Seite des Rechtecks um die Formen.
-fn shape_size(polygons: &[crate::model::PolygonData]) -> Option<(i64, i64)> {
-    let b = BBox::of_points(polygons.iter().flat_map(|p| p.outline.iter().copied()))?;
+/// Das umschließende Rechteck des Vielecks, wenn es dieses zu mindestens
+/// drei Vierteln ausfüllt. Gedrehte und verwinkelte Formen tun das nicht.
+fn rect_like(outline: &[Pt]) -> Option<BBox> {
+    let b = BBox::of_points(outline.iter().copied())?;
     let (w, h) = (b.max.x - b.min.x, b.max.y - b.min.y);
-    Some((w.min(h), w.max(h)))
+    let n = outline.len();
+    let area: i128 = (0..n)
+        .map(|i| {
+            let (p, q) = (outline[i], outline[(i + 1) % n]);
+            p.x as i128 * q.y as i128 - q.x as i128 * p.y as i128
+        })
+        .sum();
+    (area.abs() / 2 * 4 >= w as i128 * h as i128 * 3).then_some(b)
 }
 
 /// Ab diesem Verhältnis von langer zu kurzer Seite gilt ein Pad als länglich.
@@ -1681,26 +1703,26 @@ fn pad_anchors(
     let Some(center) = pad_anchor(pad.position, &shape.polygons) else {
         return Vec::new();
     };
+    // Ein Anschlusspunkt muss im Kupfer liegen, auch bei Löchern und Kerben.
+    let shapes: Vec<Polygon> = shape
+        .polygons
+        .iter()
+        .filter_map(|p| {
+            let mut rings = vec![p.outline.clone()];
+            rings.extend(p.holes.iter().cloned());
+            Polygon::new(&rings)
+        })
+        .collect();
+    let copper = |at: Pt| shapes.iter().any(|s| s.contains(at));
     let free = |at: Pt| !world.track_blocked(params, layer, at, at);
     let mut anchors = Vec::new();
     if let (None, [polygon]) = (pad.drill, shape.polygons.as_slice()) {
-        if let Some(b) = BBox::of_points(polygon.outline.iter().copied()) {
+        if let Some(b) = rect_like(&polygon.outline) {
             let (w, h) = (b.max.x - b.min.x, b.max.y - b.min.y);
             let (short, long) = (w.min(h), w.max(h));
-            // Ein Rechteck füllt sein umschließendes Rechteck aus. Gedrehte
-            // und andere Formen bleiben beim Punkt in der Mitte.
-            let n = polygon.outline.len();
-            let area: i128 = (0..n)
-                .map(|i| {
-                    let (p, q) = (polygon.outline[i], polygon.outline[(i + 1) % n]);
-                    p.x as i128 * q.y as i128 - q.x as i128 * p.y as i128
-                })
-                .sum();
-            let filled = area.abs() / 2 * 4 >= w as i128 * h as i128 * 3;
-            if filled && short > 0 && long * ELONGATED.1 >= short * ELONGATED.0 {
+            if short > 0 && long * ELONGATED.1 >= short * ELONGATED.0 {
                 let inset = (params.width / 2).min(short / 4);
                 let (cx, cy) = ((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2);
-                // Bits über `DIRS`: nach außen und die beiden Schrägen dazu.
                 let ends = if w > h {
                     [
                         (Pt::new(b.max.x - inset, cy), exit_dirs(0)),
@@ -1712,23 +1734,21 @@ fn pad_anchors(
                         (Pt::new(cx, b.min.y + inset), exit_dirs(6)),
                     ]
                 };
-                anchors.extend(ends.into_iter().filter(|&(at, _)| free(at)));
+                anchors.extend(ends.into_iter().filter(|&(at, _)| copper(at) && free(at)));
             }
         }
     }
     if !anchors.is_empty() {
         return anchors;
     }
+    // Sind beide schmalen Seiten versperrt, etwa am Platinenrand, bleibt
+    // nur der Punkt in der Mitte ohne feste Richtung: Die Verbindung geht
+    // dann vor (RK-019).
     if free(center) {
         return vec![(center, ANY)];
     }
     // Der Punkt im Kupfer, der dem Ursprung am nächsten liegt und an dem
     // eine Leiterbahn enden darf.
-    let shapes: Vec<Polygon> = shape
-        .polygons
-        .iter()
-        .filter_map(|p| Polygon::new(std::slice::from_ref(&p.outline)))
-        .collect();
     let moved = shapes
         .iter()
         .flat_map(|polygon| {
@@ -1743,7 +1763,7 @@ fn pad_anchors(
                 })
             })
         })
-        .filter(|&at| shapes.iter().any(|s| s.contains(at)) && free(at))
+        .filter(|&at| copper(at) && free(at))
         .min_by_key(|&at| (at.dist2(center), at.x, at.y));
     vec![(moved.unwrap_or(center), ANY)]
 }
@@ -2110,6 +2130,7 @@ impl<'a> Router<'a> {
         job: &Job,
         source: usize,
         found: (Vec<(Pt, usize)>, usize),
+        skip: &[(usize, BBox)],
     ) -> (Vec<(Pt, usize)>, usize) {
         let hit = self.cuts(job.params, &found.0);
         if hit.is_empty() {
@@ -2133,7 +2154,7 @@ impl<'a> Router<'a> {
                 });
             }
         }
-        let second = self.connect(job.params, &job.parts, source, &[]);
+        let second = self.connect(job.params, &job.parts, source, skip);
         self.world.truncate(mark);
         match second {
             Ok(second) if self.cuts(job.params, &second.0).is_empty() => second,
@@ -2178,9 +2199,11 @@ impl<'a> Router<'a> {
                 return Some(found);
             };
             skip.push(area);
-            found = self.connect(job.params, &job.parts, source, &skip).ok()?;
+            let next = self.connect(job.params, &job.parts, source, &skip).ok()?;
+            // Auch der neue Weg darf keine fremde Fläche zerteilen.
+            found = self.spare(job, source, next, &skip);
         }
-        None
+        self.choked(job.params, &found.0).is_none().then_some(found)
     }
 
     /// Endet der Weg in einer Insel des eigenen Netzes, hängen die Pads
@@ -2306,6 +2329,9 @@ impl<'a> Router<'a> {
         order.sort_by(|&a, &b| jobs[a].name.cmp(&jobs[b].name));
         let mut stubs = Vec::new();
         for j in order {
+            if self.stop().is_some() {
+                break;
+            }
             let job = &mut jobs[j];
             if job.parts.iter().filter(|p| !p.pads.is_empty()).count() < 2 {
                 continue;
@@ -2331,6 +2357,7 @@ impl<'a> Router<'a> {
                 // Mögliche Stummel: Länge mit Luftlinie zum Rest des Netzes,
                 // Anfang und Ende.
                 let mut exits: Vec<(u64, Pt, Pt)> = Vec::new();
+                let fixed = job.parts[i].anchors.iter().all(|a| a.dirs != ANY);
                 for anchor in &job.parts[i].anchors {
                     if anchor.layers & 1 << layer == 0 {
                         continue;
@@ -2370,6 +2397,12 @@ impl<'a> Router<'a> {
                         .iter()
                         .min_by_key(|&&(score, a, q)| (score, a.x, a.y, q.x, q.y)),
                     None if exits.len() == 1 => exits.first(),
+                    // An einem länglichen Pad zählt die Seite, nicht die
+                    // Richtung: Ist nur eine schmale Seite frei, geht der
+                    // Stummel dort gerade heraus, sonst schräg.
+                    None if fixed && exits.iter().all(|e| e.1 == exits[0].1) => exits
+                        .iter()
+                        .min_by_key(|&&(_, a, q)| (octile(a, q), q.x, q.y)),
                     None => None,
                 };
                 let Some(&(_, a, q)) = chosen else {
@@ -2405,20 +2438,25 @@ impl<'a> Router<'a> {
             let is_stub = |t: &NewTrack| {
                 t.net == job.name && &t.layer == layer && t.start == stub.start && t.end == stub.end
             };
+            // Benutzt ist der Stummel, sobald anderes neues Kupfer des Netzes
+            // ihn irgendwo berührt.
             let used = self.result.tracks.iter().any(|t| {
                 t.net == job.name
                     && &t.layer == layer
                     && !is_stub(t)
-                    && (t.start == stub.end || t.end == stub.end)
-            }) || self
-                .result
-                .vias
-                .iter()
-                .any(|v| v.net == job.name && v.position == stub.end);
+                    && segments_intersect(t.start, t.end, stub.start, stub.end)
+            }) || self.result.vias.iter().any(|v| {
+                v.net == job.name && point_near_segment(v.position, stub.start, stub.end, 0)
+            });
             if !used {
                 let before = self.result.tracks.len();
                 self.result.tracks.retain(|t| !is_stub(t));
                 job.tracks -= before - self.result.tracks.len();
+                // Auch die Flächen vergessen den Stummel, sonst meldeten sie
+                // Pads als abgetrennt, die es nicht sind.
+                for plane in &mut self.planes {
+                    plane.remove(stub.start, stub.end);
+                }
             }
         }
     }
@@ -2432,7 +2470,7 @@ impl<'a> Router<'a> {
             };
             match self.connect(job.params, &job.parts, source, &[]) {
                 Ok(found) => {
-                    let found = self.spare(job, source, found);
+                    let found = self.spare(job, source, found, &[]);
                     let Some((path, reached)) = self.land(job, source, found) else {
                         let part = &mut job.parts[source];
                         part.stuck = Some(Stuck::Blocked);
