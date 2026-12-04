@@ -12,6 +12,9 @@ lässt.
 from __future__ import annotations
 
 import json
+import math
+import os
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -34,6 +37,9 @@ DIRECTIONS = (
 VIA_COST_MIN = 0.5
 VIA_COST_MAX = 100.0
 VIA_COST_DEFAULT = 5.0
+#: Grenzen der Eingabe für das Zeitlimit in Minuten.
+TIME_LIMIT_MIN = 0.1
+TIME_LIMIT_MAX = 24 * 60.0
 
 
 @dataclass
@@ -113,8 +119,8 @@ class RoutingOptions:
                     continue
                 usage, direction = entry.get("usage"), entry.get("direction")
                 options.layers[str(name)] = LayerOption(
-                    usage if usage in usages else "normal",
-                    direction if direction in directions else "none",
+                    usage if isinstance(usage, str) and usage in usages else "normal",
+                    direction if isinstance(direction, str) and direction in directions else "none",
                 )
         for key in ("vias_allowed", "via_in_pad"):
             if isinstance(data.get(key), bool):
@@ -132,12 +138,12 @@ class RoutingOptions:
                 setattr(options, key, int(min(max(value, low), high)))
         limit = data.get("time_limit_min")
         if _number(limit):
-            options.time_limit_min = min(max(float(limit), 0.1), 24 * 60.0)
+            options.time_limit_min = min(max(float(limit), TIME_LIMIT_MIN), TIME_LIMIT_MAX)
         return options
 
 
 def _number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def options_path(board: Any) -> Path | None:
@@ -161,8 +167,25 @@ def load(path: Path | None) -> RoutingOptions:
 
 
 def save(path: Path, options: RoutingOptions) -> None:
-    """Speichert die Einstellungen. Fehler meldet der Aufrufer dem Nutzer."""
-    path.write_text(json.dumps(options.to_json(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    """Speichert die Einstellungen. Fehler meldet der Aufrufer dem Nutzer.
+
+    Die Datei entsteht neben ihrem Ziel und ersetzt es in einem Schritt. Ein
+    Leser sieht so nie eine halbe Datei, und ein Abbruch lässt die alte
+    stehen. Ist das Ziel ein Verweis auf eine andere Datei, ersetzt das
+    Speichern den Verweis und nicht die Datei, auf die er zeigt.
+    """
+    text = json.dumps(options.to_json(), indent=2, ensure_ascii=False) + "\n"
+    handle, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            file.write(text)
+        os.replace(name, path)
+    except BaseException:
+        try:
+            os.unlink(name)
+        except OSError:
+            pass
+        raise
 
 
 def _mm(value: float) -> str:

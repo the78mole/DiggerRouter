@@ -96,7 +96,7 @@ def test_fehlende_oder_kaputte_datei_ergibt_die_vorgaben(tmp_path):
 def test_unpassende_werte_bekommen_die_vorgabe():
     options = RoutingOptions.from_json(
         {
-            "layers": {"F.Cu": {"usage": "oben", "direction": "vertical"}, "B.Cu": 3},
+            "layers": {"F.Cu": {"usage": "oben", "direction": "vertical"}, "B.Cu": 3, "In1.Cu": {"usage": ["avoid"]}},
             "vias_allowed": "nein",
             "via_cost_mm": 1000,
             "exclude_classes": ["Power", 7],
@@ -105,7 +105,7 @@ def test_unpassende_werte_bekommen_die_vorgabe():
             "time_limit_min": -1,
         }
     )
-    assert options.layers == {"F.Cu": LayerOption("normal", "vertical")}
+    assert options.layers == {"F.Cu": LayerOption("normal", "vertical"), "In1.Cu": LayerOption()}
     assert options.vias_allowed is True
     assert options.via_cost_mm == routing_options.VIA_COST_MAX
     assert options.exclude_classes == ["Power"]
@@ -180,5 +180,54 @@ def test_rueckmeldung_nennt_ausgeschlossene_netze():
     result = RouteResult(nets=["A", "B", "VCC", "VDD"], tracks=3, excluded=["VCC", "VDD"])
     assert actions.route_summary(result) == (
         "2 Netze geroutet: 3 Leiterbahnen verlegt. Rückgängig mit Strg+Z im PCB-Editor. "
-        "2 Netze gehören zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
+        "2 Netze (VCC, VDD) gehören zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
+    )
+
+
+def test_nan_und_unendlich_bekommen_die_vorgabe(tmp_path):
+    # json liest NaN und Infinity ohne Fehler.
+    path = tmp_path / "demo.diggerrouter.json"
+    path.write_text('{"via_cost_mm": NaN, "time_limit_min": Infinity, "max_passes": NaN}', encoding="utf-8")
+    assert routing_options.load(path) == RoutingOptions()
+    routing_options.load(path).to_core()
+
+
+def test_speichern_ersetzt_die_datei_in_einem_schritt(tmp_path, monkeypatch):
+    path = tmp_path / "demo.diggerrouter.json"
+    routing_options.save(path, RoutingOptions(via_cost_mm=8.0))
+
+    def fail(source, target):
+        raise OSError("Platte voll")
+
+    monkeypatch.setattr(routing_options.os, "replace", fail)
+    try:
+        routing_options.save(path, RoutingOptions(via_cost_mm=20.0))
+    except OSError:
+        pass
+    else:
+        raise AssertionError("der Fehler muss beim Aufrufer ankommen")
+    # Die alte Datei steht noch, und es bleibt kein Rest liegen.
+    assert routing_options.load(path).via_cost_mm == 8.0
+    assert [entry.name for entry in tmp_path.iterdir()] == [path.name]
+
+
+def test_speichern_folgt_keinem_verweis(tmp_path):
+    other = tmp_path / "andere.txt"
+    other.write_text("bleibt", encoding="utf-8")
+    path = tmp_path / "demo.diggerrouter.json"
+    try:
+        path.symlink_to(other)
+    except (OSError, NotImplementedError):
+        return  # Die Plattform erlaubt hier keine Verweise.
+    routing_options.save(path, RoutingOptions(via_cost_mm=8.0))
+    assert other.read_text(encoding="utf-8") == "bleibt"
+    assert not path.is_symlink()
+    assert routing_options.load(path).via_cost_mm == 8.0
+
+
+def test_verworfener_lauf_nennt_ausgeschlossene_netze():
+    result = RouteResult(nets=["A", "VCC"], end="cancelled", discarded=3, excluded=["VCC"])
+    assert actions.route_summary(result) == (
+        "Routen abgebrochen. Es wurde nichts verlegt, die Platine ist wie vor dem Routen. "
+        "VCC gehört zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
     )

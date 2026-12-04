@@ -124,8 +124,8 @@ class Worker:
     def route(self, nets: list[str], board: object = None, cancel: threading.Event | None = None) -> None:
         self._jobs.put(lambda: self._route(list(nets), board, cancel))
 
-    def context(self) -> None:
-        self._jobs.put(self._context)
+    def context(self, board: object = None) -> None:
+        self._jobs.put(lambda: self._context(board))
 
     def stop(self) -> None:
         """Wartet, bis die laufende Aufgabe beendet ist, und beendet den Thread."""
@@ -160,9 +160,14 @@ class Worker:
         board = getattr(self._backend, "board_name", None)
         self._deliver(self._window.on_refreshed, rows, time.monotonic() - started, board)
 
-    def _context(self) -> None:
+    def _context(self, board: object) -> None:
         try:
             context = self._backend.routing_context()
+            # Die Einstellungen gehören zu der Platine, die die Liste zeigt.
+            if board is not None and getattr(self._backend, "board_name", board) != board:
+                raise actions.BoardChanged(
+                    "In KiCad ist inzwischen eine andere Platine offen. Bitte die Einstellungen noch einmal öffnen."
+                )
         except Exception as error:  # noqa: BLE001
             self._deliver(self._window.on_context_failed, failure_from(error))
             return
@@ -750,7 +755,7 @@ class SignalListWindow(wx.Frame):
             return
         self._settings_pending = True
         self._update_buttons()
-        self._worker.context()
+        self._worker.context(self._board)
 
     def on_context(self, context) -> None:
         self._settings_pending = False

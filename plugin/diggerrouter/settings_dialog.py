@@ -105,7 +105,9 @@ class SettingsDialog(wx.Dialog):
         self.max_passes.SetToolTip("Was in einem Durchgang offen bleibt, versucht der nächste gründlicher.")
         self.stagnation = wx.SpinCtrl(box, min=1, max=99, initial=1)
         self.stagnation.SetToolTip("Nach so vielen Durchgängen in Folge ohne neue Verbindung endet das Routen.")
-        self.time_limit = wx.SpinCtrlDouble(box, min=0.5, max=24 * 60, inc=1, initial=10)
+        self.time_limit = wx.SpinCtrlDouble(
+            box, min=routing_options.TIME_LIMIT_MIN, max=routing_options.TIME_LIMIT_MAX, inc=1, initial=10
+        )
         self.time_limit.SetDigits(1)
         self.time_limit.SetToolTip("Danach endet das Routen mit dem Stand, den es erreicht hat.")
         for label, control in (
@@ -119,7 +121,7 @@ class SettingsDialog(wx.Dialog):
 
         self.defaults = wx.Button(self, label="Vorgaben")
         self.defaults.SetToolTip("Setzt alle Eingaben auf die Vorgaben zurück. Gespeichert wird erst mit OK.")
-        self.defaults.Bind(wx.EVT_BUTTON, lambda event: self.show(RoutingOptions()))
+        self.defaults.Bind(wx.EVT_BUTTON, lambda event: self.reset())
         buttons = wx.StdDialogButtonSizer()
         ok = wx.Button(self, wx.ID_OK, "OK")
         ok.SetDefault()
@@ -152,6 +154,11 @@ class SettingsDialog(wx.Dialog):
             self.CentreOnScreen()
         else:
             self.CentreOnParent()
+
+    def reset(self) -> None:
+        """Setzt alles auf die Vorgaben, auch was die Platine gerade nicht kennt."""
+        self._initial = RoutingOptions()
+        self.show(self._initial)
 
     def show(self, options: RoutingOptions) -> None:
         """Zeigt die Einstellungen in den Feldern."""

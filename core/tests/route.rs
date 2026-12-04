@@ -1729,6 +1729,10 @@ fn via_cost_decides_between_via_and_detour() {
     assert_eq!(dear["nets"][0]["complete"], true);
     assert_eq!(dear["vias"].as_array().unwrap().len(), 0);
     assert_clear(&b, &dear);
+    // Auch der größte Wert der Schnittstelle bringt die Rechnung nicht durcheinander.
+    let (most, _) = route_with(&b, &["A"], json!({"vias": {"cost": u64::MAX}}), None);
+    assert_eq!(most["nets"][0]["complete"], true);
+    assert_eq!(most["vias"].as_array().unwrap().len(), 0);
 }
 
 #[test]
@@ -1751,6 +1755,8 @@ fn excluded_class_is_left_alone() {
     assert_eq!(result["nets"][1]["complete"], false);
     assert_eq!(result["nets"][1]["excluded"], true);
     assert_eq!(result["nets"][1]["tracks"], 0);
+    // Was der Lauf routen sollte, ist verbunden.
+    assert_eq!(result["end"], "complete");
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["total"], 1);
 }

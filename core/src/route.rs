@@ -431,6 +431,8 @@ struct Tune {
     via_cost: u64,
 }
 
+/// Größte Kosten eines Vias: 1000 m Leiterbahn.
+const MAX_VIA_COST: u64 = 1_000_000_000_000;
 /// Aufschlag in Prozent für Lagen, die nicht bevorzugt sind, wenn es
 /// bevorzugte gibt (RTE-022).
 const OTHER_LAYER: u64 = 200;
@@ -478,7 +480,11 @@ impl Tune {
                 rates
             })
             .collect();
-        Tune { rate, via_cost }
+        // Begrenzt, damit die Summe der Kosten nie überläuft.
+        Tune {
+            rate,
+            via_cost: via_cost.min(MAX_VIA_COST),
+        }
     }
 
     /// Lagen, auf denen Leiterbahnen laufen dürfen, als Bitmaske.
@@ -2143,7 +2149,7 @@ impl<'a> Router<'a> {
         let window = near.expanded(margin);
         // Sind Vias teurer als üblich, lohnt ein weiterer Umweg ohne Via.
         // Die Suche mit Via sieht deshalb entsprechend weiter (RK-022).
-        let dear = self.tune.via_cost.saturating_sub(VIA_COST).min(1 << 40) as i64;
+        let dear = self.tune.via_cost.saturating_sub(VIA_COST) as i64;
         let via_window = near.expanded(margin + dear);
         let board_window = self
             .world
@@ -2526,9 +2532,10 @@ impl<'a> Router<'a> {
                 let Some(lone) = job.parts[i].lone else {
                     continue;
                 };
-                // Auf einer gesperrten Lage liegt auch kein Stummel.
-                let loose = self.relaxed.as_ref().unwrap_or(&self.tune);
-                if loose.open() & 1 << lone.layer == 0 {
+                // Auf einer gesperrten Lage liegt kein Stummel, und auf einer,
+                // die zu meiden ist, auch nicht: Dort kommt Kupfer nur hin,
+                // wenn eine Verbindung es braucht.
+                if self.tune.open() & 1 << lone.layer == 0 {
                     continue;
                 }
                 let wide = job.params;
@@ -2958,7 +2965,12 @@ pub fn route_nets_with(
     // Ist alles verbunden, zählt das, auch wenn im selben Augenblick ein
     // Abbruch oder das Zeitlimit kam. Ein Name, den die Platine nicht
     // kennt, ist nicht verbunden.
-    router.result.end = if router.result.nets.iter().all(|net| net.complete) {
+    router.result.end = if router
+        .result
+        .nets
+        .iter()
+        .all(|net| net.complete || net.excluded)
+    {
         router.result.active = None;
         End::Complete
     } else {

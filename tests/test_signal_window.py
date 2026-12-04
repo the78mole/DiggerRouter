@@ -521,10 +521,12 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         assert after.priority_classes == []
         assert after.max_passes == 2
 
-        dialog.show(RoutingOptions())
-        assert dialog.options().to_core(["F.Cu", "In1.Cu", "B.Cu"], ["Default", "HS", "Power"]) == (
-            RoutingOptions().to_core()
-        )
+        # "Vorgaben" setzt auch zurück, was diese Platine nicht kennt.
+        dialog.reset()
+        assert dialog.options() == RoutingOptions()
+
+        dialog.show(RoutingOptions(time_limit_min=0.1))
+        assert dialog.options().time_limit_min == 0.1
     finally:
         dialog.Destroy()
 
@@ -551,6 +553,15 @@ def test_knopf_einstellungen_speichert_neben_dem_projekt(app, window, monkeypatc
     assert load(path).layers == {"B.Cu": LayerOption("avoid")}
     assert "Einstellungen gespeichert in demo.diggerrouter.json" in window.last_message
     assert window.settings_button.IsEnabled()
+
+    # Zeigt KiCad inzwischen eine andere Platine, öffnet sich nichts.
+    failed = []
+    monkeypatch.setattr(window, "_show_error", lambda title, message: failed.append(message))
+    window.backend.board_name = "b.kicad_pcb"
+    window.open_settings()
+    wait_for(app, lambda: bool(failed))
+    assert "andere Platine" in failed[0] and len(shown) == 1
+    window.backend.board_name = "a.kicad_pcb"
 
     # "Abbrechen" ändert die Datei nicht.
     monkeypatch.setattr(window, "_edit_options", lambda context: shown.append(context))

@@ -151,7 +151,8 @@ soll. In der Signalliste routet "routen" ein Netz oder die markierten Netze.
 - Was offen bleibt, versucht ein weiterer Durchgang gründlicher, jede
   Verbindung höchstens dreimal. Der Lauf endet, wenn alles verbunden ist, ein
   Durchgang nichts verbessert hat, nach vier Durchgängen oder nach zehn
-  Minuten.
+  Minuten. Diese Grenzen sind Vorgaben und lassen sich in den
+  [Einstellungen](#einstellungen) ändern.
 - Während des Routens zeigen die Signalliste und der Dialog des Knopfes, an
   welchem Netz der Kern arbeitet. "Routen abbrechen" beendet den Lauf. Danach
   fragt das Plugin, was bleiben soll: alles Verlegte, alles außer dem Netz,

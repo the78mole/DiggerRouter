@@ -384,8 +384,9 @@ def route_summary(result: RouteResult, display: Callable[[str], str] = str) -> s
     skipped = ""
     if result.excluded:
         one = len(result.excluded) == 1
+        names = ", ".join(display(name) for name in result.excluded[:5]) + (" …" if len(result.excluded) > 5 else "")
         skipped = (
-            f"{display(result.excluded[0])} gehört" if one else f"{len(result.excluded)} Netze gehören"
+            f"{names} gehört" if one else f"{len(result.excluded)} Netze ({names}) gehören"
         ) + " zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
     if not nets:
         return skipped
@@ -398,7 +399,7 @@ def route_summary(result: RouteResult, display: Callable[[str], str] = str) -> s
     # Warum der Lauf vor dem Ziel geendet hat (RK-070).
     early = {"cancelled": "Routen abgebrochen. ", "time_limit": "Zeitlimit erreicht. "}.get(result.end, "")
     if result.discarded and not result.tracks + result.vias:
-        return f"{early}Es wurde nichts verlegt, die Platine ist wie vor dem Routen."
+        return f"{early}Es wurde nichts verlegt, die Platine ist wie vor dem Routen.{skipped}"
     if result.discarded:
         undo = f" {_count(result.discarded, 'Element', 'Elemente')} verworfen.{undo}"
     undo += skipped
