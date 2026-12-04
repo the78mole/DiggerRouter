@@ -2295,6 +2295,8 @@ struct Swept {
     vias: usize,
     /// Strecken, auf denen keine Leiterbahn mehr liegt.
     cleared: Vec<(Pt, Pt)>,
+    /// Stellen, an denen kein Via mehr sitzt.
+    cleared_vias: Vec<Pt>,
 }
 
 /// Entfernt vom Kern gelegtes Kupfer des Netzes, das nichts verbindet: Vias,
@@ -2328,6 +2330,7 @@ fn sweep_net(
         .collect();
     let (mut gone_tracks, mut gone_vias) = (Vec::new(), Vec::new());
     let mut cleared = Vec::new();
+    let mut gone_at = Vec::new();
     loop {
         let mut changed = false;
         let seen = &*result;
@@ -2355,6 +2358,7 @@ fn sweep_net(
             let stays = keep.next().expect("je Via ein Urteil");
             if !stays {
                 gone_vias.push(v);
+                gone_at.push(seen.vias[v].position);
                 changed = true;
             }
             stays
@@ -2444,6 +2448,7 @@ fn sweep_net(
         tracks: gone_tracks.len(),
         vias: gone_vias.len(),
         cleared,
+        cleared_vias: gone_at,
     }
 }
 
@@ -3421,10 +3426,12 @@ impl<'a> Router<'a> {
             job.vias -= swept.vias;
             // Auch die Flächen vergessen das Kupfer, sonst meldeten sie
             // Pads als abgetrennt, die es nicht sind.
-            for (a, b) in swept.cleared {
-                for plane in &mut self.planes {
+            let vias: Vec<(Pt, Pt)> = swept.cleared_vias.iter().map(|&at| (at, at)).collect();
+            for plane in &mut self.planes {
+                for &(a, b) in &swept.cleared {
                     plane.remove_within(a, b);
                 }
+                plane.remove_all(&vias);
             }
         }
     }
@@ -3578,7 +3585,6 @@ impl<'a> Router<'a> {
                 continue;
             };
             let open = ends(&job.parts);
-            let cut: usize = self.planes.iter().map(|p| p.cut.len()).sum();
             let Some(price) = self.price(job.params, &job.laid[k].path) else {
                 continue;
             };
@@ -3622,7 +3628,14 @@ impl<'a> Router<'a> {
                 .sum::<Option<u64>>();
             let better = self.stop().is_none()
                 && ends(&job.parts) <= open
-                && self.planes.iter().map(|p| p.cut.len()).sum::<usize>() <= cut
+                // Keine Kupferfläche verliert mehr Pads als vorher, und es
+                // werden nicht mehr Vias.
+                && self
+                    .planes
+                    .iter()
+                    .zip(&planes)
+                    .all(|(plane, before)| plane.cut.len() <= before.1.len())
+                && job.vias - counts.1 <= job.laid[k].vias.1 - job.laid[k].vias.0
                 && after.is_some_and(|after| after + MIN_GAIN <= price);
             if better {
                 let old = &mut job.laid[k];
@@ -4153,6 +4166,8 @@ mod tests {
         let gone = sweep_net(board, &copper, "A", &mut result);
         assert_eq!(before.0 - gone.tracks, result.tracks.len());
         assert_eq!(before.1 - gone.vias, result.vias.len());
+        // Jedes entfernte Via nennt seine Stelle, damit die Flächen es vergessen.
+        assert_eq!(gone.cleared_vias.len(), gone.vias);
         (
             result
                 .tracks

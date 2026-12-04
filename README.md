@@ -263,7 +263,9 @@ mitwandern.
   nicht an, die Rückmeldung nennt sie.
 - **Straffen.** Der Kern strafft, was er verlegt: Knicke und kleine Versätze,
   die der Weg nicht braucht, fallen weg. Für eine Netzklasse ohne den Haken
-  "straffen" bleiben die Leiterbahnen, wie die Suche sie gefunden hat.
+  "straffen" bleiben die Leiterbahnen, wie die Suche sie gefunden hat. Das
+  Geradeziehen bei beliebigen Winkeln gehört zur Wahl der Winkel und bleibt
+  davon unberührt.
 - **Nachoptimierung.** Nach dem Routen legt der Kern jede Verbindung noch
   einmal, während alles andere liegen bleibt. Die neue bleibt nur, wenn sie
   kürzer ist, weniger Vias oder Knicke hat, nicht mehr Verbindungen offen
