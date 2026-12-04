@@ -98,6 +98,9 @@ class RouteResult:
     incomplete: list[dict] = field(default_factory=list)
     #: Netze fremder Kupferflächen, durch die neue Leiterbahnen laufen.
     crossed_zones: list[str] = field(default_factory=list)
+    #: Inseln von Kupferflächen, von denen neues Kupfer Pads abtrennt
+    #: (RK-034): ``net``, ``zone``, ``layer`` und ``pads``.
+    cut_zones: list[dict] = field(default_factory=list)
     #: Warum der Lauf geendet hat (RK-070): ``complete``, ``passes``,
     #: ``stagnation``, ``time_limit`` oder ``cancelled``.
     end: str = "complete"
@@ -177,7 +180,11 @@ def apply_choice(solved: dict, choice: str) -> int:
             if kind in net:
                 net[kind] = sum(1 for item in solved[kind] if item["net"] == net["name"])
     # Die Meldungen des Kerns zu Kupferflächen gelten für alles Verlegte.
-    # Lieber ein Hinweis zu viel als einer zu wenig.
+    # Bleibt nichts, entfallen sie. Bleibt ein Teil, lieber ein Hinweis zu
+    # viel als einer zu wenig.
+    if not solved["tracks"] and not solved["vias"]:
+        solved["crossed_zones"] = []
+        solved["cut_zones"] = []
     return before - len(solved["tracks"]) - len(solved["vias"])
 
 
@@ -295,6 +302,7 @@ def route(
     result.tracks = len(solved["tracks"])
     result.vias = len(solved["vias"])
     result.crossed_zones = list(solved.get("crossed_zones", []))
+    result.cut_zones = list(solved.get("cut_zones", []))
     if result.tracks + result.vias == 0:
         return result
     if read(board) != model:
@@ -371,15 +379,38 @@ def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
     Das Plugin füllt die Flächen nicht selbst neu: KiCad legte dafür einen
     zweiten Undo-Schritt an (RTE-040).
     """
+    cut = cut_hint(result, display)
     if not result.crossed_zones:
-        return ""
+        return cut
     names = ", ".join(display(name) for name in result.crossed_zones[:5])
     if len(result.crossed_zones) > 5:
         names += " …"
     area = "die Kupferfläche von" if len(result.crossed_zones) == 1 else "Kupferflächen von"
-    return (
+    hint = (
         f"Neue Leiterbahnen laufen durch {area} {names}. "
         "Bitte die Flächen neu füllen (Taste B) und danach den Stand dieser Netze prüfen."
+    )
+    return f"{hint}\n\n{cut}" if cut else hint
+
+
+def cut_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
+    """Warnung, wenn neues Kupfer Pads von ihrer Kupferfläche abtrennt (RK-034).
+
+    Der Kern weicht solchen Flächen aus, wo es einen anderen Weg gibt. Wo
+    nicht, geht die Verbindung vor, und er meldet die Pads.
+    """
+    if not result.cut_zones:
+        return ""
+    lines = []
+    for zone in result.cut_zones[:5]:
+        pads = [_pad_name(pad) for pad in zone["pads"]]
+        listed = ", ".join(pads[:8]) + (" …" if len(pads) > 8 else "")
+        lines.append(f"{display(zone['net'])} auf {zone['layer']}: {listed}")
+    if len(result.cut_zones) > 5:
+        lines.append("…")
+    return (
+        "Achtung: Nach dem Füllen zerfällt eine Kupferfläche. "
+        "Diese Pads hängen dann nicht mehr am Hauptteil ihrer Fläche, bitte prüfen:\n" + "\n".join(lines)
     )
 
 

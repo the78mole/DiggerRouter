@@ -23,6 +23,7 @@
 use crate::connectivity::{self, ModelError, NetCopper, Source};
 use crate::geom::{flatten_arc, BBox, Polygon, Pt};
 use crate::model::Board;
+use crate::planes::{self, Copper, Plane};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
@@ -209,6 +210,20 @@ pub struct RouteResult {
     /// laufen. Nach dem nächsten Füllen weicht die Fläche dort aus, was
     /// ihre Verbindungen trennen kann.
     pub crossed_zones: Vec<String>,
+    /// Inseln von Kupferflächen, von denen neues Kupfer Pads abtrennt
+    /// (RK-034).
+    pub cut_zones: Vec<CutZone>,
+}
+
+/// Eine Insel einer Kupferfläche, die nach dem nächsten Füllen zerfällt.
+#[derive(Clone, Debug, Serialize)]
+pub struct CutZone {
+    pub net: String,
+    /// Name der Fläche, sonst ihre Kennung.
+    pub zone: String,
+    pub layer: String,
+    /// Pads, die den Anschluss an den Rest der Insel verlieren.
+    pub pads: Vec<PadRef>,
 }
 
 // ---------------------------------------------------------------------------
@@ -318,6 +333,12 @@ enum Kind {
     SmdPad,
     Edge,
     Hole,
+    /// Sperrfläche (RK-030), für Leiterbahnen, Vias oder beides. Sie gilt
+    /// für jedes Netz und ohne Abstand: Nichts darf in sie hineinragen.
+    Keepout {
+        tracks: bool,
+        vias: bool,
+    },
 }
 
 struct Obstacle {
@@ -405,6 +426,16 @@ impl World {
         self.obstacles.push(obstacle);
     }
 
+    /// Nimmt alle Hindernisse ab der Nummer `len` wieder heraus.
+    fn truncate(&mut self, len: usize) {
+        for ids in self.grid.values_mut() {
+            while ids.last().is_some_and(|&id| id as usize >= len) {
+                ids.pop();
+            }
+        }
+        self.obstacles.truncate(len);
+    }
+
     fn clearance_to(&self, obstacle: &Obstacle, p: &Params) -> i64 {
         let other = if obstacle.net == NO_NET {
             0
@@ -423,6 +454,7 @@ impl World {
             }
             Kind::Edge => Some(self.edge_clearance + MARGIN + half),
             Kind::Hole => (obstacle.net != p.net).then(|| self.hole_clearance + MARGIN + half),
+            Kind::Keepout { tracks, .. } => tracks.then_some(MARGIN + half),
         }
     }
 
@@ -446,6 +478,7 @@ impl World {
                     holes.max(self.hole_clearance + MARGIN + half)
                 })
             }
+            Kind::Keepout { vias, .. } => vias.then_some(MARGIN + half),
         }
     }
 
@@ -532,6 +565,84 @@ fn polygon_oct(outline: &[Pt]) -> Option<Oct> {
         0 => oct,
         slack => oct.inflated(slack),
     })
+}
+
+/// Höchste Höhe eines Streifens mit schrägen Seiten in `area_octs`.
+const BAND: i64 = 500_000;
+/// Mehr Achtecke als diese bildet `area_octs` für ein Vieleck nicht.
+const MAX_AREA_OCTS: usize = 4096;
+
+/// Achtecke, die zusammen die Fläche eines Vielecks überdecken.
+///
+/// Das Vieleck zerfällt in waagerechte Streifen zwischen den Höhen seiner
+/// Ecken. Jeder Streifen besteht aus Trapezen, um jedes liegt ein Achteck.
+/// Bei senkrechten Seiten und Seiten unter 45° ist das genau, sonst ragt es
+/// um einen Bruchteil der Streifenhöhe über. Die Überdeckung ist nie zu klein.
+fn area_octs(outline: &[Pt], out: &mut Vec<Oct>) {
+    let n = outline.len();
+    let start = out.len();
+    let whole = |out: &mut Vec<Oct>| {
+        out.truncate(start);
+        out.extend(polygon_oct(outline));
+    };
+    if n < 3 {
+        return;
+    }
+    let edges: Vec<(Pt, Pt)> = (0..n)
+        .map(|i| (outline[i], outline[(i + 1) % n]))
+        .filter(|(a, b)| a.y != b.y)
+        .map(|(a, b)| if a.y < b.y { (a, b) } else { (b, a) })
+        .collect();
+    let mut ys: Vec<i64> = outline.iter().map(|p| p.y).collect();
+    ys.sort_unstable();
+    ys.dedup();
+    let x_at = |(a, b): (Pt, Pt), y: i64| {
+        a.x + ((b.x - a.x) as i128 * (y - a.y) as i128 / (b.y - a.y) as i128) as i64
+    };
+    for pair in ys.windows(2) {
+        let (top, bottom) = (pair[0], pair[1]);
+        let mut crossing: Vec<(Pt, Pt)> = edges
+            .iter()
+            .copied()
+            .filter(|(a, b)| a.y <= top && b.y >= bottom)
+            .collect();
+        if crossing.len() & 1 == 1 {
+            // Kein einfaches Vieleck: lieber zu viel sperren.
+            return whole(out);
+        }
+        crossing.sort_by_key(|&e| x_at(e, top) + x_at(e, bottom));
+        let slanted = crossing
+            .iter()
+            .any(|&(a, b)| a.x != b.x && (b.x - a.x).abs() != b.y - a.y);
+        let pieces = if slanted {
+            ((bottom - top) / BAND).max(1)
+        } else {
+            1
+        };
+        for i in 0..pieces {
+            let y0 = top + (bottom - top) * i / pieces;
+            let y1 = top + (bottom - top) * (i + 1) / pieces;
+            for sides in crossing.chunks(2) {
+                let corners = [
+                    Pt::new(x_at(sides[0], y0), y0),
+                    Pt::new(x_at(sides[1], y0), y0),
+                    Pt::new(x_at(sides[0], y1), y1),
+                    Pt::new(x_at(sides[1], y1), y1),
+                ];
+                out.extend(Oct::of_points(corners));
+                if out.len() - start > MAX_AREA_OCTS {
+                    return whole(out);
+                }
+            }
+        }
+    }
+    // Rundungen, die das Vieleck annähert, ragen über seine Sehnen hinaus.
+    let slack = curve_slack(outline);
+    if slack > 0 {
+        for oct in &mut out[start..] {
+            *oct = oct.inflated(slack);
+        }
+    }
 }
 
 fn octilinear(a: Pt, b: Pt) -> bool {
@@ -793,6 +904,37 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
         }
     }
 
+    for keepout in &board.keepouts {
+        if !keepout.tracks && !keepout.vias {
+            continue;
+        }
+        // Sperrflächen liegen in KiCad oft auch auf Lagen ohne Kupfer. Hier
+        // zählen nur die Kupferlagen der Platine.
+        let mask = keepout
+            .layers
+            .iter()
+            .filter_map(|name| layers.index.get(name.as_str()))
+            .fold(0, |mask, &layer| mask | 1 << layer);
+        if mask == 0 {
+            continue;
+        }
+        octs.clear();
+        for polygon in &keepout.polygons {
+            area_octs(&polygon.outline, &mut octs);
+        }
+        for &oct in &octs {
+            world.add(Obstacle {
+                oct,
+                layers: mask,
+                net: NO_NET,
+                kind: Kind::Keepout {
+                    tracks: keepout.tracks,
+                    vias: keepout.vias,
+                },
+            });
+        }
+    }
+
     octs.clear();
     for stroke in &board.outline {
         for pair in stroke.points.windows(2) {
@@ -860,9 +1002,28 @@ enum Outcome {
     Stopped,
 }
 
+/// Insel einer Kupferfläche des eigenen Netzes. Eine Leiterbahn oder ein
+/// Via, das in ihr endet, ist angeschlossen (RK-032).
+#[derive(Clone)]
+struct Area {
+    layer: usize,
+    polygon: Polygon,
+}
+
+impl Area {
+    /// Liegt das Ende einer Leiterbahn mit Radius `r` ganz im Kupfer?
+    fn holds(&self, p: Pt, r: i64) -> bool {
+        self.polygon.bbox().contains(p)
+            && self.polygon.contains(p)
+            && !self.polygon.boundary_near(p, r)
+    }
+}
+
 struct Search<'a> {
     world: &'a World,
     params: Params,
+    /// Flächen, in denen die Suche enden darf.
+    areas: Vec<&'a Area>,
     /// Linien je Richtung: x, y, x + y, x - y. Nach `at` sortiert.
     lines: [Vec<Line>; 4],
     window: BBox,
@@ -879,11 +1040,13 @@ fn octile(a: Pt, b: Pt) -> u64 {
 
 impl<'a> Search<'a> {
     /// `local`: Wie weit um ein Hindernis herum seine Linien Knoten bilden.
+    #[allow(clippy::too_many_arguments)]
     fn new(
         world: &'a World,
         params: Params,
         sources: &[Anchor],
         goals: &[Anchor],
+        areas: Vec<&'a Area>,
         window: BBox,
         allow_via: bool,
         local: i64,
@@ -939,6 +1102,7 @@ impl<'a> Search<'a> {
             params,
             lines,
             window,
+            areas,
             goals: goal_map,
             goal_list: goals.to_vec(),
             via_checked: FxMap::default(),
@@ -947,11 +1111,49 @@ impl<'a> Search<'a> {
 
     fn heuristic(&self, p: Pt, layer: usize) -> u64 {
         let bit = 1u32 << layer;
-        self.goal_list
+        let points = self
+            .goal_list
             .iter()
-            .map(|g| octile(p, g.at) + if g.layers & bit == 0 { VIA_COST } else { 0 })
+            .map(|g| octile(p, g.at) + if g.layers & bit == 0 { VIA_COST } else { 0 });
+        // Bis zu einer Fläche mindestens der Weg bis zu ihrem Rechteck.
+        let areas = self.areas.iter().map(|a| {
+            let b = a.polygon.bbox();
+            let nearest = Pt::new(p.x.clamp(b.min.x, b.max.x), p.y.clamp(b.min.y, b.max.y));
+            octile(p, nearest) + if a.layer == layer { 0 } else { VIA_COST }
+        });
+        points.chain(areas).min().unwrap_or(0)
+    }
+
+    /// Der erste Schritt vor `t`, nach dem der Weg von `p` in Richtung
+    /// `(dx, dy)` ganz in einer Fläche des Netzes liegt.
+    fn entry(&self, p: Pt, layer: usize, dx: i64, dy: i64, t: i64) -> Option<i64> {
+        let r = self.params.width / 2;
+        let inset = r + 2 * MARGIN;
+        self.areas
+            .iter()
+            .filter(|a| a.layer == layer)
+            .filter_map(|a| {
+                let b = a.polygon.bbox();
+                let q = Pt::new(p.x + dx * t, p.y + dy * t);
+                if !b.intersects(&BBox::of_points([p, q])?) {
+                    return None;
+                }
+                std::iter::once(0)
+                    .chain(a.polygon.crossings(p, dx, dy, t))
+                    .map(|s| s + inset)
+                    .find(|&s| s < t && a.holds(Pt::new(p.x + dx * s, p.y + dy * s), r))
+            })
             .min()
-            .unwrap_or(0)
+    }
+
+    fn at_goal(&self, p: Pt, layer: usize) -> bool {
+        if let Some(&mask) = self.goals.get(&(p.x, p.y)) {
+            if mask & 1 << layer != 0 {
+                return true;
+            }
+        }
+        let r = self.params.width / 2;
+        self.areas.iter().any(|a| a.layer == layer && a.holds(p, r))
     }
 
     /// Liegt der Punkt auf einer Linie der Richtung `i`?
@@ -1058,23 +1260,19 @@ impl<'a> Search<'a> {
             let layer = (current.2 >> 4) as usize;
             let dir = (current.2 & 15) as u8;
 
-            if cost > 0 {
-                if let Some(&mask) = self.goals.get(&(p.x, p.y)) {
-                    if mask & 1 << layer != 0 {
-                        let mut path = vec![(p, layer)];
-                        let mut at = current;
-                        loop {
-                            let parent = nodes[&at].parent;
-                            if parent == at {
-                                break;
-                            }
-                            at = parent;
-                            path.push((Pt::new(at.0, at.1), (at.2 >> 4) as usize));
-                        }
-                        path.reverse();
-                        return Outcome::Found(path);
+            if cost > 0 && self.at_goal(p, layer) {
+                let mut path = vec![(p, layer)];
+                let mut at = current;
+                loop {
+                    let parent = nodes[&at].parent;
+                    if parent == at {
+                        break;
                     }
+                    at = parent;
+                    path.push((Pt::new(at.0, at.1), (at.2 >> 4) as usize));
                 }
+                path.reverse();
+                return Outcome::Found(path);
             }
             expanded += 1;
             if expanded > budget {
@@ -1125,15 +1323,38 @@ impl<'a> Search<'a> {
                     continue;
                 };
                 let q = Pt::new(p.x + dx * t, p.y + dy * t);
+                let length = |steps: i64| {
+                    if dx != 0 && dy != 0 {
+                        steps as u64 * 14_142 / 10_000
+                    } else {
+                        steps as u64
+                    }
+                };
+                // Unterwegs in eine Fläche des Netzes: Dort darf der Weg enden.
+                if let Some(s) = self.entry(p, layer, dx, dy, t) {
+                    let e = Pt::new(p.x + dx * s, p.y + dy * s);
+                    if self.window.contains(e)
+                        && !self.world.track_blocked(&self.params, layer, p, e)
+                    {
+                        relax(
+                            self,
+                            key(e, layer, k as u8),
+                            e,
+                            layer,
+                            cost + length(s) + bend,
+                        );
+                    }
+                }
                 if !self.window.contains(q) || self.world.track_blocked(&self.params, layer, p, q) {
                     continue;
                 }
-                let length = if dx != 0 && dy != 0 {
-                    t as u64 * 14_142 / 10_000
-                } else {
-                    t as u64
-                };
-                relax(self, key(q, layer, k as u8), q, layer, cost + length + bend);
+                relax(
+                    self,
+                    key(q, layer, k as u8),
+                    q,
+                    layer,
+                    cost + length(t) + bend,
+                );
             }
             if allow_via && layer_count > 1 && self.via_allowed(p) {
                 for other in 0..layer_count {
@@ -1166,6 +1387,8 @@ struct Component {
     anchors: Vec<Anchor>,
     /// Endpunkte als Index in die Pads der Platine.
     pads: Vec<usize>,
+    /// Inseln von Kupferflächen, die zur Gruppe gehören.
+    areas: Vec<Area>,
     /// Von hier aus fand die Suche zuletzt keinen Weg.
     stuck: Option<Stuck>,
     /// Zahl der Versuche ohne Erfolg (RK-073).
@@ -1184,6 +1407,7 @@ fn components(
         let component = by_group.entry(group).or_insert_with(|| Component {
             anchors: Vec::new(),
             pads: Vec::new(),
+            areas: Vec::new(),
             stuck: None,
             tries: 0,
             skip: false,
@@ -1235,13 +1459,22 @@ fn components(
                     layers: range_mask(a, b),
                 });
             }
-            Source::Zone(_) | Source::Graphic(_) => {}
+            Source::Zone(_) => {
+                if let Some((layer, polygon)) = item.island() {
+                    component.areas.push(Area {
+                        layer,
+                        polygon: polygon.clone(),
+                    });
+                }
+            }
+            Source::Graphic(_) => {}
         }
     }
-    // Kupfer ohne Endpunkt muss nicht angeschlossen werden.
+    // Kupfer ohne Endpunkt muss nicht angeschlossen werden. Eine Fläche
+    // ohne Endpunkt bleibt als Ziel, an das Pads anschließen können (RK-032).
     Ok(by_group
         .into_values()
-        .filter(|c| !c.pads.is_empty() && !c.anchors.is_empty())
+        .filter(|c| (!c.pads.is_empty() && !c.anchors.is_empty()) || !c.areas.is_empty())
         .collect())
 }
 
@@ -1337,8 +1570,9 @@ struct Job {
 }
 
 impl Job {
+    /// Alle Endpunkte hängen zusammen. Flächen ohne Endpunkt zählen nicht.
     fn complete(&self) -> bool {
-        self.parts.len() <= 1
+        self.parts.iter().filter(|c| !c.pads.is_empty()).count() <= 1
     }
 
     /// Die Gruppe, die als nächste einen Anschluss suchen soll.
@@ -1349,9 +1583,21 @@ impl Job {
     fn next(&self) -> Option<usize> {
         let reachable = |c: &Component| c.stuck != Some(Stuck::Blocked);
         let count = self.parts.iter().filter(|c| reachable(c)).count();
+        // Kleine Gruppen suchen zuerst, Gruppen mit einer Fläche zuletzt:
+        // Von einem Pad aus ist die Fläche des Netzes ein nahes Ziel, von
+        // der Fläche aus wäre das Pad nur über die Pads der Fläche zu finden.
         self.parts
             .iter()
-            .position(|c| !c.skip && c.tries < MAX_TRIES && count > usize::from(reachable(c)))
+            .enumerate()
+            .filter(|(_, c)| {
+                !c.pads.is_empty()
+                    && !c.anchors.is_empty()
+                    && !c.skip
+                    && c.tries < MAX_TRIES
+                    && count > usize::from(reachable(c))
+            })
+            .min_by_key(|&(i, c)| (!c.areas.is_empty(), c.pads.len(), i))
+            .map(|(i, _)| i)
     }
 
     /// Es gibt eine Gruppe, die der Kern noch versuchen darf.
@@ -1364,7 +1610,7 @@ impl Job {
         let unproven = self
             .parts
             .iter()
-            .filter(|c| c.stuck != Some(Stuck::Blocked))
+            .filter(|c| !c.pads.is_empty() && c.stuck != Some(Stuck::Blocked))
             .count();
         !self.complete() && unproven > 1
     }
@@ -1395,6 +1641,10 @@ struct Router<'a> {
     result: RouteResult,
     cancel: &'a AtomicBool,
     deadline: Option<Instant>,
+    /// Inseln, die neues Kupfer zerteilen kann (RK-034).
+    planes: Vec<Plane>,
+    /// Netz und Abstand je Insel.
+    plane_rules: Vec<(u32, i64)>,
 }
 
 impl<'a> Router<'a> {
@@ -1424,11 +1674,22 @@ impl<'a> Router<'a> {
             .filter(|&(i, _)| i != source)
             .flat_map(|(_, c)| c.anchors.iter().copied())
             .collect();
+        let areas: Vec<&Area> = parts
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| i != source)
+            .flat_map(|(_, c)| c.areas.iter())
+            .collect();
         let all_sources = &parts[source].anchors;
         let goals = nearest(all_goals.clone(), all_sources);
         let sources = nearest(all_sources.clone(), &goals);
-        let span = source_box.union(anchor_bbox(&all_goals));
-        let near = source_box.union(anchor_bbox(&goals));
+        let with = |b: BBox, anchors: &[Anchor]| {
+            BBox::of_points(anchors.iter().map(|a| a.at)).map_or(b, |other| b.union(other))
+        };
+        let span = areas.iter().fold(with(source_box, &all_goals), |b, a| {
+            b.union(a.polygon.bbox())
+        });
+        let near = with(source_box, &goals);
         let extent = (near.max.x - near.min.x).max(near.max.y - near.min.y);
         let window = near.expanded((extent / 3).max(3_000_000));
         let board_window = self
@@ -1437,9 +1698,14 @@ impl<'a> Router<'a> {
             .map_or(span, |b| b.union(span))
             .expanded(1_000_000);
 
-        let same_layer = sources
-            .iter()
-            .any(|s| goals.iter().any(|g| s.layers & g.layers != 0));
+        let source_layers = sources.iter().fold(0, |mask, s| mask | s.layers);
+        // Liegt eine Fläche des Netzes auf einer anderen Lage, ist das Via
+        // zu ihr oft der kürzere Weg als die Leiterbahn zum nächsten Pad
+        // (RK-032). Dann entscheidet die Suche mit Via über die Kosten.
+        let plane = areas.iter().any(|a| source_layers & 1 << a.layer == 0);
+        let same_layer = !plane
+            && (goals.iter().any(|g| source_layers & g.layers != 0)
+                || areas.iter().any(|a| source_layers & 1 << a.layer != 0));
         let multilayer = self.world.layer_count > 1;
         // Erst ohne Via (RK-012), dann mit, zuletzt auf der ganzen Platine.
         // Der letzte Versuch nimmt alle Anschlusspunkte, nicht nur die nächsten.
@@ -1471,15 +1737,38 @@ impl<'a> Router<'a> {
             } else {
                 (sources.as_slice(), goals.as_slice())
             };
-            let mut search = Search::new(&self.world, params, from, to, window, allow_via, local);
+            let mut search = Search::new(
+                &self.world,
+                params,
+                from,
+                to,
+                areas.clone(),
+                window,
+                allow_via,
+                local,
+            );
             match search.run(from, allow_via, budget, &stop) {
                 Outcome::Found(path) => {
                     let path = trim(path, all_sources, &all_goals);
-                    let end = path.last().expect("ein Weg hat ein Ende").0;
-                    let reached = parts
-                        .iter()
-                        .enumerate()
-                        .position(|(i, c)| i != source && c.anchors.iter().any(|a| a.at == end))
+                    let (end, layer) = *path.last().expect("ein Weg hat ein Ende");
+                    let other = |i: &usize| *i != source;
+                    let reached = (0..parts.len())
+                        .filter(other)
+                        .find(|&i| {
+                            parts[i]
+                                .anchors
+                                .iter()
+                                .any(|a| a.at == end && a.layers & 1 << layer != 0)
+                        })
+                        .or_else(|| {
+                            let r = params.width / 2;
+                            (0..parts.len()).filter(other).find(|&i| {
+                                parts[i]
+                                    .areas
+                                    .iter()
+                                    .any(|a| a.layer == layer && a.holds(end, r))
+                            })
+                        })
                         .expect("das Ziel gehört zu einer Gruppe");
                     return Ok((path, reached));
                 }
@@ -1492,6 +1781,117 @@ impl<'a> Router<'a> {
             }
         }
         Err(stuck)
+    }
+
+    /// Das Kupfer des Wegs, das die Insel `i` beim Füllen ausspart.
+    fn path_copper(&self, params: Params, path: &[(Pt, usize)], i: usize) -> Vec<Copper> {
+        let (net, clearance) = self.plane_rules[i];
+        if net == params.net {
+            return Vec::new();
+        }
+        let clearance = clearance.max(params.clearance);
+        let plane = &self.planes[i];
+        path.windows(2)
+            .filter_map(|pair| {
+                let ((a, la), (b, lb)) = (pair[0], pair[1]);
+                let copper = if la != lb {
+                    Copper {
+                        a,
+                        b: a,
+                        r: params.via_diameter / 2 + clearance,
+                    }
+                } else if la == plane.layer {
+                    Copper {
+                        a,
+                        b,
+                        r: params.width / 2 + clearance,
+                    }
+                } else {
+                    return None;
+                };
+                plane.touched_by(&copper).then_some(copper)
+            })
+            .collect()
+    }
+
+    /// Inseln, von denen der Weg Pads abtrennt, die bisher an ihnen hängen.
+    fn cuts(&mut self, params: Params, path: &[(Pt, usize)]) -> Vec<usize> {
+        (0..self.planes.len())
+            .filter(|&i| {
+                let copper = self.path_copper(params, path, i);
+                if copper.is_empty() {
+                    return false;
+                }
+                let cut = self.planes[i].cut_with(&copper);
+                !cut.is_subset(&self.planes[i].cut)
+            })
+            .collect()
+    }
+
+    /// Zerteilt der gefundene Weg eine fremde Kupferfläche, sucht einen
+    /// zweiten, der ihre Lage meidet (RK-034). Gibt es keinen, bleibt es
+    /// beim ersten: Die Verbindung geht vor, die Insel wird gemeldet.
+    fn spare(
+        &mut self,
+        job: &Job,
+        source: usize,
+        found: (Vec<(Pt, usize)>, usize),
+    ) -> (Vec<(Pt, usize)>, usize) {
+        let hit = self.cuts(job.params, &found.0);
+        if hit.is_empty() {
+            return found;
+        }
+        let mark = self.world.obstacles.len();
+        let mut octs = Vec::new();
+        for &i in &hit {
+            octs.clear();
+            area_octs(&self.planes[i].polygon.outline(), &mut octs);
+            let layers = 1 << self.planes[i].layer;
+            for &oct in &octs {
+                self.world.add(Obstacle {
+                    oct,
+                    layers,
+                    net: NO_NET,
+                    kind: Kind::Keepout {
+                        tracks: true,
+                        vias: false,
+                    },
+                });
+            }
+        }
+        let second = self.connect(job.params, &job.parts, source);
+        self.world.truncate(mark);
+        match second {
+            Ok(second) if self.cuts(job.params, &second.0).is_empty() => second,
+            _ => found,
+        }
+    }
+
+    /// Endet der Weg in einer Insel des eigenen Netzes, hängen die Pads
+    /// der verbundenen Gruppe von nun an an ihr (RK-034).
+    fn attach_planes(&mut self, params: Params, path: &[(Pt, usize)], pads: &[usize]) {
+        let r = params.width / 2;
+        for &(at, layer) in path.first().into_iter().chain(path.last()) {
+            for i in 0..self.planes.len() {
+                let plane = &mut self.planes[i];
+                if self.plane_rules[i].0 == params.net
+                    && plane.layer == layer
+                    && plane.polygon.contains(at)
+                {
+                    plane.attach(pads, BBox { min: at, max: at }.expanded(r));
+                }
+            }
+        }
+    }
+
+    /// Merkt sich an den Inseln, was der gelegte Weg von ihnen abtrennt.
+    fn mark_planes(&mut self, params: Params, path: &[(Pt, usize)]) {
+        for i in 0..self.planes.len() {
+            let copper = self.path_copper(params, path, i);
+            if !copper.is_empty() {
+                self.planes[i].add(&copper);
+            }
+        }
     }
 
     /// Trägt den Weg als Leiterbahnen und Vias ein. Liefert die neuen
@@ -1577,12 +1977,14 @@ impl<'a> Router<'a> {
     /// Verbindet die Gruppen des Netzes, soweit es in diesem Durchgang geht.
     /// Endet vorzeitig, wenn der Lauf enden soll.
     fn route_job(&mut self, job: &mut Job) {
-        while job.parts.len() > 1 && self.stop().is_none() {
+        while !job.complete() && self.stop().is_none() {
             let Some(source) = job.next() else {
                 break;
             };
             match self.connect(job.params, &job.parts, source) {
-                Ok((path, reached)) => {
+                Ok(found) => {
+                    let (path, reached) = self.spare(job, source, found);
+                    self.mark_planes(job.params, &path);
                     let (anchors, t, v) = self.lay(&job.name, job.params, &path);
                     job.tracks += t;
                     job.vias += v;
@@ -1592,6 +1994,9 @@ impl<'a> Router<'a> {
                     merged.anchors.extend(other.anchors);
                     merged.anchors.extend(anchors);
                     merged.pads.extend(other.pads);
+                    merged.areas.extend(other.areas);
+                    let pads = merged.pads.clone();
+                    self.attach_planes(job.params, &path, &pads);
                     // Die Gruppe ist eine andere geworden: Frühere
                     // Fehlschläge zählen für sie nicht mehr.
                     merged.stuck = None;
@@ -1698,12 +2103,28 @@ pub fn route_nets_with(
     let nets = net_params(board);
     let world = build_world(board, &nets, &layers)?;
     let mut copper = connectivity::collect(board)?;
+    let planes = planes::planes(board, &copper);
+    let plane_rules = planes
+        .iter()
+        .map(|plane| {
+            let zone = &board.zones[plane.zone];
+            let id = nets.ids.get(&zone.net).copied();
+            let class = id.map_or(0, |id| nets.params[id as usize].clearance);
+            let clearance = zone.clearance.unwrap_or(0).max(class);
+            (
+                id.unwrap_or(NO_NET),
+                clearance.max(board.rules.min_clearance),
+            )
+        })
+        .collect();
     let mut router = Router {
         board,
         world,
         result: RouteResult::default(),
         cancel: control.cancel,
         deadline,
+        planes,
+        plane_rules,
     };
     let progress = control.progress;
 
@@ -1817,6 +2238,24 @@ pub fn route_nets_with(
         end.unwrap_or(End::Passes)
     };
     router.result.crossed_zones = crossed_zones(board, &router.result);
+    router.result.cut_zones = router
+        .planes
+        .iter()
+        .filter(|plane| !plane.cut.is_empty())
+        .map(|plane| {
+            let zone = &board.zones[plane.zone];
+            CutZone {
+                net: zone.net.clone(),
+                zone: if zone.name.is_empty() {
+                    zone.id.clone()
+                } else {
+                    zone.name.clone()
+                },
+                layer: board.layers[plane.layer].name.clone(),
+                pads: plane.cut.iter().map(|&pad| pad_ref(board, pad)).collect(),
+            }
+        })
+        .collect();
     Ok(router.result)
 }
 
