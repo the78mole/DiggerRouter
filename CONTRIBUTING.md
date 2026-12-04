@@ -34,8 +34,10 @@ willkommen.
   `feat: Lagen für das Routen ausschließen` oder
   `fix(kern): Via im Pad des eigenen Netzes verhindern`. `feat:` erhöht die
   mittlere Stelle, `!:` die erste, alles andere die letzte.
-- Jeder Merge auf `main` ergibt sofort ein Release, das der Plugin-Manager von
-  KiCad den Nutzern anbietet. `main` muss deshalb immer benutzbar sein.
+- Jeder Merge auf `main` geht ohne weiteren Schritt in ein Release, das der
+  Plugin-Manager von KiCad den Nutzern anbietet. Folgen mehrere Merges dicht
+  aufeinander, können sie in einem gemeinsamen Release landen. `main` muss
+  deshalb immer benutzbar sein.
 - Lass bei einem Pull Request aus einem Fork **Allow edits by maintainers**
   eingeschaltet.
 
@@ -52,10 +54,11 @@ pytest tests
 
 Die Python-Tests des Protokolls starten den gebauten Kern, deshalb steht
 `cargo build` vor `pytest`. Die Tests des Fensters brauchen wxPython. Unter
-Linux kommt es aus der Distribution (Debian, Ubuntu, Mint: `python3-wxgtk4.0`)
-und läuft mit deren Python:
+Linux kommt es aus der Distribution und läuft mit deren Python, hier für
+Debian, Ubuntu und Mint:
 
 ```sh
+sudo apt-get install --no-install-recommends python3-wxgtk4.0 python3-pytest xvfb
 xvfb-run -a /usr/bin/python3 -m pytest tests/test_signal_window.py
 ```
 

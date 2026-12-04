@@ -15,7 +15,9 @@ body:
       label: Schritte zum Nachstellen
       description: >-
         Am besten mit einer Platine, die das Problem zeigt. Die Beispielplatinen
-        von KiCad eignen sich gut. Eigene Platinen als ZIP anhängen.
+        von KiCad eignen sich gut. Eine eigene Platine kannst du als ZIP
+        anhängen. Issues und Anhänge sind öffentlich: Hänge nichts
+        Vertrauliches an, sondern eine auf das Problem verkleinerte Platine.
       placeholder: |
         1. Platine ... öffnen
         2. Netz ... auswählen
