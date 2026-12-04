@@ -13,9 +13,13 @@ def create_config() -> ProjectConfig:
             "SEARCH",
             "PROJECT_STATISTICS_SCREEN",
             "CHOICE_STATISTICS_SCREEN",
+            "TREE_MAP_SCREEN",
             "DIFF",
             # Verknüpft Anforderungen mit dem Quellcode, sobald es welchen gibt.
             "REQUIREMENT_TO_SOURCE_TRACEABILITY",
+            # Liest Python und Rust mit Tree-sitter, damit Relationen auf
+            # Funktionen zeigen können statt nur auf Dateien.
+            "SOURCE_FILE_LANGUAGE_PARSERS",
             # ALL_FEATURES schaltet STATIC_EDITING nicht ein.
             "STATIC_EDITING",
         ],
