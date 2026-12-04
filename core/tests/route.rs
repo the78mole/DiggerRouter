@@ -588,6 +588,8 @@ fn nothing_to_do_is_complete() {
     let unknown = &result["nets"][2];
     assert_eq!(unknown["found"], false);
     assert_eq!(unknown["complete"], false);
+    // Der Lauf gilt damit nicht als vollständig.
+    assert_eq!(result["end"], "passes");
 }
 
 #[test]
@@ -755,4 +757,206 @@ fn track_through_a_foreign_zone_is_reported() {
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], true);
     assert_eq!(result["crossed_zones"], json!(["B"]));
+}
+
+// ---------------------------------------------------------------------------
+// Mehrere Netze, Durchgänge und Abbruch
+
+/// Routet mit Einstellungen. `cancel_at` bricht ab, sobald der Kern das Netz
+/// an dieser Stelle des ersten Durchgangs meldet. Liefert das Ergebnis und
+/// die Meldungen zum Stand.
+fn route_with(
+    board: &Value,
+    nets: &[&str],
+    options: Value,
+    cancel_at: Option<u64>,
+) -> (Value, Vec<Value>) {
+    use digger_core::protocol::{respond, Request};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let request: Request = serde_json::from_value(json!({
+        "schema": 1, "command": "route", "board": board, "nets": nets, "options": options
+    }))
+    .unwrap();
+    let cancel = AtomicBool::new(false);
+    let mut events = Vec::new();
+    let response = respond(request, &cancel, &mut |event| {
+        let event = serde_json::to_value(event).unwrap();
+        if cancel_at.is_some_and(|at| event["index"] == at) {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        events.push(event);
+    });
+    let response = serde_json::to_value(response).unwrap();
+    assert_eq!(response["ok"], true, "{response}");
+    (response["result"].clone(), events)
+}
+
+/// Drei Netze nebeneinander, das kürzeste in der Mitte der Namen.
+fn three_nets() -> Value {
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R1.2", "A", 12 * MM, 0, "F.Cu"),
+            pad("R2.1", "B", 0, 4 * MM, "F.Cu"),
+            pad("R2.2", "B", 3 * MM, 4 * MM, "F.Cu"),
+            pad("R3.1", "C", 0, 8 * MM, "F.Cu"),
+            pad("R3.2", "C", 6 * MM, 8 * MM, "F.Cu"),
+        ],
+        vec![],
+    );
+    b["nets"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "C", "class": "Default"}));
+    b
+}
+
+#[test]
+fn short_connections_come_first() {
+    // RK-051: Die Reihenfolge legt der Kern fest, nicht die Eingabe.
+    let (result, events) = route_with(&three_nets(), &["A", "B", "C"], json!({}), None);
+    let order: Vec<&str> = events.iter().map(|e| e["net"].as_str().unwrap()).collect();
+    assert_eq!(order, ["B", "C", "A"]);
+    assert_eq!(events[0]["event"], "progress");
+    assert_eq!(events[0]["pass"], 1);
+    assert_eq!(events[0]["count"], 3);
+    assert_eq!(events[2]["complete"], 2);
+    assert_eq!(events[2]["total"], 3);
+    // Die Meldungen je Netz stehen in der Reihenfolge der Eingabe.
+    let names: Vec<&str> = result["nets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["A", "B", "C"]);
+    assert_eq!(result["end"], "complete");
+    assert_eq!(result["passes"], 1);
+    assert_eq!(result["active"], Value::Null);
+}
+
+#[test]
+fn input_order_does_not_change_the_result() {
+    // RK-075: KiCad darf die Netze in anderer Reihenfolge liefern.
+    let pads = (0..6)
+        .flat_map(|i| {
+            let net = if i % 2 == 0 { "A" } else { "B" };
+            [
+                tht(&format!("J1.{i}"), net, i * 2_540_000, 0),
+                tht(&format!("J2.{i}"), net, (5 - i) * 2_540_000, 12 * MM),
+            ]
+        })
+        .collect();
+    let b = board(&["F.Cu", "B.Cu"], pads, vec![]);
+    let forward = route(&b, &["A", "B"]);
+    let backward = route(&b, &["B", "A"]);
+    assert_eq!(forward["tracks"], backward["tracks"]);
+    assert_eq!(forward["vias"], backward["vias"]);
+}
+
+/// Ein Netz ohne Weg (Leiterbahn quer über die einlagige Platine) und eines
+/// mit Weg.
+fn blocked_and_free() -> Value {
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.2", "A", 10 * MM, 0, "F.Cu"),
+            pad("R3.1", "P", 0, 3 * MM, "F.Cu"),
+            pad("R3.2", "P", 3 * MM, 3 * MM, "F.Cu"),
+        ],
+        vec![track(
+            "t1",
+            "B",
+            "F.Cu",
+            (5 * MM, -6 * MM),
+            (5 * MM, 6 * MM),
+        )],
+    );
+    b["outline"] = json!([{"points": [[-5 * MM, -6 * MM], [15 * MM, -6 * MM], [15 * MM, 6 * MM],
+                                      [-5 * MM, 6 * MM], [-5 * MM, -6 * MM]], "width": 0}]);
+    b
+}
+
+#[test]
+fn open_connections_are_tried_again_a_limited_number_of_times() {
+    // RK-050, RK-073: drei Versuche, dann gibt der Kern die Verbindung auf.
+    let (result, events) = route_with(
+        &blocked_and_free(),
+        &["A", "P"],
+        json!({"max_passes": 10, "stagnation_passes": 10}),
+        None,
+    );
+    let passes: Vec<(u64, &str)> = events
+        .iter()
+        .map(|e| (e["pass"].as_u64().unwrap(), e["net"].as_str().unwrap()))
+        .collect();
+    assert_eq!(passes, [(1, "P"), (1, "A"), (2, "A"), (3, "A")]);
+    assert_eq!(result["passes"], 3);
+    assert_eq!(result["end"], "passes");
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["nets"][0]["search_limit"], false);
+    assert_eq!(result["nets"][1]["complete"], true);
+}
+
+#[test]
+fn passes_without_improvement_end_the_run() {
+    // RK-070: Der zweite Durchgang bringt nichts, ein dritter beginnt nicht.
+    let (result, _) = route_with(
+        &blocked_and_free(),
+        &["A", "P"],
+        json!({"max_passes": 10, "stagnation_passes": 1}),
+        None,
+    );
+    assert_eq!(result["passes"], 2);
+    assert_eq!(result["end"], "stagnation");
+}
+
+#[test]
+fn the_number_of_passes_is_limited() {
+    let (result, _) = route_with(
+        &blocked_and_free(),
+        &["A", "P"],
+        json!({"max_passes": 1}),
+        None,
+    );
+    assert_eq!(result["passes"], 1);
+    assert_eq!(result["end"], "passes");
+    assert_eq!(result["nets"][1]["complete"], true);
+}
+
+#[test]
+fn time_limit_ends_the_run_with_what_is_laid() {
+    let (result, events) = route_with(
+        &three_nets(),
+        &["A", "B", "C"],
+        json!({"time_limit_ms": 0}),
+        None,
+    );
+    assert_eq!(result["end"], "time_limit");
+    assert!(events.is_empty());
+    assert_eq!(result["tracks"].as_array().unwrap().len(), 0);
+    assert_eq!(result["nets"][0]["complete"], false);
+    // Nicht versucht ist kein Beweis, dass es keinen Weg gibt.
+    assert_eq!(result["nets"][0]["search_limit"], true);
+}
+
+#[test]
+fn cancel_keeps_what_is_laid_so_far() {
+    // RTE-041: Abbruch, sobald der Kern das zweite Netz beginnt. Was bis
+    // dahin verlegt ist, bleibt.
+    let b = three_nets();
+    let (result, events) = route_with(&b, &["A", "B", "C"], json!({}), Some(2));
+    assert_eq!(result["end"], "cancelled");
+    assert_eq!(events.len(), 2);
+    // Das Netz, an dem der Kern gerade arbeitete (RTE-042).
+    assert_eq!(result["active"], "C");
+    assert_eq!(result["nets"][1]["complete"], true);
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["nets"][2]["complete"], false);
+    assert_eq!(result["tracks"].as_array().unwrap().len(), 1);
+    assert_eq!(result["tracks"][0]["net"], "B");
+    assert_clear(&b, &result);
 }

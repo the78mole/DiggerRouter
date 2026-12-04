@@ -11,13 +11,77 @@ hervorgehoben ist, kann die Aktion nicht erkennen.
 
 from __future__ import annotations
 
+import queue
 import sys
+import threading
 
 from diggerrouter import actions
 from diggerrouter.signal_list import display_name
 from diggerrouter.wx_check import explain_missing_wx, wx_problem
 
 TITLE = "DiggerRouter"
+
+
+def route_with_progress(backend, nets: list[str], board_name: str | None):
+    """Routet in einem eigenen Thread und zeigt dabei den Stand.
+
+    Der Dialog nennt das Netz, das gerade geroutet wird, und lässt den Nutzer
+    abbrechen (RTE-041). Nach einem Abbruch fragt er, was bleiben soll
+    (RTE-042).
+    """
+    import wx
+
+    from diggerrouter.route_dialogs import ask_cancel_choice
+
+    label = display_name(nets[0]) if len(nets) == 1 else f"{len(nets)} Netze"
+    cancel = threading.Event()
+    state: dict = {"text": f"Route {label} …", "question": None, "result": None, "error": None}
+    reply: queue.Queue = queue.Queue()
+
+    def decide(cancelled: actions.Cancelled) -> str:
+        state["question"] = cancelled
+        return reply.get()
+
+    def work() -> None:
+        try:
+            state["result"] = backend.route(
+                nets,
+                board_name,
+                progress=lambda event: state.update(text=actions.progress_text(event, display_name)),
+                cancel=cancel,
+                decide=decide,
+            )
+        except Exception as error:  # noqa: BLE001 - der Aufrufer meldet es
+            state["error"] = error
+
+    thread = threading.Thread(target=work, name="diggerrouter-route", daemon=True)
+    thread.start()
+    dialog = wx.ProgressDialog(
+        TITLE,
+        state["text"],
+        style=wx.PD_APP_MODAL | wx.PD_CAN_ABORT | wx.PD_ELAPSED_TIME,
+    )
+    dialog.CentreOnScreen()
+    try:
+        while thread.is_alive():
+            if state["question"] is not None:
+                question, state["question"] = state["question"], None
+                reply.put(ask_cancel_choice(dialog, question, display_name))
+            text = "Breche das Routen ab …" if cancel.is_set() else state["text"]
+            keep_going, _ = dialog.Pulse(text)
+            if not keep_going:
+                cancel.set()
+            wx.MilliSleep(50)
+    finally:
+        cancel.set()
+        # Der Thread darf nicht auf eine Antwort warten, die nicht mehr kommt.
+        reply.put(actions.KEEP)
+        dialog.Destroy()
+        wx.YieldIfNeeded()
+    thread.join()
+    if state["error"] is not None:
+        raise state["error"]
+    return state["result"]
 
 
 def main() -> int:
@@ -73,17 +137,10 @@ def main() -> int:
                 dialog.Destroy()
             nets = unfinished
 
-        busy = None
-        if app is not None:
-            import wx
-
-            label = display_name(nets[0]) if len(nets) == 1 else f"{len(nets)} Netze"
-            busy = wx.BusyInfo(f"DiggerRouter routet {label} …")
-            wx.YieldIfNeeded()
-        try:
+        if app is None:
             result = backend.route(nets, board_name)
-        finally:
-            del busy
+        else:
+            result = route_with_progress(backend, nets, board_name)
     except (BackendUnavailable, BackendNoBoard, BackendBusy, actions.BoardChanged) as error:
         say(f"Routen nicht möglich: {error}", error=True)
         return 1
@@ -93,7 +150,12 @@ def main() -> int:
 
     text = actions.route_summary(result, display_name)
     hint = actions.zone_hint(result, display_name)
-    if result.incomplete:
+    if result.end == "cancelled":
+        # Der Nutzer hat abgebrochen und schon entschieden, was bleibt.
+        print(text)
+        if hint and result.tracks + result.vias:
+            say(hint)
+    elif result.incomplete:
         details = actions.open_connections(result.incomplete, display_name)
         parts = (text, f"Offene Verbindungen:\n{details}", hint)
         say("\n\n".join(part for part in parts if part), error=True)

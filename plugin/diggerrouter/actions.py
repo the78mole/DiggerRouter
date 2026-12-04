@@ -98,6 +98,97 @@ class RouteResult:
     incomplete: list[dict] = field(default_factory=list)
     #: Netze fremder Kupferflächen, durch die neue Leiterbahnen laufen.
     crossed_zones: list[str] = field(default_factory=list)
+    #: Warum der Lauf geendet hat (RK-070): ``complete``, ``passes``,
+    #: ``stagnation``, ``time_limit`` oder ``cancelled``.
+    end: str = "complete"
+    #: Zahl der Durchgänge (RK-050). 0, wenn der Kern nicht gelaufen ist.
+    passes: int = 0
+    #: Was der Nutzer nach einem Abbruch verworfen hat (RTE-042):
+    #: Zahl der Leiterbahnen und Vias, die der Kern verlegt hatte.
+    discarded: int = 0
+
+
+#: Antworten auf die Rückfrage nach einem Abbruch (RTE-042).
+KEEP = "keep"
+#: Nur was der Lauf für das Netz verlegt hat, an dem er gerade arbeitete.
+DROP_ACTIVE = "drop_active"
+#: Alles, was der Lauf verlegt hat.
+RESTORE = "restore"
+
+
+@dataclass
+class Cancelled:
+    """Stand eines abgebrochenen Laufs, für die Rückfrage (RTE-042)."""
+
+    tracks: int = 0
+    vias: int = 0
+    #: Zahl der Netze, für die der Lauf etwas verlegt hat.
+    nets: int = 0
+    #: Das Netz, an dem der Kern beim Abbruch arbeitete, wenn es
+    #: unvollständig geblieben ist und schon etwas dafür verlegt war.
+    active: str | None = None
+    #: Zahl der Leiterbahnen und Vias, die der Lauf für dieses Netz verlegt hat.
+    active_items: int = 0
+
+
+def cancelled_state(solved: dict) -> Cancelled:
+    items = [*solved["tracks"], *solved["vias"]]
+    active = solved.get("active")
+    active_items = sum(1 for item in items if item["net"] == active) if active else 0
+    return Cancelled(
+        tracks=len(solved["tracks"]),
+        vias=len(solved["vias"]),
+        nets=len({item["net"] for item in items}),
+        active=active if active_items else None,
+        active_items=active_items,
+    )
+
+
+def cancel_question(state: Cancelled, display: Callable[[str], str] = str) -> str:
+    """Text der Rückfrage nach einem Abbruch (RTE-042)."""
+    laid = _count(state.tracks, "Leiterbahn", "Leiterbahnen")
+    if state.vias:
+        laid += f" und {_count(state.vias, 'Via', 'Vias')}"
+    nets = "einem Netz" if state.nets == 1 else f"{state.nets} Netzen"
+    text = f"Das Routen ist abgebrochen. Bis dahin hat DiggerRouter {laid} in {nets} verlegt."
+    if state.active:
+        elements = "1 Element" if state.active_items == 1 else f"{state.active_items} Elemente"
+        text += f" Das Netz {display(state.active)} war noch in Arbeit ({elements})."
+    return text + "\n\nWas soll mit dem unfertigen Routing geschehen?"
+
+
+def apply_choice(solved: dict, choice: str) -> int:
+    """Entfernt aus dem Ergebnis des Kerns, was der Nutzer verwirft.
+
+    Gibt die Zahl der entfernten Leiterbahnen und Vias zurück.
+    """
+    before = len(solved["tracks"]) + len(solved["vias"])
+    if choice == RESTORE:
+        keep = lambda item: False  # noqa: E731
+    elif choice == DROP_ACTIVE and solved.get("active"):
+        keep = lambda item: item["net"] != solved["active"]  # noqa: E731
+    else:
+        return 0
+    solved["tracks"] = [item for item in solved["tracks"] if keep(item)]
+    solved["vias"] = [item for item in solved["vias"] if keep(item)]
+    # Die Meldungen je Netz nennen, was bleibt.
+    for net in solved["nets"]:
+        for kind in ("tracks", "vias"):
+            if kind in net:
+                net[kind] = sum(1 for item in solved[kind] if item["net"] == net["name"])
+    # Die Meldungen des Kerns zu Kupferflächen gelten für alles Verlegte.
+    # Lieber ein Hinweis zu viel als einer zu wenig.
+    return before - len(solved["tracks"]) - len(solved["vias"])
+
+
+def progress_text(event: dict, display: Callable[[str], str] = str) -> str:
+    """Stand eines laufenden Routens in einer Zeile (SIG-006)."""
+    text = f"Route {display(event['net'])}"
+    if event.get("total", 1) > 1:
+        text += f" ({event['complete']} von {event['total']} Netzen fertig)"
+    if event.get("pass", 1) > 1:
+        text += f", Durchgang {event['pass']}"
+    return text + " …"
 
 
 class BoardChanged(Exception):
@@ -159,14 +250,23 @@ def route(
     *,
     read: Callable[[Any], dict] | None = None,
     status: Callable[[dict], list] | None = None,
-    solve: Callable[[dict, list], dict] | None = None,
+    solve: Callable[..., dict] | None = None,
     build: Callable[[Any, dict], list] | None = None,
+    progress: Callable[[dict], None] | None = None,
+    cancel: Any = None,
+    decide: Callable[[Cancelled], str] | None = None,
 ) -> RouteResult:
     """Routet die fehlenden Verbindungen der Netze in einem Undo-Schritt.
 
     Vorhandene Leiterbahnen und Vias bleiben unverändert (RTE-001). Was der
     Kern verlegen konnte, bleibt auch dann, wenn ein Netz unvollständig ist
     (RTE-006).
+
+    ``progress`` erhält die Meldungen des Kerns zum Stand. ``cancel`` ist ein
+    ``threading.Event``: gesetzt, bricht es den Lauf ab (RTE-041). Nach einem
+    Abbruch fragt ``decide``, was mit dem Verlegten geschehen soll, und
+    antwortet mit ``KEEP``, ``DROP_ACTIVE`` oder ``RESTORE`` (RTE-042). Ohne
+    ``decide`` bleibt alles Verlegte.
     """
     from . import core, kicad_board
 
@@ -176,22 +276,30 @@ def route(
     build = build or build_items
 
     model = read(board)
-    # Woran sich erkennen lässt, ob während der Rechnung jemand anderes
-    # Leiterbahnen verlegt oder gelöscht hat.
-    before = (len(model.get("tracks", ())), len(model.get("vias", ())))
     todo = unfinished_nets(status(model), nets)
     result = RouteResult(nets=todo)
     if not todo:
         return result
-    solved = solve(model, todo)
+    if cancel is not None and cancel.is_set():
+        # Abbruch schon während des Auslesens der Platine.
+        result.end = "cancelled"
+        result.incomplete = [{"name": name, "open": []} for name in todo]
+        return result
+    extra = {key: value for key, value in (("on_progress", progress), ("cancel", cancel)) if value is not None}
+    solved = solve(model, todo, **extra)
+    result.end = solved.get("end", "complete")
+    result.passes = solved.get("passes", 1)
+    if result.end == "cancelled" and decide is not None and solved["tracks"] + solved["vias"]:
+        result.discarded = apply_choice(solved, decide(cancelled_state(solved)))
     result.incomplete = [net for net in solved["nets"] if not net["complete"]]
     result.tracks = len(solved["tracks"])
     result.vias = len(solved["vias"])
     result.crossed_zones = list(solved.get("crossed_zones", []))
     if result.tracks + result.vias == 0:
         return result
-    if (len(board.get_tracks()), len(board.get_vias())) != before:
-        # Das Ergebnis passt nicht mehr zur Platine, es könnte Abstände verletzen.
+    if read(board) != model:
+        # Jemand hat die Platine während der Rechnung geändert. Das Ergebnis
+        # passt nicht mehr zu ihr, es könnte Abstände verletzen.
         raise BoardChanged(
             "Die Platine hat sich während des Routens geändert. Es wurde nichts verlegt. Bitte noch einmal routen."
         )
@@ -243,12 +351,18 @@ def route_summary(result: RouteResult, display: Callable[[str], str] = str) -> s
     if result.vias:
         laid += f" und {_count(result.vias, 'Via', 'Vias')}"
     undo = " Rückgängig mit Strg+Z im PCB-Editor." if result.tracks + result.vias else ""
+    # Warum der Lauf vor dem Ziel geendet hat (RK-070).
+    early = {"cancelled": "Routen abgebrochen. ", "time_limit": "Zeitlimit erreicht. "}.get(result.end, "")
+    if result.discarded and not result.tracks + result.vias:
+        return f"{early}Es wurde nichts verlegt, die Platine ist wie vor dem Routen."
+    if result.discarded:
+        undo = f" {_count(result.discarded, 'Element', 'Elemente')} verworfen.{undo}"
     if not result.incomplete:
-        return f"{label} geroutet: {laid} verlegt.{undo}"
+        return f"{early}{label} geroutet: {laid} verlegt.{undo}"
     if len(result.nets) == 1:
-        return f"{label} ist unvollständig geblieben: {laid} verlegt.{undo}"
+        return f"{early}{label} ist unvollständig geblieben: {laid} verlegt.{undo}"
     done = len(result.nets) - len(result.incomplete)
-    return f"{done} von {len(result.nets)} Netzen vollständig geroutet: {laid} verlegt.{undo}"
+    return f"{early}{done} von {len(result.nets)} Netzen vollständig geroutet: {laid} verlegt.{undo}"
 
 
 def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:

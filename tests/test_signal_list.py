@@ -227,7 +227,7 @@ def connection(a, pin_a, b, pin_b):
     }
 
 
-def route(board, nets, result, calls=None):
+def route(board, nets, result, calls=None, read=None):
     def solve(model, todo):
         if calls is not None:
             calls.append(list(todo))
@@ -236,11 +236,119 @@ def route(board, nets, result, calls=None):
     return actions.route(
         board,
         nets,
-        read=lambda board: {"model": True},
+        read=read or (lambda board: {"model": True}),
         status=lambda model: STATUS,
         solve=solve,
         build=lambda board, solved: ["item"] * (len(solved["tracks"]) + len(solved["vias"])),
     )
+
+
+def cancelled(active="LANG"):
+    """Ergebnis des Kerns nach einem Abbruch: KURZ fertig, LANG in Arbeit."""
+    return {
+        "tracks": [{"net": "KURZ"}, {"net": "LANG"}, {"net": "LANG"}],
+        "vias": [{"net": "LANG"}],
+        "nets": [
+            {"name": "LANG", "complete": False, "tracks": 2, "vias": 1, "open": [connection("R1", "1", "R2", "2")]},
+            {"name": "KURZ", "complete": True, "tracks": 1, "vias": 0, "open": []},
+        ],
+        "end": "cancelled",
+        "passes": 1,
+        "active": active,
+    }
+
+
+def route_cancelled(choice, result=None, asked=None):
+    import threading
+
+    board = FakeBoard()
+    signal = threading.Event()
+
+    def decide(state):
+        if asked is not None:
+            asked.append(state)
+        return choice
+
+    def solve(model, todo, on_progress, cancel):
+        on_progress({"pass": 1, "net": "KURZ", "index": 1, "count": 2, "complete": 0, "total": 2})
+        assert cancel is signal
+        return result or cancelled()
+
+    seen = []
+    outcome = actions.route(
+        board,
+        ["LANG", "KURZ"],
+        read=lambda board: {"model": True},
+        status=lambda model: STATUS,
+        solve=solve,
+        build=lambda board, solved: [item["net"] for item in [*solved["tracks"], *solved["vias"]]],
+        progress=seen.append,
+        cancel=signal,
+        decide=decide,
+    )
+    assert [event["net"] for event in seen] == ["KURZ"]
+    return board, outcome
+
+
+def test_abbruch_fragt_was_bleiben_soll():
+    asked = []
+    board, result = route_cancelled(actions.KEEP, asked=asked)
+    assert asked == [actions.Cancelled(tracks=3, vias=1, nets=2, active="LANG", active_items=3)]
+    assert board.log == ["begin", ("create", 4), ("push", "commit", "DiggerRouter: 2 Netze routen")]
+    assert (result.end, result.tracks, result.vias, result.discarded) == ("cancelled", 3, 1, 0)
+    assert actions.route_summary(result) == (
+        "Routen abgebrochen. 1 von 2 Netzen vollständig geroutet: 3 Leiterbahnen und 1 Via verlegt. "
+        "Rückgängig mit Strg+Z im PCB-Editor."
+    )
+
+
+def test_abbruch_loescht_nur_das_unfertige_netz():
+    board, result = route_cancelled(actions.DROP_ACTIVE)
+    assert board.log == ["begin", ("create", 1), ("push", "commit", "DiggerRouter: 2 Netze routen")]
+    assert (result.tracks, result.vias, result.discarded) == (1, 0, 3)
+    # Die Meldung zum Netz nennt, was geblieben ist.
+    assert [(net["name"], net["tracks"], net["vias"]) for net in result.incomplete] == [("LANG", 0, 0)]
+    assert "3 Elemente verworfen." in actions.route_summary(result)
+
+
+def test_abbruch_stellt_den_zustand_vor_dem_routen_wieder_her():
+    board, result = route_cancelled(actions.RESTORE)
+    assert board.log == [], "kein Undo-Schritt"
+    assert (result.tracks, result.vias, result.discarded) == (0, 0, 4)
+    assert actions.route_summary(result) == (
+        "Routen abgebrochen. Es wurde nichts verlegt, die Platine ist wie vor dem Routen."
+    )
+
+
+def test_abbruch_ohne_verlegtes_fragt_nicht():
+    empty = {**cancelled(), "tracks": [], "vias": []}
+    board, result = route_cancelled("darf nicht gefragt werden", result=empty, asked=(asked := []))
+    assert asked == [] and board.log == []
+    assert result.end == "cancelled"
+
+
+def test_rueckfrage_nach_abbruch_nennt_den_stand():
+    state = actions.cancelled_state(cancelled())
+    text = actions.cancel_question(state, signal_list.display_name)
+    assert "3 Leiterbahnen und 1 Via in 2 Netzen verlegt" in text
+    assert "Das Netz LANG war noch in Arbeit (3 Elemente)." in text
+    # Für das Netz in Arbeit ist noch nichts verlegt: keine Wahl "löschen".
+    state = actions.cancelled_state(cancelled(active="FEHLT"))
+    assert state.active is None and "in Arbeit" not in actions.cancel_question(state)
+    # Der Kern war zwischen zwei Netzen.
+    assert actions.cancelled_state(cancelled(active=None)).active is None
+
+
+def test_stand_des_laufenden_routens():
+    event = {"pass": 1, "net": "/A{slash}B", "index": 3, "count": 12, "complete": 2, "total": 12}
+    assert actions.progress_text(event, signal_list.display_name) == "Route /A/B (2 von 12 Netzen fertig) …"
+    assert actions.progress_text({**event, "pass": 2}) == "Route /A{slash}B (2 von 12 Netzen fertig), Durchgang 2 …"
+    assert actions.progress_text({"pass": 1, "net": "GND", "complete": 0, "total": 1}) == "Route GND …"
+
+
+def test_zeitlimit_steht_in_der_rueckmeldung():
+    result = actions.RouteResult(nets=["A", "B"], tracks=2, incomplete=[{"name": "B", "open": []}], end="time_limit")
+    assert actions.route_summary(result).startswith("Zeitlimit erreicht. 1 von 2 Netzen vollständig geroutet")
 
 
 def test_unfertige_netze_kurze_zuerst():
@@ -345,11 +453,30 @@ def test_backend_routet_nicht_auf_einer_anderen_platine(monkeypatch):
 
 
 def test_aenderung_waehrend_des_routens_verwirft_das_ergebnis():
-    # Ein zweites Routen oder der Nutzer hat inzwischen Leiterbahnen verlegt.
-    board = FakeBoard(tracks=[FakeBoard.item("X")])
+    # Ein zweites Routen oder der Nutzer hat inzwischen etwas geändert, auch
+    # wenn die Zahl der Leiterbahnen dieselbe geblieben ist.
+    board = FakeBoard()
+    reads = iter([{"tracks": [{"id": "a", "end": [1, 0]}]}, {"tracks": [{"id": "a", "end": [2, 0]}]}])
     with pytest.raises(actions.BoardChanged):
-        route(board, ["LANG"], solved())
+        route(board, ["LANG"], solved(), read=lambda board: next(reads))
     assert board.log == []
+
+
+def test_abbruch_vor_dem_kern_routet_nicht():
+    import threading
+
+    cancel = threading.Event()
+    cancel.set()
+    result = actions.route(
+        FakeBoard(),
+        ["LANG"],
+        read=lambda board: {},
+        status=lambda model: STATUS,
+        solve=lambda *args, **kwargs: pytest.fail("darf den Kern nicht starten"),
+        cancel=cancel,
+    )
+    assert (result.end, result.tracks, result.passes) == ("cancelled", 0, 0)
+    assert actions.route_summary(result).startswith("Routen abgebrochen.")
 
 
 def test_abgebrochene_suche_wird_genannt():
