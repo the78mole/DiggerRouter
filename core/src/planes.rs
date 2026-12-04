@@ -209,9 +209,10 @@ impl Raster {
         )
     }
 
-    /// Pads, die nicht mehr am Stück mit den meisten Pads hängen, wenn das
-    /// Kupfer mit dem Zuschlag `extra` ausgespart ist.
-    fn cut(&self, copper: &[&Copper], extra: i64) -> BTreeSet<usize> {
+    /// Die Stücke, in die die Insel zerfällt, wenn das Kupfer mit dem
+    /// Zuschlag `extra` ausgespart ist: je Zelle die Nummer ihres Stücks.
+    /// Das Kupfer der Pads und die Stelle `also` bleiben stehen.
+    fn rests(&self, copper: &[&Copper], extra: i64, also: Option<BBox>) -> Vec<u32> {
         let mut mask = self.inside.clone();
         for c in copper {
             // Ein Streifen, der schmaler ist als eine Zelle, trennte im
@@ -243,7 +244,40 @@ impl Raster {
                 mask[i as usize] = true;
             }
         }
-        let labels = label(&mask, self.cols);
+        if let Some(at) = also {
+            let cells: Vec<usize> = self.cells(at).collect();
+            for i in cells {
+                mask[i] = true;
+            }
+        }
+        label(&mask, self.cols)
+    }
+
+    /// Läge ein Anschluss an der Stelle `at` in einem Stück, das vom Stück
+    /// mit den meisten Pads getrennt ist?
+    fn isolated(&self, copper: &[&Copper], extra: i64, at: BBox) -> bool {
+        let labels = self.rests(copper, extra, Some(at));
+        let mut pads: BTreeMap<u32, BTreeSet<usize>> = BTreeMap::new();
+        for seat in &self.seats {
+            for &i in &seat.cells {
+                pads.entry(labels[i as usize]).or_default().insert(seat.pad);
+            }
+        }
+        let most = pads.values().map(|p| p.len()).max().unwrap_or(0);
+        let mut largest = pads.iter().filter(|(_, p)| p.len() == most);
+        match (largest.next(), largest.next()) {
+            (Some((&main, _)), None) => !self.cells(at).any(|i| labels[i] == main),
+            // Mehrere gleich große Stücke: Keines ist "die" Insel, ein
+            // Anschluss an eines erreicht die Pads der anderen nicht.
+            (Some(_), Some(_)) => true,
+            _ => false,
+        }
+    }
+
+    /// Pads, die nicht mehr am Stück mit den meisten Pads hängen, wenn das
+    /// Kupfer mit dem Zuschlag `extra` ausgespart ist.
+    fn cut(&self, copper: &[&Copper], extra: i64) -> BTreeSet<usize> {
+        let labels = self.rests(copper, extra, None);
         // Je Stück der unberührten Insel: welche Pads an welchem Rest hängen.
         let mut homes: BTreeMap<u32, BTreeMap<u32, BTreeSet<usize>>> = BTreeMap::new();
         for seat in &self.seats {
@@ -297,6 +331,20 @@ impl Plane {
         raster.cut(&copper, self.half_width)
     }
 
+    /// Läge ein neuer Anschluss an der Stelle `at` in einem Stück der Insel,
+    /// das schon gelegtes Kupfer vom Stück mit den meisten Pads trennt?
+    pub fn isolated(&mut self, at: BBox) -> bool {
+        if self.copper.is_empty() || self.pads.is_empty() {
+            return false;
+        }
+        if self.raster.is_none() {
+            self.raster = Some(Raster::new(&self.polygon, &self.pads, &self.pad_boxes));
+        }
+        let raster = self.raster.as_ref().expect("eben angelegt");
+        let copper: Vec<&Copper> = self.copper.iter().collect();
+        raster.isolated(&copper, self.half_width, at)
+    }
+
     /// Hängt Pads an die Insel, die eine neue Leiterbahn oder ein neues Via
     /// an der Stelle `at` mit ihr verbindet.
     pub fn attach(&mut self, pads: &[usize], at: BBox) {
@@ -310,6 +358,15 @@ impl Plane {
         }
         // Schon gelegtes Kupfer kann die neuen Pads vom Rest trennen.
         self.cut = self.cut_with(&[]);
+    }
+
+    /// Vergisst Kupfer von `a` nach `b`, das wieder entfernt wurde.
+    pub fn remove(&mut self, a: Pt, b: Pt) {
+        let before = self.copper.len();
+        self.copper.retain(|c| !(c.a == a && c.b == b));
+        if self.copper.len() != before {
+            self.cut = self.cut_with(&[]);
+        }
     }
 
     /// Nimmt das Kupfer als gelegt auf und merkt sich, was es abtrennt.
