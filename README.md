@@ -164,8 +164,10 @@ ihre Schnittpunkte die Knoten einer A*-Suche. Eine Leiterbahn kann so genau im
 kleinsten Abstand an einem Hindernis entlanglaufen.
 
 Geprüft mit KiCad 10.0.8: Auf der Beispielplatine `pic_programmer` verlegt der
-Kern von 33 Netzen 32 vollständig, in rund drei Sekunden. Der DRC von KiCad
-meldet für die neuen Leiterbahnen keinen Abstandsfehler.
+Kern alle 33 Netze in gut einer Sekunde. Der DRC von KiCad meldet für die neuen
+Leiterbahnen keinen Abstandsfehler. Auf der vierlagigen Beispielplatine
+`kit-dev-coldfire-xilinx_5213` bleiben im ersten Durchgang 37 von 209 Netzen
+offen, und das Ratsnest von KiCad nennt nach dem Füllen genau diese Netze.
 
 Sperrflächen und Kupferflächen:
 
@@ -180,9 +182,25 @@ Sperrflächen und Kupferflächen:
   die abgetrennten Pads. Die Vorhersage rastert die Fläche mit 0,1 mm und
   rechnet mit Abstand und Mindestbreite der Fläche.
   Das gilt auch für Pads, die erst der Lauf selbst mit einem Via oder einer
-  Leiterbahn an eine Fläche angeschlossen hat. Landet ein solcher Anschluss
-  in einem Stück der Fläche, das anderes neues Kupfer schon abgeschnürt hat,
-  meldet der Kern das Netz noch als verbunden und nennt die Pads im Hinweis.
+  Leiterbahn an eine Fläche angeschlossen hat.
+- Ein Anschluss an eine Fläche zählt nur, wenn die Stelle nach dem Füllen
+  noch am Hauptteil der Fläche hängt. Hat anderes neues Kupfer sie
+  abgeschnürt, sucht der Kern einen Weg ohne diese Fläche.
+
+Pads:
+
+- Aus einem länglichen rechteckigen SMD-Pad (Seitenverhältnis ab 3:2) führt
+  die Leiterbahn über eine der schmalen Seiten heraus.
+- Ist die Leiterbahn breiter als das Pad, beginnt sie am Pad in dessen
+  Breite, aber nicht schmaler als die kleinste erlaubte Leiterbahn. Sie wird
+  breit, sobald die volle Breite Platz hat.
+- Lässt die Umgebung an einem Pad nur einen einzigen Austritt zu, belegt der
+  Kern ihn vor allen anderen Leiterbahnen. Bleibt das Netz offen, entfernt er
+  solche Stummel wieder.
+- Ein Via im SMD-Pad des eigenen Netzes ist verboten. Die Ausnahme sind
+  großflächige Pads, deren kurze Seite mindestens drei Via-Durchmesser misst.
+- Ragt ein Pad über den Platinenrand, endet die Leiterbahn in dem Teil des
+  Pads, der weit genug vom Rand liegt.
 
 Noch offen in dieser Ausbaustufe:
 
@@ -196,6 +214,7 @@ Noch offen in dieser Ausbaustufe:
   wenn die Suche vorher an ihrer Grenze geendet hat. Verbindungen, die ein
   früher verlegtes Netz versperrt, löst erst die Stufe "auflösen".
 - Die Grenzen des Laufs (Durchgänge, Zeitlimit) sind noch fest eingestellt.
+- Gedrehte längliche Pads behandelt der Kern wie Pads ohne Vorzugsrichtung.
 - Sperrflächen wirken mit ihrem Umriss. Löcher in einer Sperrfläche zählen
   als gesperrt.
 - Einstellungen und das Verdrängen vorhandener Leiterbahnen folgen in

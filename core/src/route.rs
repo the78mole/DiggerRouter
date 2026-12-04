@@ -53,6 +53,9 @@ const VIA_COST: u64 = 5_000_000;
 
 /// Höchstzahl der Anschlusspunkte je Suche, die nächsten gewinnen.
 const MAX_ANCHORS: usize = 96;
+/// Ein SMD-Pad, dessen kurze Seite so viele Via-Durchmesser misst, gilt als
+/// großflächig.
+const LARGE_PAD: i64 = 3;
 /// Höchstzahl untersuchter Knoten je Suche im Fenster und auf der Platine.
 const BUDGET_WINDOW: usize = 250_000;
 const BUDGET_BOARD: usize = 1_000_000;
@@ -803,13 +806,23 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
 
     for pad in &board.pads {
         let net = net_id(&pad.net);
-        let kind = if pad.drill.is_none() {
-            Kind::SmdPad
-        } else {
-            Kind::Copper
+        // In ein großes Pad passt ein Via des eigenen Netzes mit Rand ringsum:
+        // Das ist ein thermisches Pad, dort ist ein Via immer erlaubt (RK-016).
+        let large = |polygons: &[crate::model::PolygonData]| {
+            let via = nets
+                .params
+                .get(net as usize)
+                .map_or(DEFAULT_VIA_DIAMETER, |p| p.via_diameter);
+            shape_size(polygons).is_some_and(|(short, _)| short >= LARGE_PAD * via)
         };
+        let smd = pad.drill.is_none();
         for shape in &pad.shapes {
             let layer = layers.get(&shape.layer, &pad.id)?;
+            let kind = if smd && !large(&shape.polygons) {
+                Kind::SmdPad
+            } else {
+                Kind::Copper
+            };
             for polygon in &shape.polygons {
                 if let Some(oct) = polygon_oct(&polygon.outline) {
                     world.add(Obstacle {
@@ -961,7 +974,13 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
 struct Anchor {
     at: Pt,
     layers: u32,
+    /// Richtungen als Bitmaske über `DIRS`, in denen eine Leiterbahn den
+    /// Punkt verlassen darf. Ankommen darf sie aus der Gegenrichtung.
+    dirs: u8,
 }
+
+/// Jede Richtung ist erlaubt.
+const ANY: u8 = 0xFF;
 
 type Key = (i64, i64, u16);
 
@@ -1027,9 +1046,30 @@ struct Search<'a> {
     /// Linien je Richtung: x, y, x + y, x - y. Nach `at` sortiert.
     lines: [Vec<Line>; 4],
     window: BBox,
-    goals: FxMap<(i64, i64), u32>,
+    goals: FxMap<(i64, i64), Vec<(u32, u8)>>,
+    /// Startpunkte, die nicht jede Richtung erlauben.
+    starts: FxMap<(i64, i64), Vec<(u32, u8)>>,
     goal_list: Vec<Anchor>,
     via_checked: FxMap<(i64, i64), bool>,
+}
+
+/// Darf eine Leiterbahn, die in Richtung `dir` läuft, an einem Punkt mit den
+/// Austrittsrichtungen `dirs` enden?
+fn arrives(dirs: u8, dir: u8) -> bool {
+    dirs == ANY || (dir != NO_DIR && dirs & 1 << ((dir + 4) % 8) != 0)
+}
+
+/// Die Richtung `k` und die beiden Schrägen daneben als Bitmaske.
+fn exit_dirs(k: u8) -> u8 {
+    1 << k | 1 << ((k + 1) % 8) | 1 << ((k + 7) % 8)
+}
+
+/// Richtung von `a` nach `b` als Index in `DIRS`.
+fn direction(a: Pt, b: Pt) -> u8 {
+    let d = ((b.x - a.x).signum(), (b.y - a.y).signum());
+    DIRS.iter()
+        .position(|&k| k == d)
+        .map_or(NO_DIR, |k| k as u8)
 }
 
 fn octile(a: Pt, b: Pt) -> u64 {
@@ -1082,20 +1122,42 @@ impl<'a> Search<'a> {
             }
         }
         for anchor in sources.iter().chain(goals) {
-            let c = coords(anchor.at);
-            for (i, set) in lines.iter_mut().enumerate() {
-                set.push(Line {
-                    at: c[i],
-                    active: EVERYWHERE,
+            // Vor einem Punkt mit festem Austritt liegt ein zweiter Punkt,
+            // an dem die Leiterbahn abbiegen kann, sobald sie das Pad
+            // verlassen hat (RK-010).
+            let turn = (0..8)
+                .find(|&k| anchor.dirs != ANY && anchor.dirs == exit_dirs(k))
+                .map(|k| {
+                    let (dx, dy) = DIRS[k as usize];
+                    let t = 2 * params.width;
+                    Pt::new(anchor.at.x + dx * t, anchor.at.y + dy * t)
                 });
+            for at in std::iter::once(anchor.at).chain(turn) {
+                let c = coords(at);
+                for (i, set) in lines.iter_mut().enumerate() {
+                    set.push(Line {
+                        at: c[i],
+                        active: EVERYWHERE,
+                    });
+                }
             }
         }
         for set in &mut lines {
             set.sort_unstable_by_key(|l| (l.at, l.active.min.x, l.active.min.y));
         }
-        let mut goal_map: FxMap<(i64, i64), u32> = FxMap::default();
+        let mut goal_map: FxMap<(i64, i64), Vec<(u32, u8)>> = FxMap::default();
         for goal in goals {
-            *goal_map.entry((goal.at.x, goal.at.y)).or_default() |= goal.layers;
+            goal_map
+                .entry((goal.at.x, goal.at.y))
+                .or_default()
+                .push((goal.layers, goal.dirs));
+        }
+        let mut starts: FxMap<(i64, i64), Vec<(u32, u8)>> = FxMap::default();
+        for source in sources.iter().filter(|s| s.dirs != ANY) {
+            starts
+                .entry((source.at.x, source.at.y))
+                .or_default()
+                .push((source.layers, source.dirs));
         }
         Search {
             world,
@@ -1104,6 +1166,7 @@ impl<'a> Search<'a> {
             window,
             areas,
             goals: goal_map,
+            starts,
             goal_list: goals.to_vec(),
             via_checked: FxMap::default(),
         }
@@ -1146,9 +1209,12 @@ impl<'a> Search<'a> {
             .min()
     }
 
-    fn at_goal(&self, p: Pt, layer: usize) -> bool {
-        if let Some(&mask) = self.goals.get(&(p.x, p.y)) {
-            if mask & 1 << layer != 0 {
+    fn at_goal(&self, p: Pt, layer: usize, dir: u8) -> bool {
+        if let Some(goals) = self.goals.get(&(p.x, p.y)) {
+            if goals
+                .iter()
+                .any(|&(layers, dirs)| layers & 1 << layer != 0 && arrives(dirs, dir))
+            {
                 return true;
             }
         }
@@ -1260,7 +1326,7 @@ impl<'a> Search<'a> {
             let layer = (current.2 >> 4) as usize;
             let dir = (current.2 & 15) as u8;
 
-            if cost > 0 && self.at_goal(p, layer) {
+            if cost > 0 && self.at_goal(p, layer, dir) {
                 let mut path = vec![(p, layer)];
                 let mut at = current;
                 loop {
@@ -1301,7 +1367,18 @@ impl<'a> Search<'a> {
                     )));
                 }
             };
+            // Am Start gelten die Richtungen des Anschlusspunkts (RK-010).
+            let leave = match (cost, self.starts.get(&(p.x, p.y))) {
+                (0, Some(starts)) => starts
+                    .iter()
+                    .filter(|&&(layers, _)| layers & 1 << layer != 0)
+                    .fold(0, |mask, &(_, dirs)| mask | dirs),
+                _ => ANY,
+            };
             for (k, &(dx, dy)) in DIRS.iter().enumerate() {
+                if leave & 1 << k == 0 {
+                    continue;
+                }
                 let bend = if dir == NO_DIR {
                     0
                 } else {
@@ -1356,7 +1433,7 @@ impl<'a> Search<'a> {
                     cost + length(t) + bend,
                 );
             }
-            if allow_via && layer_count > 1 && self.via_allowed(p) {
+            if allow_via && layer_count > 1 && leave == ANY && self.via_allowed(p) {
                 for other in 0..layer_count {
                     if other != layer {
                         relax(self, key(p, other, NO_DIR), p, other, cost + VIA_COST);
@@ -1395,12 +1472,57 @@ struct Component {
     tries: u32,
     /// In diesem Durchgang nicht mehr versuchen.
     skip: bool,
+    /// Die Gruppe ist ein einzelnes SMD-Pad: seine Maße.
+    lone: Option<Lone>,
+    /// Zahl der Kupferstücke der Gruppe.
+    items: usize,
 }
+
+/// Ein SMD-Pad, an dem noch nichts hängt.
+#[derive(Clone, Copy)]
+struct Lone {
+    /// Das umschließende Rechteck des Pads.
+    bbox: BBox,
+    layer: usize,
+}
+
+impl Lone {
+    fn short(&self) -> i64 {
+        (self.bbox.max.x - self.bbox.min.x).min(self.bbox.max.y - self.bbox.min.y)
+    }
+
+    /// Schritte von `a` in Richtung `(dx, dy)` bis zum Rand des Rechtecks.
+    fn exit(&self, a: Pt, dx: i64, dy: i64) -> i64 {
+        let side = |d: i64, at: i64, lo: i64, hi: i64| match d {
+            1 => hi - at,
+            -1 => at - lo,
+            _ => i64::MAX,
+        };
+        side(dx, a.x, self.bbox.min.x, self.bbox.max.x)
+            .min(side(dy, a.y, self.bbox.min.y, self.bbox.max.y))
+            .max(0)
+    }
+}
+
+/// Ein Stummel, den der Kern vor dem Routen an ein Pad gelegt hat.
+struct Stub {
+    job: usize,
+    start: Pt,
+    end: Pt,
+    layer: usize,
+}
+
+/// Schrittweite, in der ein Stummel mit Verjüngung wächst.
+const NECK_STEP: i64 = 50_000;
+/// Länger wird ein Stummel mit Verjüngung nicht.
+const NECK_MAX: i64 = 5_000_000;
 
 fn components(
     board: &Board,
     copper: &NetCopper,
     layers: &Layers,
+    world: &World,
+    params: Params,
 ) -> Result<Vec<Component>, ModelError> {
     let mut by_group: std::collections::BTreeMap<usize, Component> = Default::default();
     for (item, &group) in copper.items.iter().zip(&copper.group) {
@@ -1411,7 +1533,10 @@ fn components(
             stuck: None,
             tries: 0,
             skip: false,
+            lone: None,
+            items: 0,
         });
+        component.items += 1;
         match item.source {
             Source::Pad(i) => {
                 let pad = &board.pads[i];
@@ -1419,14 +1544,29 @@ fn components(
                 // Kupfer neben ihrem Ursprung liegt, ist es die Mitte der Form.
                 for shape in &pad.shapes {
                     let layer = layers.get(&shape.layer, &pad.id)?;
-                    if let Some(at) = pad_anchor(pad.position, &shape.polygons) {
-                        match component.anchors.iter_mut().find(|a| a.at == at) {
+                    let bbox = BBox::of_points(
+                        shape
+                            .polygons
+                            .iter()
+                            .flat_map(|p| p.outline.iter().copied()),
+                    );
+                    let smd = pad.drill.is_none();
+                    for (at, dirs) in pad_anchors(pad, shape, world, &params, layer) {
+                        match component
+                            .anchors
+                            .iter_mut()
+                            .find(|a| a.at == at && a.dirs == dirs)
+                        {
                             Some(anchor) => anchor.layers |= 1 << layer,
                             None => component.anchors.push(Anchor {
                                 at,
                                 layers: 1 << layer,
+                                dirs,
                             }),
                         }
+                    }
+                    if let (true, Some(bbox)) = (smd, bbox) {
+                        component.lone = Some(Lone { bbox, layer });
                     }
                 }
                 if !pad.no_connect {
@@ -1445,7 +1585,11 @@ fn components(
                     let last = points.len() - 1;
                     for (i, &at) in points.iter().enumerate() {
                         if i % step == 0 || i == last {
-                            component.anchors.push(Anchor { at, layers: mask });
+                            component.anchors.push(Anchor {
+                                at,
+                                layers: mask,
+                                dirs: ANY,
+                            });
                         }
                     }
                 }
@@ -1457,6 +1601,7 @@ fn components(
                 component.anchors.push(Anchor {
                     at: via.position,
                     layers: range_mask(a, b),
+                    dirs: ANY,
                 });
             }
             Source::Zone(_) => {
@@ -1475,6 +1620,14 @@ fn components(
     Ok(by_group
         .into_values()
         .filter(|c| (!c.pads.is_empty() && !c.anchors.is_empty()) || !c.areas.is_empty())
+        .map(|mut c| {
+            // Nur ein einzelnes SMD-Pad ohne weiteres Kupfer bekommt einen
+            // Stummel (RK-011, RK-015).
+            if c.items != 1 || c.pads.len() != 1 {
+                c.lone = None;
+            }
+            c
+        })
         .collect())
 }
 
@@ -1502,6 +1655,99 @@ fn pad_anchor(position: Pt, polygons: &[crate::model::PolygonData]) -> Option<Pt
     })
 }
 
+/// Kurze und lange Seite des Rechtecks um die Formen.
+fn shape_size(polygons: &[crate::model::PolygonData]) -> Option<(i64, i64)> {
+    let b = BBox::of_points(polygons.iter().flat_map(|p| p.outline.iter().copied()))?;
+    let (w, h) = (b.max.x - b.min.x, b.max.y - b.min.y);
+    Some((w.min(h), w.max(h)))
+}
+
+/// Ab diesem Verhältnis von langer zu kurzer Seite gilt ein Pad als länglich.
+const ELONGATED: (i64, i64) = (3, 2);
+
+/// Die Anschlusspunkte eines Pads auf einer Lage mit ihren Richtungen.
+///
+/// Ein längliches rechteckiges SMD-Pad bekommt je schmaler Seite einen Punkt,
+/// den eine Leiterbahn nur nach außen verlässt (RK-010). Liegt ein Punkt zu
+/// nah am Platinenrand, weicht er ins Innere der Platine aus, soweit das
+/// Kupfer des Pads reicht (RK-019).
+fn pad_anchors(
+    pad: &crate::model::Pad,
+    shape: &crate::model::LayerShape,
+    world: &World,
+    params: &Params,
+    layer: usize,
+) -> Vec<(Pt, u8)> {
+    let Some(center) = pad_anchor(pad.position, &shape.polygons) else {
+        return Vec::new();
+    };
+    let free = |at: Pt| !world.track_blocked(params, layer, at, at);
+    let mut anchors = Vec::new();
+    if let (None, [polygon]) = (pad.drill, shape.polygons.as_slice()) {
+        if let Some(b) = BBox::of_points(polygon.outline.iter().copied()) {
+            let (w, h) = (b.max.x - b.min.x, b.max.y - b.min.y);
+            let (short, long) = (w.min(h), w.max(h));
+            // Ein Rechteck füllt sein umschließendes Rechteck aus. Gedrehte
+            // und andere Formen bleiben beim Punkt in der Mitte.
+            let n = polygon.outline.len();
+            let area: i128 = (0..n)
+                .map(|i| {
+                    let (p, q) = (polygon.outline[i], polygon.outline[(i + 1) % n]);
+                    p.x as i128 * q.y as i128 - q.x as i128 * p.y as i128
+                })
+                .sum();
+            let filled = area.abs() / 2 * 4 >= w as i128 * h as i128 * 3;
+            if filled && short > 0 && long * ELONGATED.1 >= short * ELONGATED.0 {
+                let inset = (params.width / 2).min(short / 4);
+                let (cx, cy) = ((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2);
+                // Bits über `DIRS`: nach außen und die beiden Schrägen dazu.
+                let ends = if w > h {
+                    [
+                        (Pt::new(b.max.x - inset, cy), exit_dirs(0)),
+                        (Pt::new(b.min.x + inset, cy), exit_dirs(4)),
+                    ]
+                } else {
+                    [
+                        (Pt::new(cx, b.max.y - inset), exit_dirs(2)),
+                        (Pt::new(cx, b.min.y + inset), exit_dirs(6)),
+                    ]
+                };
+                anchors.extend(ends.into_iter().filter(|&(at, _)| free(at)));
+            }
+        }
+    }
+    if !anchors.is_empty() {
+        return anchors;
+    }
+    if free(center) {
+        return vec![(center, ANY)];
+    }
+    // Der Punkt im Kupfer, der dem Ursprung am nächsten liegt und an dem
+    // eine Leiterbahn enden darf.
+    let shapes: Vec<Polygon> = shape
+        .polygons
+        .iter()
+        .filter_map(|p| Polygon::new(std::slice::from_ref(&p.outline)))
+        .collect();
+    let moved = shapes
+        .iter()
+        .flat_map(|polygon| {
+            let b = polygon.bbox();
+            const STEPS: i64 = 8;
+            (0..=STEPS).flat_map(move |i| {
+                (0..=STEPS).map(move |j| {
+                    Pt::new(
+                        b.min.x + (b.max.x - b.min.x) * i / STEPS,
+                        b.min.y + (b.max.y - b.min.y) * j / STEPS,
+                    )
+                })
+            })
+        })
+        .filter(|&at| shapes.iter().any(|s| s.contains(at)) && free(at))
+        .min_by_key(|&at| (at.dist2(center), at.x, at.y));
+    vec![(moved.unwrap_or(center), ANY)]
+}
+
 /// Anschlusspunkte einer geraden Leiterbahn: die Enden und Punkte unterwegs,
 /// damit ein Abzweig nicht bis zum Ende laufen muss (RK-004).
 fn track_anchors(start: Pt, end: Pt, layers: u32, out: &mut Vec<Anchor>) {
@@ -1513,6 +1759,7 @@ fn track_anchors(start: Pt, end: Pt, layers: u32, out: &mut Vec<Anchor>) {
                 start.y + (end.y - start.y) * i / pieces,
             ),
             layers,
+            dirs: ANY,
         });
     }
 }
@@ -1538,16 +1785,41 @@ fn nearest(mut anchors: Vec<Anchor>, targets: &[Anchor]) -> Vec<Anchor> {
 /// Start gehört, und dem ersten, der schon zum Ziel gehört. Sonst läge
 /// neues Kupfer auf vorhandenem desselben Netzes.
 fn trim(path: Vec<(Pt, usize)>, sources: &[Anchor], goals: &[Anchor]) -> Vec<(Pt, usize)> {
-    let on = |anchors: &[Anchor], (at, layer): (Pt, usize)| {
-        anchors
-            .iter()
-            .any(|a| a.at == at && a.layers & 1 << layer != 0)
+    // Richtung, in der der Weg am Punkt `i` ankommt (`back`) oder ihn
+    // verlässt. Über einen Lagenwechsel hinweg gibt es keine.
+    let dir = |i: usize, back: bool| {
+        let other = if back { i.checked_sub(1) } else { Some(i + 1) };
+        match other.and_then(|j| path.get(j)) {
+            Some(&(q, layer)) if layer == path[i].1 => {
+                if back {
+                    direction(q, path[i].0)
+                } else {
+                    direction(path[i].0, q)
+                }
+            }
+            _ => NO_DIR,
+        }
     };
-    let start = path.iter().rposition(|&p| on(sources, p)).unwrap_or(0);
-    let end = path[start..]
-        .iter()
-        .position(|&p| on(goals, p))
-        .map_or(path.len() - 1, |i| start + i);
+    let on = |anchors: &[Anchor], i: usize, back: bool| {
+        let (at, layer) = path[i];
+        anchors.iter().any(|a| {
+            a.at == at
+                && a.layers & 1 << layer != 0
+                && if back {
+                    arrives(a.dirs, dir(i, true))
+                } else {
+                    let leave = dir(i, false);
+                    a.dirs == ANY || (leave != NO_DIR && a.dirs & 1 << leave != 0)
+                }
+        })
+    };
+    let start = (0..path.len())
+        .rev()
+        .find(|&i| on(sources, i, false))
+        .unwrap_or(0);
+    let end = (start + 1..path.len())
+        .find(|&i| on(goals, i, true))
+        .unwrap_or(path.len() - 1);
     path[start..=end].to_vec()
 }
 
@@ -1666,6 +1938,7 @@ impl<'a> Router<'a> {
         params: Params,
         parts: &[Component],
         source: usize,
+        skip: &[(usize, BBox)],
     ) -> Result<(Vec<(Pt, usize)>, usize), Stuck> {
         let source_box = anchor_bbox(&parts[source].anchors);
         let all_goals: Vec<Anchor> = parts
@@ -1679,6 +1952,7 @@ impl<'a> Router<'a> {
             .enumerate()
             .filter(|&(i, _)| i != source)
             .flat_map(|(_, c)| c.areas.iter())
+            .filter(|a| !skip.contains(&(a.layer, a.polygon.bbox())))
             .collect();
         let all_sources = &parts[source].anchors;
         let goals = nearest(all_goals.clone(), all_sources);
@@ -1859,12 +2133,54 @@ impl<'a> Router<'a> {
                 });
             }
         }
-        let second = self.connect(job.params, &job.parts, source);
+        let second = self.connect(job.params, &job.parts, source, &[]);
         self.world.truncate(mark);
         match second {
             Ok(second) if self.cuts(job.params, &second.0).is_empty() => second,
             _ => found,
         }
+    }
+
+    /// Die Insel des eigenen Netzes, in der der Weg endet, wenn schon
+    /// gelegtes Kupfer diese Stelle vom Rest der Insel trennt: Lage und
+    /// umschließendes Rechteck.
+    fn choked(&mut self, params: Params, path: &[(Pt, usize)]) -> Option<(usize, BBox)> {
+        let r = params.width / 2;
+        for &(at, layer) in path.first().into_iter().chain(path.last()) {
+            for i in 0..self.planes.len() {
+                let plane = &mut self.planes[i];
+                if self.plane_rules[i].0 == params.net
+                    && plane.layer == layer
+                    && plane.polygon.contains(at)
+                    && plane.isolated(BBox { min: at, max: at }.expanded(r))
+                {
+                    return Some((layer, plane.polygon.bbox()));
+                }
+            }
+        }
+        None
+    }
+
+    /// Endet der Weg in einem abgeschnürten Stück einer Fläche, wäre das
+    /// Netz nach dem Füllen nicht verbunden (RK-032, RK-034). Dann sucht der
+    /// Kern einen Weg ohne diese Fläche als Ziel. `None`, wenn es keinen gibt.
+    fn land(
+        &mut self,
+        job: &Job,
+        source: usize,
+        found: (Vec<(Pt, usize)>, usize),
+    ) -> Option<(Vec<(Pt, usize)>, usize)> {
+        let mut found = found;
+        let mut skip = Vec::new();
+        // Mehr als ein paar Flächen hat ein Netz selten in Reichweite.
+        for _ in 0..4 {
+            let Some(area) = self.choked(job.params, &found.0) else {
+                return Some(found);
+            };
+            skip.push(area);
+            found = self.connect(job.params, &job.parts, source, &skip).ok()?;
+        }
+        None
     }
 
     /// Endet der Weg in einer Insel des eigenen Netzes, hängen die Pads
@@ -1913,7 +2229,11 @@ impl<'a> Router<'a> {
             if la != lb {
                 finished.extend(run.take());
                 vias += 1;
-                anchors.push(Anchor { at: a, layers: all });
+                anchors.push(Anchor {
+                    at: a,
+                    layers: all,
+                    dirs: ANY,
+                });
                 self.result.vias.push(NewVia {
                     net: name.to_string(),
                     position: a,
@@ -1974,6 +2294,135 @@ impl<'a> Router<'a> {
         (anchors, tracks, vias)
     }
 
+    /// Legt Stummel an einzelne SMD-Pads, bevor das Routen beginnt.
+    ///
+    /// Ist die Leiterbahn breiter als das Pad, führt ein Stummel in der
+    /// Breite des Pads so weit heraus, bis die volle Breite Platz hat
+    /// (RK-011). Lässt die Umgebung nur einen einzigen Austritt zu, belegt
+    /// ihn ein Stummel, bevor eine andere Leiterbahn ihn versperrt (RK-015).
+    /// Die Stummel entstehen in der Reihenfolge der Netznamen.
+    fn stubs(&mut self, jobs: &mut [Job], min_width: i64) -> Vec<Stub> {
+        let mut order: Vec<usize> = (0..jobs.len()).collect();
+        order.sort_by(|&a, &b| jobs[a].name.cmp(&jobs[b].name));
+        let mut stubs = Vec::new();
+        for j in order {
+            let job = &mut jobs[j];
+            if job.parts.iter().filter(|p| !p.pads.is_empty()).count() < 2 {
+                continue;
+            }
+            for i in 0..job.parts.len() {
+                let Some(lone) = job.parts[i].lone else {
+                    continue;
+                };
+                let wide = job.params;
+                let neck = Some(lone.short().max(min_width)).filter(|&w| w < wide.width);
+                let narrow = Params {
+                    width: neck.unwrap_or(wide.width),
+                    ..wide
+                };
+                let others: Vec<Pt> = job
+                    .parts
+                    .iter()
+                    .enumerate()
+                    .filter(|&(other, _)| other != i)
+                    .flat_map(|(_, part)| part.anchors.iter().map(|a| a.at))
+                    .collect();
+                let layer = lone.layer;
+                // Mögliche Stummel: Länge mit Luftlinie zum Rest des Netzes,
+                // Anfang und Ende.
+                let mut exits: Vec<(u64, Pt, Pt)> = Vec::new();
+                for anchor in &job.parts[i].anchors {
+                    if anchor.layers & 1 << layer == 0 {
+                        continue;
+                    }
+                    for (k, &(dx, dy)) in DIRS.iter().enumerate() {
+                        if anchor.dirs & 1 << k == 0 {
+                            continue;
+                        }
+                        let a = anchor.at;
+                        let at = |t: i64| Pt::new(a.x + dx * t, a.y + dy * t);
+                        let out = lone.exit(a, dx, dy);
+                        let end = match neck {
+                            Some(_) => {
+                                let first = out + wide.width / 2 + MARGIN;
+                                (0..)
+                                    .map(|n| first + n * NECK_STEP)
+                                    .take_while(|&t| {
+                                        t <= first + NECK_MAX
+                                            && !self.world.track_blocked(&narrow, layer, a, at(t))
+                                    })
+                                    .map(at)
+                                    .find(|&q| !self.world.track_blocked(&wide, layer, q, q))
+                            }
+                            None => {
+                                let q = at(out + wide.clearance + wide.width);
+                                (!self.world.track_blocked(&wide, layer, a, q)).then_some(q)
+                            }
+                        };
+                        if let Some(q) = end {
+                            let rest = others.iter().map(|&o| octile(q, o)).min().unwrap_or(0);
+                            exits.push((octile(a, q) + rest, a, q));
+                        }
+                    }
+                }
+                let chosen = match neck {
+                    Some(_) => exits
+                        .iter()
+                        .min_by_key(|&&(score, a, q)| (score, a.x, a.y, q.x, q.y)),
+                    None if exits.len() == 1 => exits.first(),
+                    None => None,
+                };
+                let Some(&(_, a, q)) = chosen else {
+                    continue;
+                };
+                let path = [(a, layer), (q, layer)];
+                self.mark_planes(narrow, &path);
+                let (_, tracks, _) = self.lay(&job.name, narrow, &path);
+                job.tracks += tracks;
+                let part = &mut job.parts[i];
+                part.anchors = vec![Anchor {
+                    at: q,
+                    layers: 1 << layer,
+                    dirs: ANY,
+                }];
+                part.lone = None;
+                stubs.push(Stub {
+                    job: j,
+                    start: a,
+                    end: q,
+                    layer,
+                });
+            }
+        }
+        stubs
+    }
+
+    /// Entfernt Stummel, an die keine Leiterbahn und kein Via anschließt.
+    fn drop_unused_stubs(&mut self, jobs: &mut [Job], stubs: &[Stub]) {
+        for stub in stubs {
+            let job = &mut jobs[stub.job];
+            let layer = &self.board.layers[stub.layer].name;
+            let is_stub = |t: &NewTrack| {
+                t.net == job.name && &t.layer == layer && t.start == stub.start && t.end == stub.end
+            };
+            let used = self.result.tracks.iter().any(|t| {
+                t.net == job.name
+                    && &t.layer == layer
+                    && !is_stub(t)
+                    && (t.start == stub.end || t.end == stub.end)
+            }) || self
+                .result
+                .vias
+                .iter()
+                .any(|v| v.net == job.name && v.position == stub.end);
+            if !used {
+                let before = self.result.tracks.len();
+                self.result.tracks.retain(|t| !is_stub(t));
+                job.tracks -= before - self.result.tracks.len();
+            }
+        }
+    }
+
     /// Verbindet die Gruppen des Netzes, soweit es in diesem Durchgang geht.
     /// Endet vorzeitig, wenn der Lauf enden soll.
     fn route_job(&mut self, job: &mut Job) {
@@ -1981,9 +2430,16 @@ impl<'a> Router<'a> {
             let Some(source) = job.next() else {
                 break;
             };
-            match self.connect(job.params, &job.parts, source) {
+            match self.connect(job.params, &job.parts, source, &[]) {
                 Ok(found) => {
-                    let (path, reached) = self.spare(job, source, found);
+                    let found = self.spare(job, source, found);
+                    let Some((path, reached)) = self.land(job, source, found) else {
+                        let part = &mut job.parts[source];
+                        part.stuck = Some(Stuck::Blocked);
+                        part.tries += 1;
+                        part.skip = true;
+                        continue;
+                    };
                     self.mark_planes(job.params, &path);
                     let (anchors, t, v) = self.lay(&job.name, job.params, &path);
                     job.tracks += t;
@@ -2145,7 +2601,13 @@ pub fn route_nets_with(
                 jobs.push(Job {
                     name: name.clone(),
                     params,
-                    parts: components(board, &connectivity::group(items), &layers)?,
+                    parts: components(
+                        board,
+                        &connectivity::group(items),
+                        &layers,
+                        &router.world,
+                        params,
+                    )?,
                     tracks: 0,
                     vias: 0,
                 });
@@ -2166,6 +2628,7 @@ pub fn route_nets_with(
         slots.push(slot);
     }
 
+    let stubs = router.stubs(&mut jobs, board.rules.min_track_width);
     let total = jobs.len();
     let mut end = None;
     let mut stagnant = 0;
@@ -2221,6 +2684,7 @@ pub fn route_nets_with(
         }
         stagnant = if improved { 0 } else { stagnant + 1 };
     }
+    router.drop_unused_stubs(&mut jobs, &stubs);
     router.result.nets = slots
         .into_iter()
         .map(|slot| match slot {

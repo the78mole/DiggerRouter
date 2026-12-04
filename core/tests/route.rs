@@ -1321,14 +1321,213 @@ fn pad_joined_to_a_plane_during_the_run_is_protected() {
 }
 
 #[test]
-fn joining_a_plane_behind_new_copper_is_reported() {
-    // B ist das kürzere Netz und liegt schon quer im Streifen, wenn A sich
-    // an ihn anschließt. Nach dem Füllen hängen R1.1 und R2.1 nicht mehr
-    // zusammen: Der Kern meldet beide.
+fn plane_behind_new_copper_is_no_target() {
+    // B ist das kürzere Netz und liegt schon quer im Streifen, wenn A an
+    // die Reihe kommt. Ein Anschluss von R2.1 an das obere Stück des
+    // Streifens hinge nach dem Füllen nicht mehr an R1.1: A führt die
+    // Leiterbahn deshalb bis zum Pad.
     let b = joined_strip(0);
     let result = route(&b, &["A", "B"]);
-    let cut = result["cut_zones"].as_array().unwrap();
-    assert_eq!(cut.len(), 1, "{}", result["cut_zones"]);
-    assert_eq!(cut[0]["net"], "A");
-    assert_eq!(cut[0]["pads"].as_array().unwrap().len(), 2);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert_eq!(result["cut_zones"], json!([]));
+    let at_pad = result["tracks"].as_array().unwrap().iter().any(|t| {
+        t["net"] == "A"
+            && [&t["start"], &t["end"]].into_iter().map(point).any(|p| {
+                (p.0 - 5.0 * MM as f64).abs() <= 0.5 * MM as f64
+                    && (p.1 + 8.0 * MM as f64).abs() <= 0.5 * MM as f64
+            })
+    });
+    assert!(at_pad, "{}", result["tracks"]);
+    assert_clear(&b, &result);
+}
+
+// ---------------------------------------------------------------------------
+// Pads
+
+/// SMD-Pad mit freien Maßen.
+fn pad_of(id: &str, net: &str, x: i64, y: i64, w: i64, h: i64, layer: &str) -> Value {
+    let (component, number) = id.split_once('.').unwrap();
+    json!({
+        "id": id, "net": net, "component": component, "number": number, "position": [x, y],
+        "shapes": [{"layer": layer, "polygons": [rect(x, y, w, h)]}]
+    })
+}
+
+/// Kreuzt eine neue Leiterbahn die Strecke `c`-`d`?
+fn crosses(result: &Value, c: P, d: P) -> bool {
+    result["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| crossing(point(&t["start"]), point(&t["end"]), c, d))
+}
+
+#[test]
+fn track_leaves_a_long_pad_through_a_short_side() {
+    // RK-010: Das Pad ist 0,6 mm breit und 2 mm hoch, das Ziel liegt rechts
+    // daneben. Der kürzeste Weg ginge über die lange Seite.
+    let b = board(
+        &["F.Cu"],
+        vec![
+            pad_of("U1.1", "A", 0, 0, 6 * MM / 10, 2 * MM, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "F.Cu"),
+        ],
+        vec![],
+    );
+    let result = route(&b, &["A"]);
+    assert_eq!(result["nets"][0]["complete"], true);
+    let (x, y) = (0.3 * MM as f64, 0.99 * MM as f64);
+    assert!(!crosses(&result, (x, -y), (x, y)), "{}", result["tracks"]);
+    assert!(!crosses(&result, (-x, -y), (-x, y)), "{}", result["tracks"]);
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+    assert_clear(&b, &result);
+}
+
+#[test]
+fn track_arrives_at_a_long_pad_through_a_short_side() {
+    // Wie oben, aber das längliche Pad ist das Ziel der Suche: Das kurze
+    // Netz B liegt schon, A beginnt am quadratischen Pad.
+    let b = board(
+        &["F.Cu"],
+        vec![
+            pad("R2.1", "A", -10 * MM, 0, "F.Cu"),
+            pad("R3.1", "A", -12 * MM, 0, "F.Cu"),
+            pad_of("U1.1", "A", 0, 0, 2 * MM, 6 * MM / 10, "F.Cu"),
+        ],
+        vec![track("t1", "A", "F.Cu", (-12 * MM, 0), (-10 * MM, 0))],
+    );
+    let result = route(&b, &["A"]);
+    assert_eq!(result["nets"][0]["complete"], true);
+    let (x, y) = (0.99 * MM as f64, 0.3 * MM as f64);
+    assert!(!crosses(&result, (-x, y), (x, y)), "{}", result["tracks"]);
+    assert!(!crosses(&result, (-x, -y), (x, -y)), "{}", result["tracks"]);
+    assert_eq!(connected_after(&b, &result, "A"), (3, 3));
+}
+
+#[test]
+fn wide_track_narrows_at_a_small_pad() {
+    // RK-011: Das Netz P ist 0,8 mm breit, das Pad 0,4 mm.
+    let b = board(
+        &["F.Cu"],
+        vec![
+            pad_of("U1.1", "P", 0, 0, 15 * MM / 10, 4 * MM / 10, "F.Cu"),
+            pad_of("C1.1", "P", 10 * MM, 0, 2 * MM, 2 * MM, "F.Cu"),
+        ],
+        vec![],
+    );
+    let result = route(&b, &["P"]);
+    assert_eq!(result["nets"][0]["complete"], true);
+    let tracks = result["tracks"].as_array().unwrap();
+    let narrow: Vec<&Value> = tracks.iter().filter(|t| t["width"] == 400_000).collect();
+    assert_eq!(narrow.len(), 1, "{}", result["tracks"]);
+    assert!(tracks.iter().any(|t| t["width"] == 800_000));
+    // Die Verjüngung beginnt im Pad und endet außerhalb.
+    let (start, end) = (point(&narrow[0]["start"]), point(&narrow[0]["end"]));
+    assert!(start.0.abs() < 0.75 * MM as f64 && start.1 == 0.0);
+    assert!(end.0.abs() > 0.75 * MM as f64 && end.1 == 0.0);
+    assert_eq!(connected_after(&b, &result, "P"), (2, 2));
+}
+
+#[test]
+fn neck_is_dropped_when_the_net_stays_open() {
+    // Das zweite Pad ist nicht zu erreichen: Die Verjüngung bliebe als
+    // loses Ende stehen.
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad_of("U1.1", "P", 0, 0, 15 * MM / 10, 4 * MM / 10, "F.Cu"),
+            pad_of("C1.1", "P", 10 * MM, 0, 2 * MM, 2 * MM, "F.Cu"),
+        ],
+        vec![],
+    );
+    b["keepouts"] = json!([keepout(
+        &["F.Cu"],
+        rect(5 * MM, 0, MM, 200 * MM),
+        true,
+        true
+    )]);
+    b["outline"] = json!([{"points": [[-5 * MM, -50 * MM], [15 * MM, -50 * MM], [15 * MM, 50 * MM],
+                                      [-5 * MM, 50 * MM], [-5 * MM, -50 * MM]], "width": 0}]);
+    let result = route(&b, &["P"]);
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["tracks"], json!([]));
+    assert_eq!(result["nets"][0]["tracks"], 0);
+}
+
+#[test]
+fn single_exit_is_taken_before_other_nets() {
+    // RK-015: Fremde Pads lassen am Pad von A nur den Austritt nach rechts.
+    // Das kürzere Netz B käme sonst zuerst an die Reihe.
+    let mut pads = vec![
+        pad("U1.1", "A", 0, 0, "F.Cu"),
+        pad("R1.1", "A", 10 * MM, 0, "F.Cu"),
+        pad("R2.1", "B", 20 * MM, 0, "F.Cu"),
+        pad("R3.1", "B", 22 * MM, 0, "F.Cu"),
+    ];
+    let around = [
+        (0, 15),
+        (0, -15),
+        (-15, 0),
+        (-15, 15),
+        (-15, -15),
+        (15, 15),
+        (15, -15),
+    ];
+    for (i, (x, y)) in around.into_iter().enumerate() {
+        let id = format!("X{i}.1");
+        pads.push(pad(&id, "", x * MM / 10, y * MM / 10, "F.Cu"));
+    }
+    let b = board(&["F.Cu"], pads, vec![]);
+    let result = route(&b, &["A", "B"]);
+    assert_eq!(result["nets"][0]["complete"], true);
+    let first = &result["tracks"][0];
+    assert_eq!(first["net"], "A");
+    assert_eq!(first["start"], json!([0, 0]));
+    assert_eq!(point(&first["end"]).1, 0.0);
+    assert!(point(&first["end"]).0 > 0.5 * MM as f64);
+    assert_clear(&b, &result);
+}
+
+#[test]
+fn via_may_sit_in_a_large_thermal_pad() {
+    // RK-016: Das Pad auf F.Cu misst 4 mm x 4 mm, das Ziel liegt auf B.Cu
+    // darunter. Das Via sitzt im Pad.
+    let b = board(
+        &["F.Cu", "B.Cu"],
+        vec![
+            pad_of("U1.9", "A", 0, 0, 4 * MM, 4 * MM, "F.Cu"),
+            pad("C1.1", "A", MM, 0, "B.Cu"),
+        ],
+        vec![],
+    );
+    let result = route(&b, &["A"]);
+    assert_eq!(result["nets"][0]["complete"], true);
+    let vias = result["vias"].as_array().unwrap();
+    assert_eq!(vias.len(), 1);
+    let at = point(&vias[0]["position"]);
+    assert!(
+        at.0.abs() < 2.0 * MM as f64 && at.1.abs() < 2.0 * MM as f64,
+        "{at:?}"
+    );
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+}
+
+#[test]
+fn pad_on_the_board_edge_is_connected() {
+    // RK-019: Das Pad ragt zur Hälfte über den Rand. Die Leiterbahn endet
+    // im Teil des Pads, der weit genug vom Rand liegt.
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad_of("J1.1", "A", 0, 0, 2 * MM, MM, "F.Cu"),
+            pad("R1.1", "A", 10 * MM, 0, "F.Cu"),
+        ],
+        vec![],
+    );
+    b["outline"] = json!([{"points": [[0, -5 * MM], [20 * MM, -5 * MM], [20 * MM, 5 * MM],
+                                      [0, 5 * MM], [0, -5 * MM]], "width": 0}]);
+    let result = route(&b, &["A"]);
+    assert_eq!(result["nets"][0]["complete"], true, "{}", result["nets"][0]);
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+    assert_clear(&b, &result);
 }
