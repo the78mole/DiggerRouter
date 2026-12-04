@@ -1,0 +1,27 @@
+name: Wunsch
+description: Eine neue Funktion oder eine Änderung am Verhalten vorschlagen.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Schau bitte zuerst in die
+        [Anforderungen](https://the78mole.github.io/DiggerRouter/). Vielleicht
+        ist dein Wunsch dort schon geplant.
+  - type: textarea
+    id: ziel
+    attributes:
+      label: Was möchtest du erreichen?
+      description: Beschreibe die Aufgabe beim Entwerfen der Platine, nicht nur die Lösung.
+    validations:
+      required: true
+  - type: textarea
+    id: vorschlag
+    attributes:
+      label: Wie könnte es aussehen?
+  - type: input
+    id: anforderungen
+    attributes:
+      label: Betroffene Anforderungen
+      description: UIDs aus den Anforderungen, falls du passende gefunden hast.
+      placeholder: "UR-004, RK-030"

@@ -1,0 +1,62 @@
+name: Fehler melden
+description: Etwas funktioniert nicht oder nicht wie beschrieben.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: beschreibung
+    attributes:
+      label: Was ist passiert?
+      description: Was hast du getan, was hast du erwartet, was ist stattdessen geschehen?
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Schritte zum Nachstellen
+      description: >-
+        Am besten mit einer Platine, die das Problem zeigt. Die Beispielplatinen
+        von KiCad eignen sich gut. Eine eigene Platine kannst du als ZIP
+        anhängen. Issues und Anhänge sind öffentlich: Hänge nichts
+        Vertrauliches an, sondern eine auf das Problem verkleinerte Platine.
+      placeholder: |
+        1. Platine ... öffnen
+        2. Netz ... auswählen
+        3. "Ausgewähltes Netz routen" drücken
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version von DiggerRouter
+      description: Die Aktion "DiggerRouter" im PCB-Editor zeigt sie an.
+    validations:
+      required: true
+  - type: input
+    id: kicad
+    attributes:
+      label: Version von KiCad
+      placeholder: "10.0.8"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Betriebssystem
+      options:
+        - Linux (Paket der Distribution)
+        - Linux (Flatpak)
+        - Linux (AppImage oder anderes)
+        - Windows
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+    validations:
+      required: true
+  - type: textarea
+    id: meldungen
+    attributes:
+      label: Meldungen
+      description: >-
+        Der Text der Aktion "DiggerRouter" (Versionen, Python, wxPython) und
+        Meldungen aus der Statusleiste von KiCad. Bei Fehlern im Aussehen ein
+        Screenshot.
+      render: text
