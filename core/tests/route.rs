@@ -2089,3 +2089,24 @@ fn any_angle_respects_the_zone_cost() {
     assert_eq!(result["crossed_zones"], json!([]), "{}", result["tracks"]);
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
 }
+
+#[test]
+fn hole_in_an_obstacle_zone_stays_free() {
+    // Die Fläche von B ist ein Hindernis, R2.1 von A liegt in ihrem Loch
+    // und R1.1 auch: Der Weg im Loch bleibt frei.
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "F.Cu"),
+        ],
+        vec![],
+    );
+    let mut ring = rect(5 * MM, 0, 40 * MM, 40 * MM);
+    ring["holes"] = json!([rect(5 * MM, 0, 16 * MM, 6 * MM)["outline"]]);
+    b["zones"] = json!([zone("B", "F.Cu", ring)]);
+    let (result, _) = route_with(&b, &["A"], json!({"zones": {"cost": "obstacle"}}), None);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert_eq!(result["crossed_zones"], json!([]));
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+}

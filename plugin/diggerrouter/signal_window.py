@@ -772,6 +772,22 @@ class SignalListWindow(wx.Frame):
         options = self._edit_options(context)
         if options is None:
             return
+        # Während das Fenster offen war, kann der Nutzer die Platine
+        # gewechselt haben: Die Eingaben gehören zu dem Projekt, für das das
+        # Fenster sie gezeigt hat.
+        self._settings_pending = True
+        self._update_buttons()
+        self._worker.context(self._board, lambda fresh: self._save_options(context.path, fresh, options))
+
+    def _save_options(self, path, context, options: routing_options.RoutingOptions) -> None:
+        self._settings_pending = False
+        self._update_buttons()
+        if context.path != path:
+            self._show_info(
+                "Einstellungen",
+                "Die Platine hat inzwischen gewechselt. Die Einstellungen sind nicht gespeichert.",
+            )
+            return
         try:
             routing_options.save(context.path, options)
         except OSError as error:

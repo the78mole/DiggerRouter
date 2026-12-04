@@ -934,6 +934,11 @@ const MAX_AREA_OCTS: usize = 4096;
 /// Bei senkrechten Seiten und Seiten unter 45° ist das genau, sonst ragt es
 /// um einen Bruchteil der Streifenhöhe über. Die Überdeckung ist nie zu klein.
 fn area_octs(outline: &[Pt], out: &mut Vec<Oct>) {
+    area_octs_with_holes(outline, &[], out);
+}
+
+/// Wie `area_octs`, ohne die Löcher mit den Kanten `holes`.
+fn area_octs_with_holes(outline: &[Pt], holes: &[(Pt, Pt)], out: &mut Vec<Oct>) {
     let n = outline.len();
     let start = out.len();
     let whole = |out: &mut Vec<Oct>| {
@@ -945,10 +950,15 @@ fn area_octs(outline: &[Pt], out: &mut Vec<Oct>) {
     }
     let edges: Vec<(Pt, Pt)> = (0..n)
         .map(|i| (outline[i], outline[(i + 1) % n]))
+        .chain(holes.iter().copied())
         .filter(|(a, b)| a.y != b.y)
         .map(|(a, b)| if a.y < b.y { (a, b) } else { (b, a) })
         .collect();
-    let mut ys: Vec<i64> = outline.iter().map(|p| p.y).collect();
+    let mut ys: Vec<i64> = outline
+        .iter()
+        .map(|p| p.y)
+        .chain(holes.iter().map(|(a, _)| a.y))
+        .collect();
     ys.sort_unstable();
     ys.dedup();
     let x_at = |(a, b): (Pt, Pt), y: i64| {
@@ -3201,7 +3211,9 @@ pub fn route_nets_with(
             }),
             None => {
                 octs.clear();
-                area_octs(&plane.polygon.outline(), &mut octs);
+                // Was die Füllung ausspart, bleibt frei.
+                let polygon = &plane.polygon;
+                area_octs_with_holes(&polygon.outline(), polygon.hole_edges(), &mut octs);
                 for &oct in &octs {
                     world.add(Obstacle {
                         oct,

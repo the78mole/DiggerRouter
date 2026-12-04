@@ -800,3 +800,29 @@ def test_winkel_je_netz_nicht_in_ein_anderes_projekt(app, window, monkeypatch, t
     assert "gewechselt" in told[0]
     assert load(old).net_angles == {} and load(new).net_angles == {}
     assert not window._settings_pending
+
+
+def test_einstellungen_nicht_in_ein_anderes_projekt(app, window, monkeypatch, tmp_path):
+    # Wechselt die Platine, während das Fenster offen ist, wird nichts gespeichert.
+    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.routing_options import RoutingOptions, load, save
+
+    old, new = tmp_path / "alt.diggerrouter.json", tmp_path / "neu.diggerrouter.json"
+    save(old, RoutingOptions())
+    save(new, RoutingOptions())
+    current = [old]
+    window.backend.routing_context = lambda: RoutingContext(current[0], ["F.Cu"], ["Default"], load(current[0]))
+    window._has_settings = True
+    told = []
+    monkeypatch.setattr(window, "_show_info", lambda title, message: told.append(message))
+
+    def edit(context):
+        current[0] = new
+        return RoutingOptions(zone_cost=5.0)
+
+    monkeypatch.setattr(window, "_edit_options", edit)
+    window.open_settings()
+    wait_for(app, lambda: bool(told))
+    assert "gewechselt" in told[0]
+    assert load(old).zone_cost == 1.0 and load(new).zone_cost == 1.0
+    assert not window._settings_pending
