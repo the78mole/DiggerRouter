@@ -390,3 +390,19 @@ def test_sperrflaeche_ohne_verbot_fuer_kupfer_entfaellt():
     names = {"F.Cu": "F.Cu"}
     assert kicad_board.keepout_to_model(rule_area(False, False), names) is None
     assert kicad_board.keepout_to_model(rule_area(True, True, layers=("F.SilkS",)), names) is None
+
+
+def test_alle_32_kupferlagen_in_der_reihenfolge_der_platine():
+    # RK-092: F.Cu, In1.Cu bis In30.Cu, B.Cu.
+    pytest.importorskip("kipy")
+    from kipy.board_types import BoardLayer
+    from kipy.util.board_layer import is_copper_layer
+
+    class Board:
+        def get_enabled_layers(self):
+            # KiCad nennt die Lagen nicht in der Reihenfolge des Aufbaus.
+            return sorted(BoardLayer.values(), reverse=True)
+
+    names = [name for _, name in kicad_board.copper_layers(Board())]
+    assert names == ["F.Cu", *(f"In{i}.Cu" for i in range(1, 31)), "B.Cu"]
+    assert all(is_copper_layer(layer) for layer, _ in kicad_board.copper_layers(Board()))
