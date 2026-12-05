@@ -1,3 +1,4 @@
 # Werkzeuge für Tests und Paketierung.
 pytest==9.2.0
+coverage==7.18.0
 jsonschema==4.26.0

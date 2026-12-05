@@ -13,3 +13,9 @@ __pycache__/
 /dist/
 /plugin/bin/
 .pytest_cache/
+
+# Testberichte, Coverage und die Seite für GitHub Pages
+/reports/
+/site/
+.coverage
+.coverage.*

@@ -5,7 +5,7 @@ willkommen.
 
 ## Bevor du anfängst
 
-- Lies die [Anforderungen](https://the78mole.github.io/DiggerRouter/). Sie
+- Lies die [Anforderungen](https://the78mole.github.io/DiggerRouter/anforderungen/). Sie
   beschreiben, was DiggerRouter können soll. Das Feld `AUSBAUSTUFE` zeigt, was
   zum ersten Umfang gehört (`Basis`) und was bewusst später kommt (`Später`).
   Vielleicht ist deine Idee dort schon geplant.
@@ -100,7 +100,7 @@ Browser.
   berührt (zum Beispiel `RK-030`, `SIG-004`).
 - **Pflege den `STATUS` der betroffenen Anforderungen im selben Pull
   Request.** Die
-  [Statistik](https://the78mole.github.io/DiggerRouter/choice_statistics.html)
+  [Statistik](https://the78mole.github.io/DiggerRouter/anforderungen/choice_statistics.html)
   zeigt sonst einen Stand, der nicht zum Code passt.
   - `Umgesetzt`: Der Code auf `main` erfüllt nach dem Merge die ganze Aussage.
     Ist nur ein Teil erfüllt, bleibt die Anforderung `Abgestimmt`, und der

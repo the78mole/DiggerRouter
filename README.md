@@ -366,14 +366,35 @@ GitHub Pages neu:
 - **Release:** `DiggerRouter-<version>-pcm.zip` (Paket für den Plugin-Manager),
   `pcm-version.json` (Adresse, Größe und SHA-256 des Pakets) und
   `DiggerRouter-Anforderungen-v<version>.html`.
-- **GitHub Pages:** die Anforderungen im Wurzelverzeichnis und das
-  PCM-Repository unter `/pcm/` (`repository.json`, `packages.json`,
-  `resources.zip`). `packages.json` listet die letzten 20 Versionen. Die Liste
-  entsteht aus den `pcm-version.json` der Releases.
+- **GitHub Pages:** die [Übersichtsseite](https://the78mole.github.io/DiggerRouter/)
+  im Wurzelverzeichnis und das PCM-Repository unter `/pcm/` (`repository.json`,
+  `packages.json`, `resources.zip`). `packages.json` listet die letzten 20
+  Versionen. Die Liste entsteht aus den `pcm-version.json` der Releases.
 
 Bei einem Pull Request baut der Workflow alles und prüft die Dateien gegen die
 Schemas von KiCad, veröffentlicht aber nichts. Das Paket hängt als Artefakt
-`pcm-paket` am Lauf.
+`pcm-paket` am Lauf, die Übersichtsseite als Artefakt `seite`.
+
+### Übersichtsseite
+
+Die Startseite von GitHub Pages zeigt Kennzahlen auf Kacheln. Jede Kachel führt
+zu den Einzelheiten:
+
+| Kachel | Kennzahl | Einzelheiten |
+| --- | --- | --- |
+| Stand der Umsetzung | Anteil der Anforderungen der Ausbaustufe Basis mit Status `Umgesetzt` oder `Verifiziert` | `/anforderungen/choice_statistics.html` |
+| Verknüpfung mit dem Code | Anteil der umgesetzten Anforderungen, auf die Code oder Tests mit `@relation` verweisen | `/anforderungen/traceability_matrix.html` |
+| Tests | bestandene, fehlgeschlagene und übersprungene Tests aus Rust und Python | `/tests/` |
+| Test-Coverage Rust | Zeilen des Routing-Kerns, gemessen mit `cargo-llvm-cov` | `/coverage/rust/` |
+| Test-Coverage Python | Zeilen von Plugin und Werkzeugen, gemessen mit `coverage.py` | `/coverage/python/` |
+
+[`tools/build_site.py`](tools/build_site.py) baut die Seite aus dem Export von
+StrictDoc, den JUnit-Dateien der Testläufe und den Coverage-Berichten. Die
+Kennzahlen stehen auch in `/metrics.json`. Schlagen Tests auf `main` fehl, gibt
+es kein Release, die Seite erscheint trotzdem und zeigt die Fehlschläge.
+
+Der Export von StrictDoc lag früher im Wurzelverzeichnis. Alte Adressen leiten
+nach `/anforderungen/` weiter.
 
 ## Lokal bauen
 
@@ -381,6 +402,10 @@ Schemas von KiCad, veröffentlicht aber nichts. Das Paket hängt als Artefakt
 pip install -r requirements-dev.txt
 pytest tests
 cargo test
+
+# Wie im Workflow, mit Coverage (braucht cargo-llvm-cov und cargo-nextest)
+cargo llvm-cov nextest --profile ci --html
+coverage run -m pytest tests && coverage combine && coverage html
 
 # Kern für die eigene Plattform bauen und paketieren (hier Linux x86_64)
 cargo build --release
@@ -398,7 +423,7 @@ Umgebungsvariable `DIGGERROUTER_CORE` auf einen selbst gebauten Kern.
 Die Anforderungen stehen als StrictDoc-Dokumente in [`req/sdoc`](req/sdoc).
 [`req/README.md`](req/README.md) beschreibt den Export und das Ändern im
 Browser. Der aktuelle Stand von `main` ist unter
-<https://the78mole.github.io/DiggerRouter/> veröffentlicht.
+<https://the78mole.github.io/DiggerRouter/anforderungen/> veröffentlicht.
 
 ## Mitmachen
 

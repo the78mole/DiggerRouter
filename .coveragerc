@@ -1,0 +1,11 @@
+# Coverage der Python-Tests (Plugin und Werkzeuge), siehe README.md.
+[run]
+source =
+    plugin
+    tools
+# Die Tests des Fensters laufen mit einem zweiten Python. Jeder Lauf schreibt
+# eine eigene Datei, "coverage combine" führt sie zusammen.
+parallel = True
+
+[html]
+title = DiggerRouter: Test-Coverage Python
