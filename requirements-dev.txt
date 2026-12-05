@@ -1,3 +1,6 @@
 # Werkzeuge für Tests und Paketierung.
 pytest==9.2.0
+coverage==7.18.0
+# Liest die JUnit-Dateien für die Übersichtsseite (tools/build_site.py).
+defusedxml==0.7.1
 jsonschema==4.26.0

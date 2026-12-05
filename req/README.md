@@ -46,7 +46,9 @@ Der Export liegt danach in `output/html/index.html`.
 Der Workflow `Build` veröffentlicht den Export an zwei Stellen:
 
 - **GitHub Pages:** Jeder Push auf `main` veröffentlicht den HTML-Export unter
-  <https://the78mole.github.io/DiggerRouter/>.
+  <https://the78mole.github.io/DiggerRouter/anforderungen/>. Die
+  [Übersichtsseite](https://the78mole.github.io/DiggerRouter/) davor zeigt den
+  Stand der Umsetzung und den Anteil der Anforderungen mit Verweis im Code.
 - **Release:** Jeder Push auf `main` ergibt ein Release. Es erhält die Datei
   `DiggerRouter-Anforderungen-<tag>.html`. Sie enthält den gesamten Export in
   einer Datei. Mermaid, MathJax und PlantUML lädt sie vom CDN.
