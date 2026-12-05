@@ -483,7 +483,7 @@ def test_kaputte_einstellungen_stoeren_nicht(app, tmp_path):
 
 
 def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
-    """@relation(RK-056, RK-057, RK-091, RK-002, RK-022, RK-042, scope=function)"""
+    """@relation(RK-056, RK-057, RK-091, RK-002, RK-022, RK-042, RK-036, scope=function)"""
     from diggerrouter.routing_options import LayerOption, RoutingOptions
     from diggerrouter.settings_dialog import SettingsDialog
 
@@ -497,6 +497,7 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         exclude_classes=["Alt", "Power"],
         priority_classes=["HS"],
         loose_classes=["Alt", "HS"],
+        loop_classes=["Alt", "Power"],
         optimize_passes=2,
         max_passes=6,
         angles="any",
@@ -517,6 +518,11 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         # Ohne Änderung kommen dieselben Einstellungen zurück, auch die für
         # Lagen und Klassen, die diese Platine nicht kennt.
         assert dialog.options() == before
+        # RK-036: Schleifen über Kupferflächen je Netzklasse.
+        assert dialog.loops["Power"].GetValue() and not dialog.loops["HS"].GetValue()
+        dialog.loops["HS"].SetValue(True)
+        assert dialog.options().loop_classes == ["Alt", "HS", "Power"]
+        dialog.show(before)
         # RK-022: Kosten je Via-Typ, RK-042: Kosten für das Auflösen mit Vorrang.
         assert dialog.via_cost_blind.GetValue() == 3.5 and dialog.via_cost_micro.GetValue() == 2.0
         assert dialog.priority_rip_cost.GetValue() == 250 and dialog.priority_rip_cost.IsEnabled()

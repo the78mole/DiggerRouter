@@ -1155,6 +1155,34 @@ fn pads_join_the_plane_of_their_net_with_a_via() {
     assert_clear(&b, &result);
 }
 
+/// @relation(RK-036, scope=function)
+#[test]
+fn class_with_loops_gets_tracks_despite_the_plane() {
+    // RK-036: Die Fläche auf F.Cu verbindet beide Pads schon. Ohne die
+    // Einstellung bleibt es dabei.
+    let mut b = board(
+        &["F.Cu", "B.Cu"],
+        vec![tht("J1.1", "A", 0, 0), tht("J2.1", "A", 10 * MM, 0)],
+        vec![],
+    );
+    b["zones"] = json!([zone("A", "F.Cu", rect(5 * MM, 0, 30 * MM, 20 * MM))]);
+    let result = route(&b, &["A"]);
+    assert_eq!(result["nets"][0]["complete"], true, "{result}");
+    assert_eq!(result["tracks"].as_array().unwrap().len(), 0);
+    // Mit Schleifen für die Netzklasse verlegt der Kern die Leiterbahn dazu.
+    let (result, _) = route_with(&b, &["A"], json!({"loop_classes": ["Default"]}), None);
+    assert_eq!(result["nets"][0]["complete"], true, "{result}");
+    assert_eq!(result["tracks"].as_array().unwrap().len(), 1);
+    assert_clear(&b, &result);
+    // Ein zweiter Lauf findet die Leiterbahn vor und verlegt nichts mehr.
+    let mut again = b.clone();
+    let mut laid = result["tracks"][0].clone();
+    laid["id"] = json!("t-new");
+    again["tracks"] = json!([laid]);
+    let (result, _) = route_with(&again, &["A"], json!({"loop_classes": ["Default"]}), None);
+    assert_eq!(result["tracks"].as_array().unwrap().len(), 0);
+}
+
 #[test]
 fn near_pads_are_joined_directly_despite_the_plane() {
     // Die Leiterbahn von 2 mm kostet weniger als zwei Vias.

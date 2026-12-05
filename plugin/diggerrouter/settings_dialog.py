@@ -141,8 +141,16 @@ class SettingsDialog(wx.Dialog):
         # -- Netzklassen ----------------------------------------------
         class_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Netzklassen")
         box = class_box.GetStaticBox()
-        grid = wx.FlexGridSizer(cols=6, vgap=self.FromDIP(4), hgap=2 * gap)
-        for title in ("Netzklasse", "zuerst routen", "nicht routen", "nicht verschieben", "straffen", "Winkel"):
+        grid = wx.FlexGridSizer(cols=7, vgap=self.FromDIP(4), hgap=2 * gap)
+        for title in (
+            "Netzklasse",
+            "zuerst routen",
+            "nicht routen",
+            "nicht verschieben",
+            "straffen",
+            "auch über Flächen",
+            "Winkel",
+        ):
             grid.Add(wx.StaticText(box, label=title))
         self.priority: dict[str, wx.CheckBox] = {}
         self.exclude: dict[str, wx.CheckBox] = {}
@@ -150,6 +158,9 @@ class SettingsDialog(wx.Dialog):
         self.tighten: dict[str, wx.CheckBox] = {}
         #: Das Kupfer der Klasse weicht beim Schieben nicht (RK-055).
         self.fixed: dict[str, wx.CheckBox] = {}
+        #: Leiterbahnen auch dort, wo eine Kupferfläche schon verbindet (RK-036).
+        # @relation(RK-036, scope=line)
+        self.loops: dict[str, wx.CheckBox] = {}
         self.class_angles: dict[str, wx.Choice] = {}
         for name in self._classes:
             grid.Add(wx.StaticText(box, label=name), 0, wx.ALIGN_CENTER_VERTICAL)
@@ -172,6 +183,13 @@ class SettingsDialog(wx.Dialog):
             )
             grid.Add(tighten, 0, wx.ALIGN_CENTER_HORIZONTAL)
             self.tighten[name] = tighten
+            loops = wx.CheckBox(box)
+            loops.SetToolTip(
+                "Der Kern verbindet die Netze dieser Klasse auch dort mit Leiterbahnen, "
+                "wo eine Kupferfläche sie schon verbindet. Ohne Haken genügt die Fläche."
+            )
+            grid.Add(loops, 0, wx.ALIGN_CENTER_HORIZONTAL)
+            self.loops[name] = loops
             angles = wx.Choice(box, choices=["wie Vorgabe", *(label for _, label in ANGLES)])
             angles.SetToolTip("Winkel der Leiterbahnen für die Netze dieser Klasse.")
             grid.Add(angles)
@@ -382,6 +400,7 @@ class SettingsDialog(wx.Dialog):
             self.exclude[name].SetValue(name in options.exclude_classes)
             self.tighten[name].SetValue(name not in options.loose_classes)
             self.fixed[name].SetValue(name in options.fixed_classes)
+            self.loops[name].SetValue(name in options.loop_classes)
             chosen = options.class_angles.get(name)
             self.class_angles[name].SetSelection(angles.index(chosen) + 1 if chosen in angles else 0)
         self._net_angles = dict(options.net_angles)
@@ -425,6 +444,7 @@ class SettingsDialog(wx.Dialog):
             # Eine ausgeschlossene Klasse kann keinen Vorrang haben.
             self.priority[name].Enable(not self.exclude[name].GetValue())
             self.tighten[name].Enable(not self.exclude[name].GetValue())
+            self.loops[name].Enable(not self.exclude[name].GetValue())
             # Ohne Schieben weicht nichts, und Ausgeschlossenes liegt ohnehin fest.
             self.fixed[name].Enable(shove and not self.exclude[name].GetValue())
         self.shove_depth.Enable(shove)
@@ -522,6 +542,8 @@ class SettingsDialog(wx.Dialog):
             priority_classes=classes(self.priority, self._initial.priority_classes, skip=self.exclude),
             loose_classes=[name for name in self._initial.loose_classes if name not in self._classes]
             + [name for name in self._classes if not self.tighten[name].GetValue()],
+            loop_classes=[name for name in self._initial.loop_classes if name not in self._classes]
+            + [name for name in self._classes if self.loops[name].GetValue()],
             optimize_passes=self.optimize.GetValue(),
             level=routing_options.LEVELS[self.level.GetSelection()][0],
             shove_depth=self.shove_depth.GetValue(),

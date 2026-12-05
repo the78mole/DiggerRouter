@@ -217,6 +217,26 @@ pub struct Pad {
     /// Durchmesser der Bohrung in x und y, `None` ohne Bohrung.
     #[serde(default)]
     pub drill: Option<Pt>,
+    /// Anschlussart an Kupferflächen (RK-035). Ohne Angabe gilt die der
+    /// Fläche.
+    ///
+    /// @relation(RK-035, scope=function)
+    #[serde(default)]
+    pub zone_connection: Option<ZoneConnection>,
+}
+
+/// Wie ein Pad an eine Kupferfläche seines Netzes anschließt (RK-035).
+///
+/// @relation(RK-035, scope=function)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ZoneConnection {
+    /// Die Fläche hält Abstand, das Pad ist nicht angeschlossen.
+    None,
+    /// Über Wärmefallen.
+    Thermal,
+    /// Vollflächig.
+    Solid,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -269,6 +289,11 @@ pub struct Zone {
     /// Mindestbreite der Füllung.
     #[serde(default)]
     pub min_width: Option<i64>,
+    /// Anschlussart für Pads, die keine eigene nennen (RK-035).
+    ///
+    /// @relation(RK-035, scope=function)
+    #[serde(default)]
+    pub pad_connection: Option<ZoneConnection>,
 }
 
 /// Ein Linienzug mit Breite.
