@@ -40,10 +40,11 @@ class Row:
     # @relation(SIG-019, scope=line)
     min_length: int
     #: Summe der Leiterbahnlängen in Nanometern (SIG-020).
-    # @relation(SIG-020, scope=line)
+    # @relation(SIG-020, scope=range_start)
     routed_length: int
     tracks: int = 0
     vias: int = 0
+    # @relation(SIG-020, scope=range_end)
     #: Zahl der gesperrten Leiterbahnen und Vias.
     locked: int = 0
 

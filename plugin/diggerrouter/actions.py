@@ -126,9 +126,10 @@ class RouteResult:
     #: Netze, deren Kupfer für die neuen Verbindungen ausgewichen ist
     #: (RTE-031), und die Zahl der Leiterbahnen und Vias, die der Kern
     #: dafür entfernt und neu verlegt hat.
-    # @relation(RTE-031, scope=line)
+    # @relation(RTE-031, scope=range_start)
     shoved: list[str] = field(default_factory=list)
     moved: int = 0
+    # @relation(RTE-031, scope=range_end)
     #: Die davon, deren Kupfer der Kern aufgelöst hat (RTE-032): Ob er sie
     #: wieder verbinden konnte, steht bei den offenen Verbindungen.
     # @relation(RTE-032, scope=line)

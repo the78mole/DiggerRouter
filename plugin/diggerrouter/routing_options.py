@@ -33,43 +33,49 @@ DIRECTIONS = (
     ("vertical", "senkrecht"),
 )
 #: Winkel der Leiterbahnen (RK-002).
-# @relation(RK-002, scope=line)
+# @relation(RK-002, scope=range_start)
 ANGLES = (
     ("45", "45°"),
     ("90", "nur 90°"),
     ("any", "beliebig"),
 )
+# @relation(RK-002, scope=range_end)
 
 #: Grenzen der Eingabe für die Kosten eines Vias in Millimetern (RK-091).
-# @relation(RK-091, scope=line)
+# @relation(RK-091, scope=range_start)
 VIA_COST_MIN = 0.5
 VIA_COST_MAX = 100.0
 VIA_COST_DEFAULT = 5.0
+# @relation(RK-091, scope=range_end)
 #: Grenzen des Kostenfaktors für Leiterbahnen in fremden Kupferflächen (RK-033).
-# @relation(RK-033, scope=line)
+# @relation(RK-033, scope=range_start)
 ZONE_COST_MIN = 1.0
 ZONE_COST_MAX = 100.0
 ZONE_COST_DEFAULT = 1.0
+# @relation(RK-033, scope=range_end)
 #: Statt eines Kostenfaktors: Die Fläche ist ein Hindernis.
 OBSTACLE = "obstacle"
 #: Größte Zahl der Durchgänge der Nachoptimierung (RK-057), 0 schaltet sie ab.
-# @relation(RK-057, scope=line)
+# @relation(RK-057, scope=range_start)
 OPTIMIZE_PASSES_MAX = 9
 OPTIMIZE_PASSES_DEFAULT = 1
+# @relation(RK-057, scope=range_end)
 #: Eingriffstiefe (RTE-030): was der Kern mit vorhandenem Kupfer anderer
 #: Netze tun darf. Die Vorgabe ist "schieben" (RTE-033).
-# @relation(RTE-030, RTE-033, scope=line)
+# @relation(RTE-030, RTE-033, scope=range_start)
 LEVELS = (
     ("none", "kein Eingriff"),
     ("shove", "schieben"),
     ("dissolve", "auflösen"),
 )
 LEVEL_DEFAULT = "shove"
+# @relation(RTE-030, RTE-033, scope=range_end)
 #: Wie oft verdrängtes Kupfer weiteres verdrängen darf (RK-054).
-# @relation(RK-054, scope=line)
+# @relation(RK-054, scope=range_start)
 SHOVE_DEPTH_MIN = 1
 SHOVE_DEPTH_MAX = 9
 SHOVE_DEPTH_DEFAULT = 3
+# @relation(RK-054, scope=range_end)
 #: Grenzen der Eingabe für das Zeitlimit in Minuten.
 TIME_LIMIT_MIN = 0.1
 TIME_LIMIT_MAX = 24 * 60.0
@@ -99,10 +105,11 @@ class RoutingOptions:
     via_in_pad: bool = False
     #: Winkel der Leiterbahnen (RK-002), mit Ausnahmen je Netzklasse und je
     #: Netz. Das Netz geht vor der Netzklasse.
-    # @relation(RK-002, scope=line)
+    # @relation(RK-002, scope=range_start)
     angles: str = "45"
     class_angles: dict[str, str] = field(default_factory=dict)
     net_angles: dict[str, str] = field(default_factory=dict)
+    # @relation(RK-002, scope=range_end)
     #: Netzklassen, die nicht geroutet werden (RK-043).
     # @relation(RK-043, scope=line)
     exclude_classes: list[str] = field(default_factory=list)
@@ -116,24 +123,27 @@ class RoutingOptions:
     # @relation(RK-057, scope=line)
     optimize_passes: int = OPTIMIZE_PASSES_DEFAULT
     #: Eingriffstiefe (RTE-030) und Tiefe der Kette beim Schieben (RK-054).
-    # @relation(RTE-030, RK-054, scope=line)
+    # @relation(RTE-030, RK-054, scope=range_start)
     level: str = LEVEL_DEFAULT
     shove_depth: int = SHOVE_DEPTH_DEFAULT
+    # @relation(RTE-030, RK-054, scope=range_end)
     #: Netzklassen, deren Kupfer der Kern nicht verschiebt (RK-055).
     # @relation(RK-055, scope=line)
     fixed_classes: list[str] = field(default_factory=list)
     #: Leiterbahnen durch Kupferflächen fremder Netze (RK-033): Kostenfaktor
     #: oder ``OBSTACLE``. Die Angabe an der Fläche (nach ihrer ID) geht vor
     #: der am Netz der Fläche, die am Netz vor der Vorgabe.
-    # @relation(RK-033, scope=line)
+    # @relation(RK-033, scope=range_start)
     zone_cost: float | str = ZONE_COST_DEFAULT
     zone_net_costs: dict[str, float | str] = field(default_factory=dict)
     zone_costs: dict[str, float | str] = field(default_factory=dict)
+    # @relation(RK-033, scope=range_end)
     #: Grenzen des Laufs (RK-070).
-    # @relation(RK-070, scope=line)
+    # @relation(RK-070, scope=range_start)
     max_passes: int = 4
     stagnation_passes: int = 1
     time_limit_min: float = 10.0
+    # @relation(RK-070, scope=range_end)
 
     def layer(self, name: str) -> LayerOption:
         return self.layers.get(name, LayerOption())

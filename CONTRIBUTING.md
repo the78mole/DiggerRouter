@@ -123,6 +123,10 @@ Browser.
     Kommentarzeile davor `# @relation(RK-002, scope=line)`. Die Zeile
     beginnt mit `# `, nicht mit `#:`, sonst erkennt StrictDoc den Marker
     nicht.
+  - `scope=line` gilt nur für die eine Zeile nach dem Marker. Gehören mehrere
+    Zeilen dazu (mehrzeiliger Wert, mehrere Konstanten oder Methoden), dann
+    klammere sie mit `# @relation(RK-091, scope=range_start)` davor und
+    `# @relation(RK-091, scope=range_end)` danach.
   - Mehrere UIDs stehen durch Komma und Leerzeichen getrennt in einem Marker.
     Bereiche wie "RTE-020 bis RTE-023" schreibst du aus.
   - Ein Test verweist auf die Anforderung, die er nachweist.

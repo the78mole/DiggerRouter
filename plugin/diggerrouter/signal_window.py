@@ -834,7 +834,7 @@ class SignalListWindow(wx.Frame):
         self._set_message(f"Einstellungen gespeichert in {context.path.name}. Sie gelten ab dem nächsten Routen.")
 
     # -- Winkel je Netz (RK-002) ----------------------------------------
-    # @relation(RK-002, scope=line)
+    # @relation(RK-002, scope=range_start)
 
     def _on_context_menu(self, event: dv.DataViewEvent) -> None:
         item = event.GetItem()
@@ -923,6 +923,8 @@ class SignalListWindow(wx.Frame):
         label = signal_list.display_name(names[0]) if len(names) == 1 else f"{len(names)} Netze"
         what = "wie die Netzklasse" if choice is None else f"mit Winkeln \"{routing_options.angle_label(choice)}\""
         self._set_message(f"{label}: Leiterbahnen ab dem nächsten Routen {what}.")
+
+    # @relation(RK-002, scope=range_end)
 
     def on_context_failed(self, failure: Failure) -> None:
         self._settings_pending = False
