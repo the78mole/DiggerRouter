@@ -40,7 +40,7 @@ ELEMENTS:
     TYPE: SingleChoice(Vorschlag, Abgestimmt, Umgesetzt, Verifiziert)
     REQUIRED: True
   - TITLE: AUSBAUSTUFE
-    TYPE: SingleChoice(Basis, Später)
+    TYPE: SingleChoice(Basis, Später, KiCad 11)
     REQUIRED: True
   - TITLE: TITLE
     TYPE: String
