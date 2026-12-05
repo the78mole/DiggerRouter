@@ -83,7 +83,10 @@ class RoutingContext:
 
 
 def board_zones(board: Any) -> list[ZoneInfo]:
-    """Die Kupferflächen der Platine, die zu einem Netz gehören (RK-033)."""
+    """Die Kupferflächen der Platine, die zu einem Netz gehören (RK-033).
+
+    @relation(RK-033, scope=function)
+    """
     names = dict(copper_layers(board))
     zones = []
     for zone in board.get_zones():
@@ -137,6 +140,8 @@ class KiCadBackend:
 
         Sind es mehr, als der Nutzer bestätigt hat, löscht die Funktion nichts
         und gibt die aktuelle Zahl zurück (RTE-007).
+
+        @relation(RTE-007, scope=function)
         """
 
         def run(board: Any) -> DissolveResult | int:
@@ -162,6 +167,8 @@ class KiCadBackend:
         ``board_name`` ist die Platine, auf der der Nutzer die Netze gewählt
         hat. Ist inzwischen eine andere offen, routet die Funktion nichts.
         ``progress``, ``cancel``, ``decide`` und ``unlock`` wie bei ``actions.route``.
+
+        @relation(RTE-001, scope=function)
         """
 
         def run(board: Any) -> RouteResult:
@@ -185,7 +192,10 @@ class KiCadBackend:
         return self._call(run)
 
     def selection(self) -> tuple[int, list[str]]:
-        """Zahl der ausgewählten Elemente im PCB-Editor und ihre Netze (PCB-002)."""
+        """Zahl der ausgewählten Elemente im PCB-Editor und ihre Netze (PCB-002).
+
+        @relation(PCB-002, scope=function)
+        """
 
         def run(board: Any) -> tuple[int, list[str]]:
             items = list(board.get_selection())

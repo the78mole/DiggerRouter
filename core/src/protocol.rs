@@ -68,6 +68,9 @@
 //!
 //! Eine Zeile `cancel` auf der Standardeingabe nach der Anfrage bricht das
 //! Routen ab (RTE-041). Der Kern antwortet dann mit dem erreichten Stand.
+//!
+//! @relation(RK-033, RK-056, RK-057, RTE-030, RTE-031, RTE-032, RTE-034, scope=file)
+//! @relation(RK-054, RK-055, RTE-035, RTE-041, scope=file)
 
 use crate::model::{Board, SCHEMA};
 use crate::route;

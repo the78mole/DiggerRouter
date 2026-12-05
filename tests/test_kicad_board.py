@@ -209,6 +209,7 @@ def test_text_auf_kupfer_wird_zum_hindernis():
 
 
 def test_kern_versteht_die_einstellungen_der_kupferflaechen(core_path):
+    """@relation(RK-033, scope=function)"""
     # RK-033: Die Namen der Felder des Plugins passen zu denen des Kerns.
     from diggerrouter.routing_options import RoutingOptions
 
@@ -302,6 +303,7 @@ def test_kern_meldet_seinen_stand(core_path):
 
 
 def test_kern_bricht_auf_zuruf_ab(core_path):
+    """@relation(RTE-041, scope=function)"""
     import threading
 
     board = many_nets(600)
@@ -378,6 +380,7 @@ def rule_area(tracks, vias, layers=("F.Cu", "Edge.Cuts")):
 
 
 def test_sperrflaeche_nennt_was_sie_verbietet():
+    """@relation(RK-030, scope=function)"""
     # RK-030: nur Kupferlagen, getrennt nach Leiterbahnen und Vias.
     names = {"F.Cu": "F.Cu", "B.Cu": "B.Cu"}
     model = kicad_board.keepout_to_model(rule_area(True, False), names)
@@ -393,6 +396,7 @@ def test_sperrflaeche_ohne_verbot_fuer_kupfer_entfaellt():
 
 
 def test_alle_32_kupferlagen_in_der_reihenfolge_der_platine():
+    """@relation(RK-092, scope=function)"""
     # RK-092: F.Cu, In1.Cu bis In30.Cu, B.Cu.
     pytest.importorskip("kipy")
     from kipy.board_types import BoardLayer

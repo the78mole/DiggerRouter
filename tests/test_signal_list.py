@@ -342,6 +342,7 @@ def test_rueckfrage_nach_abbruch_nennt_den_stand():
 
 
 def test_stand_des_laufenden_routens():
+    """@relation(RK-057, scope=function)"""
     event = {"pass": 1, "net": "/A{slash}B", "index": 3, "count": 12, "complete": 2, "total": 12}
     assert actions.progress_text(event, signal_list.display_name) == "Route /A/B (2 von 12 Netzen fertig) …"
     assert actions.progress_text({**event, "pass": 2}) == "Route /A{slash}B (2 von 12 Netzen fertig), Durchgang 2 …"
@@ -385,7 +386,7 @@ def test_routen_ohne_ergebnis_legt_keinen_undo_schritt_an():
 
 
 def test_unvollstaendiges_netz_behaelt_die_verlegten_teile():
-    # RTE-006
+    """@relation(RTE-006, scope=function)"""
     board = FakeBoard()
     result = route(board, ["LANG", "KURZ"], solved(tracks=1, vias=0, open_nets=["LANG"]))
     assert board.log[1] == ("create", 1)
@@ -701,7 +702,7 @@ def test_hinweis_wenn_wxpython_fehlt(monkeypatch, capsys):
 
 
 def test_abgetrennte_pads_einer_flaeche_stehen_im_hinweis():
-    # RK-034
+    """@relation(RK-034, scope=function)"""
     assert actions.cut_hint(actions.RouteResult()) == ""
     pads = [{"pad": "p1", "component": "C1", "pin": "2"}, {"pad": "p2", "component": "U3", "pin": "7"}]
     result = actions.RouteResult(
@@ -745,7 +746,7 @@ def shove_board():
 
 
 def test_schieben_entfernt_und_verlegt_in_einem_undo_schritt():
-    # RTE-031, RTE-040
+    """@relation(RTE-031, RTE-040, scope=function)"""
     board = shove_board()
     result = route(board, ["KURZ"], shoved())
     assert board.log == ["begin", ("remove", 2), ("create", 4), ("push", "commit", "DiggerRouter: KURZ routen")]
@@ -796,7 +797,7 @@ def route_locked(answer, asked):
 
 
 def test_gesperrtes_weicht_erst_nach_der_rueckfrage():
-    # RTE-035
+    """@relation(RTE-035, scope=function)"""
     asked = []
     board, result, seen = route_locked(True, asked)
     assert asked == [1]
@@ -806,7 +807,7 @@ def test_gesperrtes_weicht_erst_nach_der_rueckfrage():
 
 
 def test_gesperrtes_bleibt_ohne_zustimmung_liegen():
-    # RTE-035
+    """@relation(RTE-035, scope=function)"""
     asked = []
     board, result, seen = route_locked(False, asked)
     assert asked == [1] and len(seen) == 1
@@ -817,6 +818,7 @@ def test_gesperrtes_bleibt_ohne_zustimmung_liegen():
 
 
 def test_abbruch_nach_dem_schieben_kennt_kein_einzelnes_netz():
+    """@relation(RTE-042, scope=function)"""
     # RTE-042: Ist Kupfer ausgewichen, hängen die Netze aneinander.
     state = cancelled()
     state.update({"removed_tracks": ["t1"], "removed_vias": [], "shoved": ["FERTIG"]})
@@ -834,7 +836,7 @@ def dissolved():
 
 
 def test_aufgeloestes_netz_steht_in_der_rueckmeldung():
-    # RTE-032, RTE-034
+    """@relation(RTE-032, RTE-034, scope=function)"""
     result = route(shove_board(), ["KURZ"], dissolved())
     assert result.incomplete == []
     assert [net["name"] for net in result.reopened] == ["FERTIG"]
@@ -848,6 +850,7 @@ def test_aufgeloestes_netz_steht_in_der_rueckmeldung():
 
 
 def test_zustand_vor_dem_routen_nach_dem_aufloesen():
+    """@relation(RTE-042, scope=function)"""
     # RTE-042: Auch das Aufgelöste bleibt dann, wo es war.
     state = dissolved()
     state["extra"] = ["FERTIG"]
@@ -856,6 +859,7 @@ def test_zustand_vor_dem_routen_nach_dem_aufloesen():
 
 
 def test_rueckfrage_behaelt_die_stufe_aufloesen():
+    """@relation(RTE-035, scope=function)"""
     # RTE-035: Nach dem Ja läuft das Routen mit derselben Stufe noch einmal.
     seen = []
 

@@ -8,6 +8,8 @@ Fenster fragt die Platine deshalb in kurzen Abständen neu ab (SIG-004).
 
 Die Oberfläche nutzt wxPython wie KiCad selbst. Was ohne Oberfläche
 auskommt, steht in ``signal_list.py``.
+
+@relation(SIG-001, SIG-003, SIG-006, SIG-004, scope=file)
 """
 
 from __future__ import annotations
@@ -70,6 +72,8 @@ class Backend(Protocol):
         ``progress`` erhält vor jedem Netz den Stand, ``cancel`` bricht ab,
         ``decide`` fragt nach einem Abbruch, was mit dem Verlegten geschieht.
         ``unlock`` fragt, ob gesperrte Elemente weichen dürfen (RTE-035).
+
+        @relation(RTE-035, scope=function)
         """
 
     def dissolve(self, nets: list[str], allow_locked: int) -> DissolveResult | int:
@@ -78,6 +82,8 @@ class Backend(Protocol):
         ``allow_locked`` ist die Zahl gesperrter Elemente, deren Löschen der
         Nutzer bestätigt hat. Sind mehr betroffen, löscht die Funktion nichts
         und gibt die aktuelle Zahl zurück (RTE-007).
+
+        @relation(RTE-007, scope=function)
         """
 
 
@@ -188,12 +194,18 @@ class Worker:
             self._deliver(self._window.on_dissolved, result)
 
     def _decide(self, state: actions.Cancelled) -> str:
-        """Lässt das Fenster fragen und wartet auf die Antwort (RTE-042)."""
+        """Lässt das Fenster fragen und wartet auf die Antwort (RTE-042).
+
+        @relation(RTE-042, scope=function)
+        """
         # Ist das Fenster zu, kann es nicht mehr fragen: Dann bleibt alles.
         return self._ask_window(self._window.on_cancel_decision, state, actions.KEEP)
 
     def _unlock(self, count: int) -> bool:
-        """Fragt, ob gesperrte Elemente weichen dürfen (RTE-035). Ohne Antwort: nein."""
+        """Fragt, ob gesperrte Elemente weichen dürfen (RTE-035). Ohne Antwort: nein.
+
+        @relation(RTE-035, scope=function)
+        """
         return self._ask_window(self._window.on_locked_in_way, count, False)
 
     def _ask_window(self, ask: Callable, subject: object, default):
@@ -227,7 +239,10 @@ def _colour(color: tuple) -> wx.Colour:
 
 
 def state_bitmaps(theme: Theme, size: int = 16) -> dict[str, wx.BitmapBundle]:
-    """Zeichen je Routing-Stand: leerer, halber und voller Kreis (SIG-018)."""
+    """Zeichen je Routing-Stand: leerer, halber und voller Kreis (SIG-018).
+
+    @relation(SIG-018, scope=function)
+    """
     outline = wx.SystemSettings.GetColour(wx.SYS_COLOUR_WINDOWTEXT)
     fill = _colour(theme.copper_front)
     bitmaps = {}
@@ -266,6 +281,7 @@ class NetListModel(dv.DataViewIndexListModel):
     """Zeigt die sichtbaren Zeilen einer ``NetTable`` in der Liste an."""
 
     def __init__(self, table: NetTable, bitmaps: dict[str, wx.BitmapBundle], is_busy: Callable[[], bool]):
+        """@relation(SIG-006, scope=function)"""
         super().__init__(0)
         self.table = table
         self._bitmaps = bitmaps
@@ -346,6 +362,7 @@ class NetListModel(dv.DataViewIndexListModel):
         return True
 
     def GetAttrByRow(self, index: int, col: int, attr: dv.DataViewItemAttr) -> bool:  # noqa: N802
+        """@relation(SIG-011, scope=function)"""
         row = self.row(index)
         if row is None:
             return False
@@ -368,7 +385,10 @@ class NetListModel(dv.DataViewIndexListModel):
 
 
 class ProgressRenderer(dv.DataViewCustomRenderer):
-    """Kleiner Fortschrittsbalken mit der Beschriftung ``x/y`` (SIG-015 bis SIG-017)."""
+    """Kleiner Fortschrittsbalken mit der Beschriftung ``x/y`` (SIG-015 bis SIG-017).
+
+    @relation(SIG-015, SIG-016, SIG-017, scope=class)
+    """
 
     def __init__(self, theme: Theme):
         super().__init__("string", dv.DATAVIEW_CELL_INERT, wx.ALIGN_CENTER)
@@ -418,7 +438,10 @@ class ProgressRenderer(dv.DataViewCustomRenderer):
 
 
 class ButtonRenderer(dv.DataViewCustomRenderer):
-    """Ein Knopf in jeder Zeile (SIG-021, SIG-022)."""
+    """Ein Knopf in jeder Zeile (SIG-021, SIG-022).
+
+    @relation(SIG-021, SIG-022, scope=class)
+    """
 
     def __init__(self, label: str, on_click: Callable[[int], None], owner: dv.DataViewCtrl):
         super().__init__("string", dv.DATAVIEW_CELL_ACTIVATABLE, wx.ALIGN_CENTER)
@@ -491,6 +514,7 @@ class SignalListWindow(wx.Frame):
     """Das Fenster mit Suchfeld, Liste und den Knöpfen für markierte Netze."""
 
     def __init__(self, backend: Backend, theme: Theme | None = None, settings: Settings | None = None):
+        """@relation(UR-011, scope=function)"""
         self._settings = settings or Settings(None)
         on_top = bool(self._settings.get("on_top", True))
         style = wx.DEFAULT_FRAME_STYLE | (wx.STAY_ON_TOP if on_top else 0)
@@ -638,6 +662,7 @@ class SignalListWindow(wx.Frame):
         self.SetWindowStyle(style | wx.STAY_ON_TOP if on_top else style & ~wx.STAY_ON_TOP)
 
     def _on_close(self, event: wx.CloseEvent) -> None:
+        """@relation(RTE-042, scope=function)"""
         if self._closing:
             return
         if self._cancel is not None and event.CanVeto():
@@ -762,7 +787,10 @@ class SignalListWindow(wx.Frame):
         self.settings_button.Enable(self._has_settings and not self._busy and not self._settings_pending)
 
     def open_settings(self) -> None:
-        """Öffnet das Fenster "Einstellungen" für die offene Platine (UR-012)."""
+        """Öffnet das Fenster "Einstellungen" für die offene Platine (UR-012).
+
+        @relation(UR-012, scope=function)
+        """
         if self._busy or self._settings_pending or not self._has_settings:
             return
         self._settings_pending = True
@@ -806,6 +834,7 @@ class SignalListWindow(wx.Frame):
         self._set_message(f"Einstellungen gespeichert in {context.path.name}. Sie gelten ab dem nächsten Routen.")
 
     # -- Winkel je Netz (RK-002) ----------------------------------------
+    # @relation(RK-002, scope=range_start)
 
     def _on_context_menu(self, event: dv.DataViewEvent) -> None:
         item = event.GetItem()
@@ -895,6 +924,8 @@ class SignalListWindow(wx.Frame):
         what = "wie die Netzklasse" if choice is None else f"mit Winkeln \"{routing_options.angle_label(choice)}\""
         self._set_message(f"{label}: Leiterbahnen ab dem nächsten Routen {what}.")
 
+    # @relation(RK-002, scope=range_end)
+
     def on_context_failed(self, failure: Failure) -> None:
         self._settings_pending = False
         self._update_buttons()
@@ -913,7 +944,10 @@ class SignalListWindow(wx.Frame):
             dialog.Destroy()
 
     def route(self, names: list[str]) -> None:
-        """Ergänzt die fehlenden Verbindungen der Netze (SIG-021)."""
+        """Ergänzt die fehlenden Verbindungen der Netze (SIG-021).
+
+        @relation(SIG-021, scope=function)
+        """
         rows = {row.name: row for row in self.table.rows()}
         targets = [rows[name] for name in names if name in rows and rows[name].can_route]
         if not targets or self._busy:
@@ -926,7 +960,10 @@ class SignalListWindow(wx.Frame):
         self._worker.route([row.name for row in targets], self._board, self._cancel)
 
     def cancel_routing(self) -> None:
-        """Bricht das laufende Routen ab (RTE-041)."""
+        """Bricht das laufende Routen ab (RTE-041).
+
+        @relation(RTE-041, scope=function)
+        """
         if self._cancel is None or self._cancel.is_set():
             return
         self._cancel.set()
@@ -934,7 +971,10 @@ class SignalListWindow(wx.Frame):
         self._set_message("Breche das Routen ab …")
 
     def on_route_progress(self, event: dict) -> None:
-        """Zeigt, welches Netz das Plugin gerade routet (SIG-006)."""
+        """Zeigt, welches Netz das Plugin gerade routet (SIG-006).
+
+        @relation(SIG-006, scope=function)
+        """
         if self._cancel is None:
             return
         self.model.set_active(event.get("net"))
@@ -962,6 +1002,7 @@ class SignalListWindow(wx.Frame):
         self.model.set_active(None)
 
     def on_routed(self, result: RouteResult) -> None:
+        """@relation(RTE-006, scope=function)"""
         self._routing_ended()
         text = actions.route_summary(result, signal_list.display_name)
         # Wie nach dem Routen von Hand füllt KiCad die Flächen nicht von
@@ -980,7 +1021,10 @@ class SignalListWindow(wx.Frame):
             self._show_info("Routen unvollständig", "\n\n".join(part for part in parts if part))
 
     def dissolve(self, names: list[str], confirmed: int | None = None) -> None:
-        """Löst die Netze auf, nach Rückfrage bei gesperrten Elementen (RTE-007)."""
+        """Löst die Netze auf, nach Rückfrage bei gesperrten Elementen (RTE-007).
+
+        @relation(RTE-007, scope=function)
+        """
         rows = {row.name: row for row in self.table.rows()}
         targets = [rows[name] for name in names if name in rows and rows[name].can_dissolve]
         if not targets or self._busy:
@@ -1026,6 +1070,7 @@ class SignalListWindow(wx.Frame):
         self._worker.refresh()
 
     def on_action_failed(self, failure: Failure, action: str = "Auflösen") -> None:
+        """@relation(UR-011, scope=function)"""
         # Der Nutzer muss erfahren, wenn eine Aktion nicht ausgeführt wurde (UR-011).
         self._routing_ended()
         self._set_busy(False, f"{action} fehlgeschlagen: {failure.message}")

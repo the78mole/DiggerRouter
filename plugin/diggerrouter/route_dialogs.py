@@ -10,7 +10,10 @@ from . import actions
 
 
 def ask_unlock(parent: wx.Window | None, count: int) -> bool:
-    """Fragt, ob auch gesperrte Leiterbahnen und Vias weichen dürfen (RTE-035)."""
+    """Fragt, ob auch gesperrte Leiterbahnen und Vias weichen dürfen (RTE-035).
+
+    @relation(RTE-035, scope=function)
+    """
     dialog = wx.MessageDialog(
         parent,
         actions.locked_question(count),
@@ -32,6 +35,8 @@ def ask_cancel_choice(parent: wx.Window | None, state: actions.Cancelled, displa
     Antwortet mit ``actions.KEEP``, ``actions.DROP_ACTIVE`` oder
     ``actions.RESTORE``. Die Wahl "löschen" gibt es nur, wenn der Lauf für das
     Netz, an dem er gerade arbeitete, schon etwas verlegt hat.
+
+    @relation(RTE-042, scope=function)
     """
     dialog = wx.Dialog(parent, title="DiggerRouter: Routen abgebrochen", style=wx.CAPTION | wx.STAY_ON_TOP)
     text = wx.StaticText(dialog, label=actions.cancel_question(state, display))

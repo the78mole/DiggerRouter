@@ -7,6 +7,8 @@ unfertigen Netze routen soll (PCB-004).
 
 Die IPC-API von KiCad nennt nur die Auswahl. Ein Netz, das im PCB-Editor nur
 hervorgehoben ist, kann die Aktion nicht erkennen.
+
+@relation(PCB-001, PCB-002, PCB-004, scope=file)
 """
 
 from __future__ import annotations
@@ -29,6 +31,8 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
     abbrechen (RTE-041). Nach einem Abbruch fragt er, was bleiben soll
     (RTE-042). Sind gesperrte Elemente im Weg, fragt er, ob sie weichen
     dürfen (RTE-035).
+
+    @relation(RTE-041, RTE-042, RTE-035, scope=function)
     """
     import wx
 
@@ -44,6 +48,7 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
         return reply.get()
 
     def unlock(count: int) -> bool:
+        """@relation(RTE-035, scope=function)"""
         # Gesperrte Elemente sind im Weg (RTE-035). Ohne Antwort: nein.
         state["question"] = count
         return reply.get() is True
@@ -95,6 +100,7 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
 
 
 def main() -> int:
+    """@relation(UR-011, scope=function)"""
     from diggerrouter.kicad_backend import BackendBusy, BackendNoBoard, BackendUnavailable, KiCadBackend
 
     problem = wx_problem()

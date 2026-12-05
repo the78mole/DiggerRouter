@@ -15,7 +15,9 @@ def create_config() -> ProjectConfig:
             "CHOICE_STATISTICS_SCREEN",
             "TREE_MAP_SCREEN",
             "DIFF",
-            # Verknüpft Anforderungen mit dem Quellcode, sobald es welchen gibt.
+            # Verknüpft Anforderungen mit dem Quellcode. Der Code verweist mit
+            # @relation(UID, scope=...) auf die Anforderungen, siehe
+            # CONTRIBUTING.md.
             "REQUIREMENT_TO_SOURCE_TRACEABILITY",
             # Liest Python und Rust mit Tree-sitter, damit Relationen auf
             # Funktionen zeigen können statt nur auf Dateien.
@@ -28,5 +30,13 @@ def create_config() -> ProjectConfig:
         },
         include_doc_paths=[
             "/req/sdoc/",
+        ],
+        # Nur diese Dateien durchsucht StrictDoc nach @relation-Markern.
+        include_source_paths=[
+            "/core/src/**.rs",
+            "/core/tests/**.rs",
+            "/plugin/**.py",
+            "/tests/**.py",
+            "/tools/**.py",
         ],
     )
