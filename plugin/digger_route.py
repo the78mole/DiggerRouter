@@ -165,8 +165,8 @@ def main() -> int:
         print(text)
         if hint and result.tracks + result.vias:
             say(hint)
-    elif result.incomplete:
-        details = actions.open_connections(result.incomplete, display_name)
+    elif result.incomplete or result.reopened:
+        details = actions.open_connections([*result.incomplete, *result.reopened], display_name)
         parts = (text, f"Offene Verbindungen:\n{details}", hint)
         say("\n\n".join(part for part in parts if part), error=True)
     elif not result.nets:

@@ -57,6 +57,7 @@ OPTIMIZE_PASSES_DEFAULT = 1
 LEVELS = (
     ("none", "kein Eingriff"),
     ("shove", "schieben"),
+    ("dissolve", "auflösen"),
 )
 LEVEL_DEFAULT = "shove"
 #: Wie oft verdrängtes Kupfer weiteres verdrängen darf (RK-054).
@@ -317,6 +318,10 @@ def level_hint(value: str) -> str:
         "shove": "Findet eine Verbindung keinen Weg, dürfen Leiterbahnen und Vias anderer Netze ausweichen. "
         "Der Kern verlegt sie neu, sie bleiben verbunden und halten die Regeln ein. "
         "Gesperrtes weicht erst nach Rückfrage.",
+        "dissolve": "Wie \"schieben\". Bleibt dabei etwas offen, darf DiggerRouter Leiterbahnen und Vias "
+        "anderer Netze auch entfernen und routet diese Netze danach selbst neu. "
+        "Das Ergebnis gilt nur, wenn damit weniger Verbindungen offen bleiben. "
+        "Das Routen dauert dann deutlich länger.",
     }.get(value, "")
 
 

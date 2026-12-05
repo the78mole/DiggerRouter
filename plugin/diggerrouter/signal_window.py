@@ -972,10 +972,10 @@ class SignalListWindow(wx.Frame):
         self._worker.refresh()
         if self._close_when_done:
             self.Close()
-        elif result.incomplete and result.end != "cancelled":
+        elif (result.incomplete or result.reopened) and result.end != "cancelled":
             # Der Nutzer muss erfahren, welche Netze offen bleiben (RTE-006).
             # Nach einem Abbruch weiß er es schon.
-            details = actions.open_connections(result.incomplete, signal_list.display_name)
+            details = actions.open_connections([*result.incomplete, *result.reopened], signal_list.display_name)
             parts = (text, f"Offene Verbindungen:\n{details}", hint)
             self._show_info("Routen unvollständig", "\n\n".join(part for part in parts if part))
 

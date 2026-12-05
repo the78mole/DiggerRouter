@@ -282,7 +282,7 @@ TITLE: Eingriffstiefe
 [REQUIREMENT]
 MID: 3fc7b57f15544c409b62f4f59327a894
 UID: RTE-030
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Stufen der Eingriffstiefe
 STATEMENT: >>>
@@ -308,7 +308,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 3525678a1c8d47d7807f7c0d6a406f9e
 UID: RTE-032
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Stufe "auflösen"
 STATEMENT: >>>
@@ -321,7 +321,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 45783f0c43444a22badb165d019c1def
 UID: RTE-034
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Aufgelöste Netze neu routen
 STATEMENT: >>>
@@ -334,7 +334,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 3d00b3514ea1481c8054d5cd5be5ca37
 UID: RTE-035
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Rückfrage vor dem Eingriff in gesperrte Elemente
 STATEMENT: >>>

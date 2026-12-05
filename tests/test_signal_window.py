@@ -884,6 +884,7 @@ def test_einstellungen_zur_eingriffstiefe(app):
     dialog = SettingsDialog(None, RoutingOptions(fixed_classes=["Power", "Alt"]), ["F.Cu"], ["Default", "Power"])
     try:
         assert dialog.level.GetStringSelection() == "schieben"
+        assert dialog.level.GetStrings() == ["kein Eingriff", "schieben", "auflösen"]
         assert dialog.fixed["Power"].GetValue() and not dialog.fixed["Default"].GetValue()
         assert dialog.shove_depth.GetValue() == 3 and dialog.shove_depth.IsEnabled()
         assert "ausweichen" in dialog.level_hint.GetLabel()
@@ -896,6 +897,9 @@ def test_einstellungen_zur_eingriffstiefe(app):
         dialog._enable()
         assert not dialog.shove_depth.IsEnabled() and not dialog.fixed["Power"].IsEnabled()
         assert dialog.options().level == "none"
+        dialog.level.SetSelection(2)
+        dialog._enable()
+        assert dialog.shove_depth.IsEnabled() and dialog.options().level == "dissolve"
         dialog.reset()
         assert dialog.level.GetStringSelection() == "schieben"
     finally:

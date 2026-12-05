@@ -209,6 +209,9 @@ pub enum Level {
     /// Schieben: Fremdes Kupfer darf ausweichen, bleibt aber verbunden
     /// und regelkonform (RTE-031).
     Shove,
+    /// Auflösen: Fremdes Kupfer darf zusätzlich ganz weichen. Der Kern
+    /// routet die betroffenen Netze danach neu (RTE-032, RTE-034).
+    Dissolve,
 }
 
 /// Was eine Leiterbahn in der Kupferfläche eines fremden Netzes kostet
@@ -414,6 +417,9 @@ pub struct RouteResult {
     /// IDs gesperrter Leiterbahnen und Vias, die einer offenen Verbindung
     /// im Weg sind und mit Erlaubnis weichen könnten (RTE-035).
     pub locked_in_way: Vec<String>,
+    /// Netze, deren Kupfer der Kern aufgelöst hat (RTE-032). Er routet sie
+    /// selbst neu (RTE-034): Auch die nicht gewählten stehen in `nets`.
+    pub dissolved: Vec<String>,
 }
 
 /// Eine Insel einer Kupferfläche, die nach dem nächsten Füllen zerfällt.
@@ -737,6 +743,9 @@ struct World {
     ghost: Option<Ghost>,
     /// Netze, an denen das Schieben gerade arbeitet: Ihr Kupfer bleibt.
     busy: Vec<u32>,
+    /// Paare (Netz, fremdes Netz): Das erste darf das Kupfer des zweiten
+    /// nicht mehr auflösen (RK-053).
+    banned: BTreeSet<(u32, u32)>,
 }
 
 /// Kein Stück: Das Hindernis lässt sich nicht herausnehmen.
@@ -744,6 +753,15 @@ const NO_UNIT: u32 = u32::MAX;
 /// Was ein Stück fremdes Kupfer kostet, durch das die Suche beim Schieben
 /// geht: so viel wie dieser Umweg.
 const SHOVE_COST: u64 = 3_000_000;
+/// Was es im ersten Durchgang kostet, ein Stück Kupfer eines anderen Netzes
+/// aufzulösen, als Länge einer Leiterbahn. Jeder Durchgang legt so viel
+/// darauf (RK-052).
+const RIP_COST: u64 = 2_000_000;
+
+/// Die Kosten für das Auflösen eines Stücks im genannten Durchgang.
+fn rip_cost(pass: u32) -> u64 {
+    RIP_COST * pass.max(1) as u64
+}
 
 /// Woher ein Stück Kupfer stammt.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -783,6 +801,8 @@ struct Ghost {
     floor: usize,
     /// Auch gesperrtes Kupfer gilt als verschiebbar.
     locked: bool,
+    /// Was es kostet, ein Stück zu verdrängen, als Länge einer Leiterbahn.
+    cost: u64,
 }
 
 impl World {
@@ -800,6 +820,7 @@ impl World {
             && !unit.fixed
             && (!unit.locked || ghost.locked)
             && !self.busy.contains(&unit.net)
+            && !self.banned.contains(&(p.net, unit.net))
     }
 
     /// Beginnt ein Stück: Was bis `end_unit` dazukommt, gehört zu ihm.
@@ -1386,6 +1407,7 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
         units: Vec::new(),
         ghost: None,
         busy: Vec::new(),
+        banned: BTreeSet::new(),
     };
     let net_id = |name: &str| {
         if name.is_empty() {
@@ -1816,7 +1838,7 @@ impl<'a> Search<'a> {
         }
         let mut hits = Vec::new();
         self.world.soft_hits(&self.params, layer, a, b, &mut hits);
-        hits.len() as u64 * SHOVE_COST
+        hits.len() as u64 * self.world.ghost.map_or(0, |ghost| ghost.cost)
     }
 
     fn heuristic(&self, p: Pt, layer: usize) -> u64 {
@@ -2891,6 +2913,12 @@ struct Router<'a> {
     /// Gruppen zuletzt neu bestimmt wurden.
     moved: BTreeSet<u32>,
     touched: BTreeSet<u32>,
+    /// Netze, deren Kupfer aufgelöst wurde und die neu zu routen sind.
+    dissolved: BTreeSet<u32>,
+    /// Wie oft ein Netz das Kupfer eines anderen aufgelöst hat (RK-053).
+    ripped: BTreeMap<(u32, u32), u32>,
+    /// In diesem Durchgang darf der Kern noch auflösen.
+    may_dissolve: bool,
     /// Name und Vorgaben je Netz.
     names: Vec<String>,
     net_params: Vec<Params>,
@@ -3758,6 +3786,10 @@ impl<'a> Router<'a> {
                     if job.parts[source].shove_failed != Some(state) && self.shove(job, source) {
                         continue;
                     }
+                    // Reicht das nicht, darf fremdes Kupfer ganz weichen.
+                    if self.dissolve(job, source) {
+                        continue;
+                    }
                     if self.stop().is_some() {
                         break;
                     }
@@ -3890,6 +3922,11 @@ impl<'a> Router<'a> {
 
     /// Die Gruppen des Netzes nach dem Stand des Laufs.
     fn parts_of(&self, net: u32) -> Vec<Component> {
+        self.try_parts_of(net).unwrap_or_default()
+    }
+
+    /// Wie `parts_of`, meldet aber, wenn sich der Stand nicht lesen lässt.
+    fn try_parts_of(&self, net: u32) -> Result<Vec<Component>, ModelError> {
         let mini = self.remaining(Some(net), true);
         let layers = Layers {
             index: mini
@@ -3899,11 +3936,9 @@ impl<'a> Router<'a> {
                 .map(|(i, l)| (l.name.as_str(), i))
                 .collect(),
         };
-        let Ok(mut copper) = connectivity::collect(&mini) else {
-            return Vec::new();
-        };
+        let mut copper = connectivity::collect(&mini)?;
         let Some(items) = copper.remove(&self.names[net as usize]) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         let params = self.net_params[net as usize];
         components(
@@ -3913,7 +3948,6 @@ impl<'a> Router<'a> {
             &self.world,
             params,
         )
-        .unwrap_or_default()
     }
 
     /// Darf das Stück weichen, wenn ein anderes Netz Platz braucht?
@@ -4038,7 +4072,7 @@ impl<'a> Router<'a> {
     /// gesperrten Elemente im Weg sind, und gibt den Netzen für das
     /// Aufräumen ihr verbliebenes Kupfer.
     fn finish_shoving(&mut self, jobs: &mut [Job]) -> Vec<(String, Vec<connectivity::Item>)> {
-        if self.level != Level::Shove {
+        if self.level == Level::None {
             return Vec::new();
         }
         let board = self.board;
@@ -4053,6 +4087,7 @@ impl<'a> Router<'a> {
                     self.world.ghost = Some(Ghost {
                         floor: self.world.units.len(),
                         locked: true,
+                        cost: SHOVE_COST,
                     });
                     let mut hit = Vec::new();
                     if let Ok((path, _)) = self.connect(job.params, &job.parts, source, &[]) {
@@ -4151,6 +4186,42 @@ impl<'a> Router<'a> {
             && spec.max.is_none_or(|max| length <= max as f64)
     }
 
+    /// Der Weg der Gruppe durch Kupfer anderer Netze, das weichen darf, und
+    /// die Stücke, die er trifft. Auch er schont Kupferflächen wie jeder
+    /// andere Weg (RK-032, RK-034): Zerteilte er eine fremde Fläche oder
+    /// endete er in einem abgeschnürten Stück der eigenen, sucht der Kern
+    /// einen zweiten. `None`, wenn es keinen brauchbaren Weg gibt.
+    #[allow(clippy::type_complexity)]
+    fn ghost_path(
+        &mut self,
+        job: &Job,
+        source: usize,
+        ghost: Ghost,
+    ) -> Option<(Vec<(Pt, usize)>, usize, Vec<u32>)> {
+        self.world.ghost = Some(ghost);
+        let found = self
+            .connect(job.params, &job.parts, source, &[])
+            .ok()
+            .map(|found| self.spare(job, source, found, &[]))
+            .and_then(|found| self.land(job, source, found));
+        let mut hit = Vec::new();
+        if let Some((path, _)) = &found {
+            for pair in path.windows(2) {
+                let ((a, la), (b, lb)) = (pair[0], pair[1]);
+                let layer = (la == lb).then_some(la);
+                self.world.soft_hits(
+                    &job.params,
+                    layer,
+                    a,
+                    if la == lb { b } else { a },
+                    &mut hit,
+                );
+            }
+        }
+        self.world.ghost = None;
+        found.map(|(path, reached)| (path, reached, hit))
+    }
+
     /// Stufe "schieben" (RTE-031, RK-054): Findet die Gruppe keinen Weg,
     /// sucht der Kern einen durch verschiebbares Kupfer anderer Netze, nimmt
     /// heraus, was im Weg ist, legt die Verbindung und verbindet die
@@ -4158,7 +4229,7 @@ impl<'a> Router<'a> {
     /// weiteres Kupfer weichen, bis die Kette `shove_depth` lang ist. Gelingt
     /// nicht alles, bleibt alles, wie es war.
     fn shove(&mut self, job: &mut Job, source: usize) -> bool {
-        if self.level != Level::Shove || self.ceiling.is_some() || self.depth >= self.shove_depth {
+        if self.level == Level::None || self.ceiling.is_some() || self.depth >= self.shove_depth {
             return false;
         }
         let outer = self.txn.is_none();
@@ -4203,27 +4274,12 @@ impl<'a> Router<'a> {
     }
 
     fn shove_aside(&mut self, job: &mut Job, source: usize, floor: usize) -> bool {
-        self.world.ghost = Some(Ghost {
+        let ghost = Ghost {
             floor,
             locked: self.shove_locked,
-        });
-        let found = self.connect(job.params, &job.parts, source, &[]);
-        let mut hit = Vec::new();
-        if let Ok((path, _)) = &found {
-            for pair in path.windows(2) {
-                let ((a, la), (b, lb)) = (pair[0], pair[1]);
-                let layer = (la == lb).then_some(la);
-                self.world.soft_hits(
-                    &job.params,
-                    layer,
-                    a,
-                    if la == lb { b } else { a },
-                    &mut hit,
-                );
-            }
-        }
-        self.world.ghost = None;
-        let Ok((path, reached)) = found else {
+            cost: SHOVE_COST,
+        };
+        let Some((path, reached, hit)) = self.ghost_path(job, source, ghost) else {
             return false;
         };
         let mut kill: Vec<usize> = Vec::new();
@@ -4291,6 +4347,74 @@ impl<'a> Router<'a> {
             }
             if !self.length_ok(net) {
                 return false;
+            }
+        }
+        true
+    }
+
+    /// Stufe "auflösen" (RTE-032): Findet die Gruppe auch mit Schieben
+    /// keinen Weg, nimmt der Kern das Kupfer anderer Netze heraus, das im
+    /// Weg ist, und legt die Verbindung. Die betroffenen Netze routet er in
+    /// den folgenden Durchgängen neu (RTE-034). Ein Stück zu entfernen
+    /// kostet von Durchgang zu Durchgang mehr (RK-052): Anfangs findet sich
+    /// schnell eine grobe Lösung, später bleibt Fertiges eher liegen.
+    fn dissolve(&mut self, job: &mut Job, source: usize) -> bool {
+        if self.level != Level::Dissolve
+            || !self.may_dissolve
+            || self.ceiling.is_some()
+            || self.txn.is_some()
+            || self.depth > 0
+        {
+            return false;
+        }
+        let ghost = Ghost {
+            floor: self.world.units.len(),
+            locked: self.shove_locked,
+            cost: rip_cost(self.result.passes),
+        };
+        self.world.busy.push(job.params.net);
+        let found = self.ghost_path(job, source, ghost);
+        self.world.busy.pop();
+        let Some((path, reached, hit)) = found else {
+            return false;
+        };
+        let mut kill: Vec<usize> = Vec::new();
+        for unit in hit {
+            for unit in self.chain(unit as usize) {
+                if !kill.contains(&unit) {
+                    kill.push(unit);
+                }
+            }
+        }
+        let mut nets: Vec<u32> = kill
+            .iter()
+            .map(|&unit| self.world.units[unit].net)
+            .collect();
+        nets.sort_unstable();
+        nets.dedup();
+        let mark = self.taken.len();
+        for &unit in &kill {
+            self.world.take(unit);
+            self.taken.push(unit);
+            let pieces = std::mem::take(&mut self.world.units[unit].pieces);
+            for plane in &mut self.planes {
+                plane.remove_all(&pieces);
+            }
+            self.world.units[unit].pieces = pieces;
+        }
+        self.take_loose(&nets, mark);
+        self.commit(job, source, &path, reached);
+        let own = job.params.net;
+        for net in nets {
+            self.moved.insert(net);
+            self.touched.insert(net);
+            self.dissolved.insert(net);
+            let count = self.ripped.entry((own, net)).or_insert(0);
+            *count += 1;
+            // Lösen sich zwei Netze wiederholt gegenseitig auf, darf das
+            // andere dieses nicht mehr auflösen (RK-053).
+            if *count >= 2 && self.ripped.contains_key(&(net, own)) {
+                self.world.banned.insert((net, own));
             }
         }
         true
@@ -4643,9 +4767,74 @@ pub fn route_nets(board: &Board, names: &[String]) -> Result<RouteResult, ModelE
 /// Name, damit die Reihenfolge der Eingabe das Ergebnis nicht ändert (RK-075).
 ///
 /// Was in einem Durchgang offen bleibt, versucht der nächste gründlicher
-/// (RK-050). Der Lauf endet nach RK-070. Diese Stufe entfernt nie etwas:
-/// Der letzte Stand ist deshalb immer auch der beste (RK-071).
+/// (RK-050). Der Lauf endet nach RK-070.
+///
+/// Die Stufe "auflösen" kann einen Lauf auch verschlechtern: Was sie
+/// auflöst, bekommt sie nicht immer wieder verbunden. Der Kern routet
+/// deshalb zuerst mit "schieben" und löst nur auf, wenn dabei etwas offen
+/// bleibt. Das Ergebnis mit Auflösen gilt nur, wenn danach weniger
+/// Verbindungen offen sind: insgesamt, oder bei den gewählten Netzen und
+/// insgesamt nicht mehr (RK-071).
 pub fn route_nets_with(
+    board: &Board,
+    names: &[String],
+    options: &Options,
+    control: Control,
+) -> Result<RouteResult, ModelError> {
+    if options.level != Level::Dissolve {
+        return route_once(board, names, options, control);
+    }
+    let start = Instant::now();
+    let gentle = Options {
+        level: Level::Shove,
+        ..options.clone()
+    };
+    let first = route_once(
+        board,
+        names,
+        &gentle,
+        Control {
+            cancel: control.cancel,
+            progress: &mut *control.progress,
+        },
+    )?;
+    if matches!(first.end, End::Complete | End::Cancelled | End::TimeLimit) {
+        return Ok(first);
+    }
+    // Das Zeitlimit gilt für beide Läufe zusammen.
+    let rest = Options {
+        time_limit_ms: options
+            .time_limit_ms
+            .map(|ms| ms.saturating_sub(start.elapsed().as_millis() as u64)),
+        ..options.clone()
+    };
+    let second = route_once(board, names, &rest, control)?;
+    // Offene Verbindungen: bei den gewählten Netzen und insgesamt. Die
+    // gewählten stehen in der Meldung vorn.
+    let open = |result: &RouteResult| -> (usize, usize) {
+        let count = |nets: &[NetReport]| -> usize {
+            nets.iter()
+                .filter(|net| !net.excluded)
+                .map(|net| net.open.len())
+                .sum()
+        };
+        let asked = names.len().min(result.nets.len());
+        (count(&result.nets[..asked]), count(&result.nets))
+    };
+    let (before, after) = (open(&first), open(&second));
+    // Besser ist, was insgesamt weniger offen lässt, oder bei den gewählten
+    // Netzen weniger und insgesamt nicht mehr.
+    Ok(
+        if after.1 < before.1 || (after.0 < before.0 && after.1 <= before.1) {
+            second
+        } else {
+            first
+        },
+    )
+}
+
+/// Ein Lauf mit genau der Eingriffstiefe der Einstellungen.
+fn route_once(
     board: &Board,
     names: &[String],
     options: &Options,
@@ -4794,6 +4983,9 @@ pub fn route_nets_with(
         taken: Vec::new(),
         moved: BTreeSet::new(),
         touched: BTreeSet::new(),
+        dissolved: BTreeSet::new(),
+        ripped: BTreeMap::new(),
+        may_dissolve: false,
         names: net_names,
         net_params,
     };
@@ -4849,10 +5041,42 @@ pub fn route_nets_with(
     for job in &mut jobs {
         job.base = job.parts.clone();
     }
-    let total = jobs.iter().filter(|job| !job.excluded).count();
+    let mut total = jobs.iter().filter(|job| !job.excluded).count();
+    let asked = jobs.len();
     let mut end = None;
     let mut stagnant = 0;
     while end.is_none() {
+        // Aufgelöste Netze, die nicht gewählt waren, routet der Kern
+        // selbst neu (RTE-034).
+        for &net in &router.dissolved {
+            let name = &router.names[net as usize];
+            if jobs.iter().any(|job| &job.name == name) {
+                continue;
+            }
+            let rest = router.remaining(Some(net), false);
+            // Ließe sich der Stand nicht lesen, gälte das Netz als fertig,
+            // obwohl ihm Kupfer fehlt: Der Lauf endet mit dem Fehler.
+            let copper = connectivity::collect(&rest)?
+                .remove(name)
+                .unwrap_or_default();
+            jobs.push(Job {
+                name: name.clone(),
+                params: router.net_params[net as usize],
+                parts: router.try_parts_of(net)?,
+                copper,
+                base: Vec::new(),
+                laid: Vec::new(),
+                shoved: true,
+                tracks: 0,
+                vias: 0,
+                priority: listed(&options.priority_classes, name),
+                excluded: false,
+            });
+            total += 1;
+        }
+        // Im letzten Durchgang löst der Kern nichts mehr auf: Was er
+        // auflöste, könnte er nicht mehr neu routen.
+        router.may_dissolve = router.result.passes + 1 < options.max_passes;
         router.refresh(&mut jobs);
         for part in jobs.iter_mut().flat_map(|job| job.parts.iter_mut()) {
             part.skip = false;
@@ -4967,6 +5191,24 @@ pub fn route_nets_with(
             Err(report) => report,
         })
         .collect();
+    // Auch was der Kern von sich aus neu routen musste, meldet er.
+    for job in &jobs[asked..] {
+        let report = router.report(job);
+        router.result.nets.push(report);
+    }
+    // Genannt wird, wessen Kupfer der Platine gewichen ist. Was der Lauf
+    // selbst gelegt und wieder aufgelöst hat, ist nur ein Zwischenstand.
+    router.result.dissolved = router
+        .dissolved
+        .iter()
+        .filter(|&&net| {
+            router.world.units.iter().any(|unit| {
+                unit.net == net && unit.gone.is_some() && !matches!(unit.origin, Origin::New { .. })
+            })
+        })
+        .map(|&net| router.names[net as usize].clone())
+        .collect();
+    router.result.dissolved.sort();
     // Ist alles verbunden, zählt das, auch wenn im selben Augenblick ein
     // Abbruch oder das Zeitlimit kam. Ein Name, den die Platine nicht
     // kennt, ist nicht verbunden.
@@ -5132,6 +5374,15 @@ mod tests {
 
     /// RK-058: Ein Stück, das an einem Ende nirgends anschließt, fällt weg.
     /// Die Verbindung, von der es abzweigt, bleibt.
+    /// RK-052: Das Auflösen kostet von Durchgang zu Durchgang mehr.
+    #[test]
+    fn dissolving_costs_more_with_every_pass() {
+        assert_eq!(rip_cost(1), RIP_COST);
+        for pass in 1..10 {
+            assert!(rip_cost(pass + 1) > rip_cost(pass));
+        }
+    }
+
     #[test]
     fn dangling_track_is_removed() {
         let (tracks, _) = swept(

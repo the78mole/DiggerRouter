@@ -327,7 +327,7 @@ def test_eingriffstiefe_fuer_den_kern():
 
 
 def test_eingriffstiefe_aus_kaputter_datei():
-    options = RoutingOptions.from_json({"level": "dissolve?", "shove_depth": 99, "fixed_classes": ["A", 3]})
+    options = RoutingOptions.from_json({"level": "ripup", "shove_depth": 99, "fixed_classes": ["A", 3]})
     assert (options.level, options.shove_depth, options.fixed_classes) == ("shove", 9, ["A"])
     assert RoutingOptions.from_json({"shove_depth": 0}).shove_depth == 1
     for value, _ in routing_options.LEVELS:
@@ -338,3 +338,10 @@ def test_ohne_projekt_gelten_die_vorgaben_des_plugins():
     # RTE-033: Auch ohne gespeicherte Einstellungen ist die Stufe "schieben".
     model = {"layers": [{"name": "F.Cu"}], "classes": [{"name": "Default"}]}
     assert actions.core_options(object(), model) == RoutingOptions().to_core(["F.Cu"], ["Default"])
+
+
+def test_stufe_aufloesen():
+    # RTE-030: drei Stufen.
+    assert [value for value, _ in routing_options.LEVELS] == ["none", "shove", "dissolve"]
+    options = RoutingOptions.from_json({"level": "dissolve"})
+    assert options.to_core()["level"] == "dissolve"

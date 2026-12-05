@@ -816,7 +816,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 32c8a3bcaa9f4835a0cd29e5b0e17c6a
 UID: RK-052
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Steigende Kosten für das Auflösen
 STATEMENT: >>>
@@ -835,7 +835,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 5b309244f8914d85b9dda419151cecf3
 UID: RK-053
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Kein wechselseitiges Auflösen
 STATEMENT: >>>
