@@ -2564,3 +2564,32 @@ fn shoved_tracks_are_pulled_tight() {
     let loose = count(json!({"level": "shove", "loose_classes": ["Default"]}));
     assert!(tight < loose, "{tight} {loose}");
 }
+
+#[test]
+fn via_that_hung_on_the_shoved_track_goes_with_it() {
+    // t1 trägt in der Mitte ein Via, an dem sonst nichts hängt. Ohne t1
+    // stünde es allein.
+    let mut b = crossing_board("B", 15 * MM);
+    b["layers"] = json!([{"name": "F.Cu"}, {"name": "B.Cu"}]);
+    b["vias"] = json!([{"id": "v1", "net": "B", "position": [5 * MM, 3 * MM],
+                        "diameter": VIA, "drill": 300_000, "layers": ["F.Cu", "B.Cu"]}]);
+    // Die Rückseite ist zu, damit A nicht einfach die Lage wechselt.
+    let options = json!({"level": "shove", "layers": [{"name": "B.Cu", "usage": "exclude"}]});
+    let (result, _) = route_with(&b, &["A"], options, None);
+    assert_eq!(result["nets"][0]["complete"], true, "{result}");
+    assert_eq!(result["removed_tracks"], json!(["t1"]));
+    assert_eq!(result["removed_vias"], json!(["v1"]));
+}
+
+#[test]
+fn partner_of_a_pair_is_not_shoved() {
+    // Das Paar steht nur an A2: Auch sein Partner B bleibt liegen.
+    let mut b = crossing_board("B", 15 * MM);
+    b["nets"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "A2", "class": "Default", "spec": {"pair": "B"}}));
+    let (result, _) = route_with(&b, &["A"], json!({"level": "shove"}), None);
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["removed_tracks"], json!([]));
+}

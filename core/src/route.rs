@@ -4037,9 +4037,9 @@ impl<'a> Router<'a> {
     /// Schließt das Schieben ab: meldet, was gewichen ist und welche
     /// gesperrten Elemente im Weg sind, und gibt den Netzen für das
     /// Aufräumen ihr verbliebenes Kupfer.
-    fn finish_shoving(&mut self, jobs: &mut [Job]) {
+    fn finish_shoving(&mut self, jobs: &mut [Job]) -> Vec<(String, Vec<connectivity::Item>)> {
         if self.level != Level::Shove {
-            return;
+            return Vec::new();
         }
         let board = self.board;
         // Gesperrtes, das einer offenen Verbindung im Weg ist (RTE-035).
@@ -4079,7 +4079,7 @@ impl<'a> Router<'a> {
             }
         }
         if self.moved.is_empty() {
-            return;
+            return Vec::new();
         }
         for unit in &self.world.units {
             match (unit.gone.is_some(), unit.origin) {
@@ -4102,12 +4102,19 @@ impl<'a> Router<'a> {
         for job in jobs.iter_mut() {
             job.copper = copper.remove(&job.name).unwrap_or_default();
         }
-        // Verdrängte Netze, die der Lauf nicht routet, räumt er hier auf.
-        for name in self.result.shoved.clone() {
-            let Some(items) = copper.remove(&name) else {
-                continue;
-            };
-            let swept = sweep_net(board, &items, &name, &mut self.result);
+        // Verdrängte Netze, die der Lauf nicht routet, räumt er selbst auf.
+        self.result
+            .shoved
+            .iter()
+            .filter_map(|name| Some((name.clone(), copper.remove(name)?)))
+            .collect()
+    }
+
+    /// Räumt die verdrängten Netze auf, die der Lauf nicht routet. Erst
+    /// nach `drop_dead`: Das Aufräumen rückt das Ergebnis zusammen.
+    fn sweep_guests(&mut self, guests: Vec<(String, Vec<connectivity::Item>)>) {
+        for (name, items) in guests {
+            let swept = sweep_net(self.board, &items, &name, &mut self.result);
             let vias: Vec<(Pt, Pt)> = swept.cleared_vias.iter().map(|&at| (at, at)).collect();
             for plane in &mut self.planes {
                 for &(a, b) in &swept.cleared {
@@ -4132,7 +4139,14 @@ impl<'a> Router<'a> {
             return true;
         };
         let mini = self.remaining(Some(net), true);
-        let length: f64 = mini.tracks.iter().map(|t| t.start.dist(t.end)).sum();
+        // Die Länge kommt vom Kupfer selbst: Ein Bogen zählt mit seinem Weg.
+        let length: f64 = connectivity::collect(&mini)
+            .ok()
+            .and_then(|mut copper| copper.remove(name))
+            .unwrap_or_default()
+            .iter()
+            .map(|item| item.length)
+            .sum();
         spec.min.is_none_or(|min| length >= min as f64)
             && spec.max.is_none_or(|max| length <= max as f64)
     }
@@ -4290,7 +4304,8 @@ impl<'a> Router<'a> {
         let board = self.board;
         for &net in nets {
             let name = self.names[net as usize].clone();
-            loop {
+            // Soll der Lauf enden, nimmt der Aufrufer den Schritt zurück.
+            while self.stop().is_none() {
                 let mini = self.remaining(Some(net), true);
                 let Ok(mut copper) = connectivity::collect(&mini) else {
                     break;
@@ -4338,6 +4353,34 @@ impl<'a> Router<'a> {
                                 Some(item.source) != own.map(connectivity::Source::Track)
                                     && item.holds(p, layer)
                             })
+                    })
+                });
+                // Ein Via, an dem nur noch auf einer Lage etwas anschließt.
+                let loose = loose.or_else(|| {
+                    (0..board.vias.len()).find_map(|i| {
+                        let via = &board.vias[i];
+                        let unit = board.tracks.len() + i;
+                        if self.world.units[unit].net != net || !self.movable(unit) {
+                            return None;
+                        }
+                        let at = via.position;
+                        if !holes
+                            .iter()
+                            .any(|&(a, b)| point_near_segment(at, a, b, via.diameter))
+                        {
+                            return None;
+                        }
+                        let own = mini.vias.iter().position(|v| v.id == via.id);
+                        let joined = (0..board.layers.len())
+                            .filter(|&layer| {
+                                items.iter().any(|item| {
+                                    Some(item.source) != own.map(connectivity::Source::Via)
+                                        && item.holds(at, layer)
+                                })
+                            })
+                            .take(2)
+                            .count();
+                        (joined < 2).then_some(unit)
                     })
                 });
                 let Some(unit) = loose else {
@@ -4723,10 +4766,9 @@ pub fn route_nets_with(
             continue;
         };
         let params = &net_params[unit.net as usize];
-        let pair = board
-            .nets
-            .iter()
-            .any(|net| &net.name == name && net.spec.pair.is_some());
+        let pair = board.nets.iter().any(|net| {
+            (&net.name == name && net.spec.pair.is_some()) || net.spec.pair.as_ref() == Some(name)
+        });
         unit.fixed |= pair
             || listed(&options.fixed_classes, name)
             || listed(&options.exclude_classes, name)
@@ -4900,8 +4942,9 @@ pub fn route_nets_with(
             break;
         }
     }
-    router.finish_shoving(&mut jobs);
+    let guests = router.finish_shoving(&mut jobs);
     router.drop_dead();
+    router.sweep_guests(guests);
     for job in &mut jobs {
         job.tracks = router
             .result

@@ -320,8 +320,10 @@ def route(
 ) -> RouteResult:
     """Routet die fehlenden Verbindungen der Netze in einem Undo-Schritt.
 
-    Vorhandene Leiterbahnen und Vias bleiben unverändert (RTE-001). Was der
-    Kern verlegen konnte, bleibt auch dann, wenn ein Netz unvollständig ist
+    Vorhandene Leiterbahnen und Vias der gewählten Netze bleiben unverändert
+    (RTE-001). Die anderer Netze bleiben es nur mit der Eingriffstiefe "kein
+    Eingriff": Mit der Vorgabe "schieben" dürfen sie ausweichen, siehe
+    unten. Was der Kern verlegen konnte, bleibt auch dann, wenn ein Netz unvollständig ist
     (RTE-006).
 
     ``progress`` erhält die Meldungen des Kerns zum Stand. ``cancel`` ist ein
