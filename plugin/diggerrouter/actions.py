@@ -288,7 +288,8 @@ def loop_nets(model: dict, status: list[dict], names: Iterable[str] | None, opti
     if not classes:
         return []
     wanted = None if names is None else set(names)
-    in_class = {net["name"] for net in model.get("nets", []) if net.get("class") in classes}
+    # Ohne Angabe gehört ein Netz wie im Kern zur Klasse "Default".
+    in_class = {net["name"] for net in model.get("nets", []) if (net.get("class") or "Default") in classes}
     with_zone = {zone.get("net") for zone in model.get("zones", [])}
     return sorted(
         net["name"]
@@ -425,6 +426,8 @@ def route(
     options = options or core_options
     find = find or find_items
 
+    # Die Namen werden zweimal gebraucht, auch wenn sie als Iterator kommen.
+    nets = None if nets is None else list(nets)
     model = read(board)
     chosen = options(board, model)
     rows = status(model)

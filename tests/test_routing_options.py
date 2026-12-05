@@ -370,3 +370,39 @@ def test_schleifen_ueber_kupferflaechen_je_netzklasse():
     assert options.to_core(["F.Cu"], ["Default", "Power"])["loop_classes"] == ["Power"]
     assert RoutingOptions.from_json({"loop_classes": ["Power", 3]}).loop_classes == ["Power"]
     assert RoutingOptions().loop_classes == []
+
+
+def test_routen_nimmt_fertige_netze_mit_schleifen_mit():
+    """@relation(RK-036, scope=function)"""
+    model = {"nets": [{"name": "GND", "class": "Power"}, {"name": "A", "class": None}], "zones": [{"net": "GND"}]}
+    status = [
+        {"name": "GND", "state": "routed", "endpoints": 3, "min_length": 5},
+        {"name": "A", "state": "unrouted", "endpoints": 2, "min_length": 1},
+    ]
+    asked = []
+
+    def solve(model, todo, options):
+        asked.extend(todo)
+        return {"tracks": [], "vias": [], "nets": [], "end": "complete"}
+
+    # Die Namen kommen als Iterator: Er wird nur einmal durchlaufen.
+    actions.route(
+        object(),
+        iter(["GND", "A"]),
+        read=lambda board: model,
+        status=lambda model: status,
+        solve=solve,
+        options=lambda board, model: {"loop_classes": ["Power"]},
+    )
+    assert asked == ["A", "GND"]
+    # Ohne die Einstellung bleibt das fertige Netz außen vor.
+    asked.clear()
+    actions.route(
+        object(),
+        ["GND", "A"],
+        read=lambda board: model,
+        status=lambda model: status,
+        solve=solve,
+        options=lambda board, model: {"loop_classes": []},
+    )
+    assert asked == ["A"]

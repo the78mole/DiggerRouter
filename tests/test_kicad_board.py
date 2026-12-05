@@ -490,3 +490,8 @@ def test_fertige_netze_mit_schleifen_ueber_flaechen():
     assert actions.loop_nets(model, status, ["VCC", "SIG"], options) == []
     assert actions.loop_nets(model, status, None, {"loop_classes": []}) == []
     assert actions.loop_nets(model, status, None, None) == []
+    # Ein Netz ohne Angabe gehört zur Klasse "Default".
+    plain = {"nets": [{"name": "GND", "class": None}], "zones": [{"net": "GND"}]}
+    assert actions.loop_nets(plain, status, None, {"loop_classes": ["Default"]}) == ["GND"]
+    # Die Namen dürfen als Iterator kommen.
+    assert actions.loop_nets(model, status, iter(["GND"]), options) == ["GND"]

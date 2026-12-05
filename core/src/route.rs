@@ -4616,7 +4616,7 @@ impl<'a> Router<'a> {
         let rest = self.remaining(None, false);
         let mut copper = connectivity::collect(&rest).unwrap_or_default();
         for job in jobs.iter_mut() {
-            job.copper = copper.remove(&job.name).unwrap_or_default();
+            job.copper = without_planes(copper.remove(&job.name).unwrap_or_default(), &job.params);
         }
         // Verdrängte Netze, die der Lauf nicht routet, räumt er selbst auf.
         self.result
