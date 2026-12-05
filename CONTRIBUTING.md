@@ -7,7 +7,8 @@ willkommen.
 
 - Lies die [Anforderungen](https://the78mole.github.io/DiggerRouter/anforderungen/). Sie
   beschreiben, was DiggerRouter können soll. Das Feld `AUSBAUSTUFE` zeigt, was
-  zum ersten Umfang gehört (`Basis`) und was bewusst später kommt (`Später`).
+  zum ersten Umfang gehört (`Basis`), was bewusst später kommt (`Später`) und
+  was erst mit KiCad 11 möglich wird (`KiCad 11`).
   Vielleicht ist deine Idee dort schon geplant.
 - Eröffne für alles, was über eine Kleinigkeit hinausgeht, zuerst ein
   [Issue](https://github.com/the78mole/DiggerRouter/issues) oder eine

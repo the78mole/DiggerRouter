@@ -497,3 +497,41 @@ RELATIONS:
   VALUE: UR-005
 
 [[/SECTION]]
+
+[[SECTION]]
+MID: 36717e35cf414e6eaa46bd693d11af91
+TITLE: Verbindung zum Schaltplan
+
+[TEXT]
+MID: 256dd0ee0fb44cf6b07a26dda41a171a
+STATEMENT: >>>
+Die IPC-API von KiCad 9 und 10 erreicht nur den PCB-Editor. Den Schaltplan-Editor erreicht ein Plugin erst ab KiCad 11. Die Anforderungen dieses Abschnitts tragen deshalb die Ausbaustufe ``KiCad 11``.
+<<<
+
+[REQUIREMENT]
+MID: caf98620a0424f338cd478d76816f16e
+UID: SIG-040
+STATUS: Abgestimmt
+AUSBAUSTUFE: KiCad 11
+TITLE: Kontextmenü "Im Schaltplan zeigen"
+STATEMENT: >>>
+Das Kontextmenü einer Zeile muss einen Eintrag enthalten, der den Schaltplan-Editor in den Vordergrund holt und dort das Netz der Zeile auswählt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-023
+
+[REQUIREMENT]
+MID: 7fffea1c7c0a46ac8253c502dfda3e2b
+UID: SIG-041
+STATUS: Abgestimmt
+AUSBAUSTUFE: KiCad 11
+TITLE: Netz aus dem Schaltplan in der Liste markieren
+STATEMENT: >>>
+Wählt der Nutzer im Schaltplan ein Netz aus, muss das Signallisten-Fenster die Zeile dieses Netzes markieren, sofern das Fenster offen ist.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-023
+
+[[/SECTION]]

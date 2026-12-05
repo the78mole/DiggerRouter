@@ -66,3 +66,19 @@ Das Plugin muss in der Werkzeugleiste des PCB-Editors direkt unter dem Knopf aus
 RELATIONS:
 - TYPE: Parent
   VALUE: UR-006
+
+[REQUIREMENT]
+MID: 97c4cc54849a46b5990e7d45e4f2dce6
+UID: PCB-005
+STATUS: Abgestimmt
+AUSBAUSTUFE: KiCad 11
+TITLE: Netz aus dem Schaltplan im PCB-Editor markieren
+STATEMENT: >>>
+Wählt der Nutzer im Schaltplan ein Netz aus und wechselt in den PCB-Editor, müssen dort die Leiterbahnen und Pads dieses Netzes markiert sein.
+<<<
+COMMENT: >>>
+[Claude] Hebt der Nutzer das Netz im Schaltplan hervor, hebt KiCad es schon heute im PCB-Editor hervor, wenn das Cross-Probing eingeschaltet ist. Ein Plugin kann das hervorgehobene Netz in KiCad 10 aber nicht abfragen, siehe [LINK: PCB-002].
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-023

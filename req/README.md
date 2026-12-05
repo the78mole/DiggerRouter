@@ -21,7 +21,8 @@ Das Feld `STATUS` zeigt den Stand einer Anforderung: `Vorschlag`, `Abgestimmt`,
 `Umgesetzt` oder `Verifiziert`. `Umgesetzt` heißt, dass der Code auf `main` die ganze Aussage
 erfüllt, `Verifiziert`, dass ein automatischer Test sie nachweist. Jeder Pull Request zieht den
 Status der Anforderungen nach, die er betrifft (siehe [CONTRIBUTING.md](../CONTRIBUTING.md#anforderungen)). Das Feld `AUSBAUSTUFE` hat den Wert `Basis`, wenn eine Anforderung
-zum ersten Umfang gehört, sonst `Später`. Jede Anforderung trägt den Wert ausdrücklich, damit die
+zum ersten Umfang gehört, und `Später`, wenn sie bewusst später kommt. `KiCad 11` kennzeichnet
+Anforderungen, die eine Schnittstelle brauchen, die es erst ab KiCad 11 gibt. Jede Anforderung trägt den Wert ausdrücklich, damit die
 Auswahl-Statistik sie zählt. Das Feld `HERKUNFT` nennt die Quelle, aus der eine
 Anforderung abgeleitet ist. Ein bestätigter Vorschlag aus
 `06_vorschlaege.sdoc` wandert mit neuer UID in das Dokument seines

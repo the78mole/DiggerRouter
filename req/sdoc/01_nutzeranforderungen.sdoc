@@ -46,6 +46,12 @@ Das Feld STATUS zeigt den Stand einer Anforderung:
 - ``Abgestimmt``: mit dem Nutzer geklärt.
 - ``Umgesetzt``: Der Code erfüllt die ganze Aussage.
 - ``Verifiziert``: durch einen automatischen Test im Repository nachgewiesen.
+
+Das Feld AUSBAUSTUFE zeigt, wann eine Anforderung an die Reihe kommt:
+
+- ``Basis``: gehört zum ersten Umfang.
+- ``Später``: kommt bewusst nach dem ersten Umfang.
+- ``KiCad 11``: braucht eine Schnittstelle, die KiCad erst ab Version 11 anbietet, zum Beispiel den Zugriff auf den Schaltplan-Editor.
 <<<
 
 [[/SECTION]]
@@ -231,6 +237,19 @@ AUSBAUSTUFE: Basis
 TITLE: Lagen eines Netzes sehen
 STATEMENT: >>>
 Der Nutzer muss im Überblick über die Netze für jedes Netz sehen können, auf welchen Lagen Leiterbahnen des Netzes liegen.
+<<<
+
+[REQUIREMENT]
+MID: e5534eb99d1a45a99bb6c61b2fb602eb
+UID: UR-023
+STATUS: Abgestimmt
+AUSBAUSTUFE: KiCad 11
+TITLE: Zwischen Überblick und Schaltplan springen
+STATEMENT: >>>
+Der Nutzer muss von einem Netz im Überblick über die Netze direkt zu diesem Netz im Schaltplan springen können. In der Gegenrichtung muss er ein Netz, das er im Schaltplan ausgewählt hat, im PCB-Editor und im Überblick über die Netze markiert vorfinden.
+<<<
+RATIONALE: >>>
+Der Nutzer kennt dieses Verhalten vom Cross-Probing zwischen PCB-Editor und Schaltplan in KiCad.
 <<<
 
 [REQUIREMENT]
