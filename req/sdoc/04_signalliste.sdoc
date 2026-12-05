@@ -319,16 +319,17 @@ RELATIONS:
 [REQUIREMENT]
 MID: a0cbd28c6f454a489039663e9f1c3c3d
 UID: SIG-025
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Basis
 TITLE: Inhalt des Tooltips
 STATEMENT: >>>
 Der Tooltip nach [LINK: SIG-023] muss jedes Bauteil mit seinem Referenzbezeichner und den Nummern seiner Pads zeigen, die Endpunkte des Netzes nach [LINK: RTE-010] sind, zum Beispiel ``U1 (3, 7)``. Jedes Bauteil steht nur einmal in der Liste. Die Liste ist nach dem Referenzbezeichner sortiert, Zahlen darin nach ihrem Wert (``R2`` vor ``R10``).
 <<<
+RATIONALE: >>>
+Die Pad-Nummern zeigen, wo das Netz am Bauteil anliegt.
+<<<
 COMMENT: >>>
-[Claude] Vorschlag zur Ausgestaltung von [LINK: SIG-023]. Der Wunsch nennt nur die Bauteile. Die Pad-Nummern sind ergänzt, weil sie zeigen, wo das Netz am Bauteil anliegt. Offen ist, ob zusätzlich der Wert des Bauteils (zum Beispiel ``10k``) oder der Name des Pins erscheinen soll.
-
-Das Plugin liest die Bauteile von der Platine. Die Liste stimmt deshalb mit dem Schaltplan überein, sobald die Platine aus dem Schaltplan aktualisiert ist. Pads mit No-Connect erscheinen wie in [LINK: RTE-010] nicht.
+[Claude] Das Plugin liest die Bauteile von der Platine. Die Liste stimmt deshalb mit dem Schaltplan überein, sobald die Platine aus dem Schaltplan aktualisiert ist. Pads mit No-Connect erscheinen wie in [LINK: RTE-010] nicht.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -337,7 +338,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: da26229a70d84b5982e224155dbffdd5
 UID: SIG-026
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Basis
 TITLE: Tooltip bei vielen Bauteilen
 STATEMENT: >>>
@@ -346,9 +347,6 @@ Hat ein Netz mehr als 20 Bauteile, muss der Tooltip nach [LINK: SIG-023] die ers
 RATIONALE: >>>
 Versorgungsnetze wie GND haben oft mehr Bauteile, als auf den Bildschirm passen.
 <<<
-COMMENT: >>>
-[Claude] Vorschlag. Die Grenze von 20 ist eine Annahme.
-<<<
 RELATIONS:
 - TYPE: Parent
   VALUE: UR-021
@@ -356,14 +354,11 @@ RELATIONS:
 [REQUIREMENT]
 MID: ff1c7c503eb5451db732c842a6b99d12
 UID: SIG-027
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Basis
 TITLE: Tooltip folgt der Platine
 STATEMENT: >>>
 Die Tooltips nach [LINK: SIG-023] und [LINK: SIG-028] müssen den Stand der Platine zeigen, den auch die Zeile nach [LINK: SIG-004] zeigt.
-<<<
-COMMENT: >>>
-[Claude] Vorschlag, aus [LINK: SIG-004] abgeleitet.
 <<<
 RELATIONS:
 - TYPE: Parent
