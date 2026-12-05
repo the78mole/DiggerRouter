@@ -483,13 +483,17 @@ def test_kaputte_einstellungen_stoeren_nicht(app, tmp_path):
 
 
 def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
-    """@relation(RK-056, RK-057, RK-091, RK-002, scope=function)"""
+    """@relation(RK-056, RK-057, RK-091, RK-002, RK-022, RK-042, scope=function)"""
     from diggerrouter.routing_options import LayerOption, RoutingOptions
     from diggerrouter.settings_dialog import SettingsDialog
 
     before = RoutingOptions(
         layers={"In1.Cu": LayerOption("avoid", "vertical"), "In5.Cu": LayerOption("exclude")},
         via_cost_mm=8.0,
+        via_cost_blind_mm=3.5,
+        via_cost_micro_mm=2.0,
+        priority_rip_cost_mm=250,
+        level="dissolve",
         exclude_classes=["Alt", "Power"],
         priority_classes=["HS"],
         loose_classes=["Alt", "HS"],
@@ -513,6 +517,14 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         # Ohne Änderung kommen dieselben Einstellungen zurück, auch die für
         # Lagen und Klassen, die diese Platine nicht kennt.
         assert dialog.options() == before
+        # RK-022: Kosten je Via-Typ, RK-042: Kosten für das Auflösen mit Vorrang.
+        assert dialog.via_cost_blind.GetValue() == 3.5 and dialog.via_cost_micro.GetValue() == 2.0
+        assert dialog.priority_rip_cost.GetValue() == 250 and dialog.priority_rip_cost.IsEnabled()
+        dialog.via_cost_micro.SetValue(1.5)
+        dialog.priority_rip_cost.SetValue(400)
+        assert dialog.options().via_cost_micro_mm == 1.5
+        assert dialog.options().priority_rip_cost_mm == 400
+        dialog.show(before)
 
         # RK-002: Vorgabe, Wahl je Netzklasse und der Hinweis auf Netze mit eigener Wahl.
         assert dialog.angles.GetStringSelection() == "beliebig"

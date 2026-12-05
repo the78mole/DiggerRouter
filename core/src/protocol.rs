@@ -84,8 +84,9 @@ use std::sync::atomic::AtomicBool;
 /// zum Ende der Standardeingabe zu warten. Ab 3 kennt er die Wahl der
 /// Winkel in den Optionen des Routens, ab 4 die Kosten fremder Kupferflächen,
 /// ab 5 das Straffen je Netzklasse und die Nachoptimierung, ab 6 die
-/// Eingriffstiefe mit der Stufe "schieben", ab 7 die Stufe "auflösen".
-pub const PROTOCOL: u32 = 7;
+/// Eingriffstiefe mit der Stufe "schieben", ab 7 die Stufe "auflösen", ab 8 die Via-Typen mit
+/// eigenen Kosten und die Kosten für das Auflösen von Netzen mit Vorrang.
+pub const PROTOCOL: u32 = 8;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {

@@ -180,7 +180,7 @@ def board_status(board: dict, *, detail: bool = False, **kwargs) -> list[dict]:
 #: kennt die Wahl der Winkel (3), die Kosten fremder Kupferflächen (4), die
 #: Nachoptimierung (5) die Eingriffstiefe (6) und die Stufe "auflösen" (7). Ein älterer Kern
 #: würde sie übergehen.
-STREAM_PROTOCOL = 7
+STREAM_PROTOCOL = 8
 
 _stream_checked: set[str] = set()
 

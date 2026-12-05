@@ -76,6 +76,9 @@ const LOCAL: i64 = 2_000_000;
 
 const NO_NET: u32 = u32::MAX;
 const NO_DIR: u8 = 8;
+/// Wie `NO_DIR`, aber der Punkt ist über ein Via erreicht: Von hier geht
+/// kein zweites Via an derselben Stelle weiter.
+const VIA_DIR: u8 = 9;
 
 /// Die acht Richtungen, im Kreis geordnet.
 const DIRS: [(i64, i64); 8] = [
@@ -101,12 +104,34 @@ pub struct NewTrack {
     pub width: i64,
 }
 
+/// Art eines Vias (RK-020): durch alle Lagen, zwischen zwei beliebigen
+/// Lagen oder als Microvia zwischen zwei benachbarten.
+///
+/// @relation(RK-020, scope=function)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ViaKind {
+    #[default]
+    Through,
+    Blind,
+    Micro,
+}
+
+/// Ein Via-Typ, den die Netzklasse erlaubt, mit seinen Maßen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ViaSpec {
+    kind: ViaKind,
+    diameter: i64,
+    drill: i64,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct NewVia {
     pub net: String,
     pub position: Pt,
     pub diameter: i64,
     pub drill: i64,
+    pub kind: ViaKind,
     /// Erste und letzte Lage, die das Via verbindet.
     pub layers: (String, String),
 }
@@ -206,6 +231,12 @@ pub struct Options {
     ///
     /// @relation(RK-042, scope=function)
     pub priority_classes: Vec<String>,
+    /// Was es kostet, ein Stück Kupfer eines Netzes mit Vorrang aufzulösen,
+    /// als Länge einer Leiterbahn in Nanometern (RK-042). Wie bei den
+    /// anderen Netzen wächst der Wert von Durchgang zu Durchgang.
+    ///
+    /// @relation(RK-042, scope=function)
+    pub priority_rip_cost: u64,
     /// Leiterbahnen durch Kupferflächen fremder Netze (RK-033).
     ///
     /// @relation(RK-033, scope=function)
@@ -388,6 +419,14 @@ pub struct ViaOptions {
     ///
     /// @relation(RK-022, scope=function)
     pub cost: u64,
+    /// Kosten der anderen Via-Typen (RK-022). Ohne Angabe das Anderthalbfache
+    /// eines durchgehenden Vias: Sie sind in der Fertigung teurer. Bei
+    /// gleichen Kosten gilt die Reihenfolge durchgehend, blind, Microvia
+    /// (RK-020).
+    ///
+    /// @relation(RK-020, RK-022, scope=function)
+    pub blind_cost: Option<u64>,
+    pub micro_cost: Option<u64>,
     /// Ein Via darf in einem SMD-Pad des eigenen Netzes sitzen (RK-016).
     ///
     /// @relation(RK-016, scope=function)
@@ -399,6 +438,8 @@ impl Default for ViaOptions {
         ViaOptions {
             allowed: true,
             cost: VIA_COST,
+            blind_cost: None,
+            micro_cost: None,
             in_pad: false,
         }
     }
@@ -417,6 +458,7 @@ impl Default for Options {
             net_angles: BTreeMap::new(),
             exclude_classes: Vec::new(),
             priority_classes: Vec::new(),
+            priority_rip_cost: PRIORITY_RIP_COST,
             zones: ZoneOptions::default(),
             loose_classes: Vec::new(),
             optimize_passes: 1,
@@ -693,7 +735,12 @@ struct Tune {
     /// Kosten eines Schritts von 1 nm je Lage und Richtung, in
     /// Zehntausendsteln. 0 sperrt die Lage für Leiterbahnen.
     rate: Vec<[u64; 8]>,
+    /// Die Kosten des billigsten Via-Typs: untere Schranke für die Suche.
     via_cost: u64,
+    /// Kosten je Via-Typ in der Reihenfolge von `ViaKind` (RK-022).
+    ///
+    /// @relation(RK-022, scope=function)
+    via_costs: [u64; 3],
 }
 
 /// Größte Kosten eines Vias: 1000 m Leiterbahn.
@@ -717,7 +764,7 @@ impl Tune {
         count: usize,
         usage: &[Usage],
         direction: &[Direction],
-        via_cost: u64,
+        via_costs: [u64; 3],
         relaxed: bool,
     ) -> Tune {
         let preferred = usage.contains(&Usage::Prefer);
@@ -750,9 +797,11 @@ impl Tune {
             })
             .collect();
         // Begrenzt, damit die Summe der Kosten nie überläuft.
+        let via_costs = via_costs.map(|cost| cost.min(MAX_VIA_COST));
         Tune {
             rate,
-            via_cost: via_cost.min(MAX_VIA_COST),
+            via_cost: via_costs.into_iter().min().unwrap_or(0),
+            via_costs,
         }
     }
 
@@ -774,6 +823,12 @@ struct Params {
     width: i64,
     via_diameter: i64,
     via_drill: i64,
+    /// Die Via-Typen des Netzes in der Reihenfolge, in der der Kern sie
+    /// bei gleichen Kosten bevorzugt (RK-020). Der erste ist das
+    /// durchgehende Via mit `via_diameter` und `via_drill`.
+    ///
+    /// @relation(RK-020, scope=function)
+    via_types: [Option<ViaSpec>; 3],
     angles: Angles,
     /// Der Kern strafft die Leiterbahnen des Netzes (RK-056).
     ///
@@ -846,6 +901,10 @@ struct World {
     ///
     /// @relation(RK-053, scope=function)
     banned: BTreeSet<(u32, u32)>,
+    /// Netze mit Vorrang: Ihr Kupfer aufzulösen kostet mehr (RK-042).
+    ///
+    /// @relation(RK-042, scope=function)
+    priority: BTreeSet<u32>,
 }
 
 /// Kein Stück: Das Hindernis lässt sich nicht herausnehmen.
@@ -859,6 +918,12 @@ const SHOVE_COST: u64 = 3_000_000;
 ///
 /// @relation(RK-052, scope=function)
 const RIP_COST: u64 = 2_000_000;
+
+/// Vorgabe für das Auflösen eines Stücks eines Netzes mit Vorrang (RK-042):
+/// das Fünfzigfache, also erst, wenn der Umweg sehr lang würde.
+///
+/// @relation(RK-042, scope=function)
+const PRIORITY_RIP_COST: u64 = 50 * RIP_COST;
 
 /// Die Kosten für das Auflösen eines Stücks im genannten Durchgang.
 fn rip_cost(pass: u32) -> u64 {
@@ -909,6 +974,10 @@ struct Ghost {
     locked: bool,
     /// Was es kostet, ein Stück zu verdrängen, als Länge einer Leiterbahn.
     cost: u64,
+    /// Dasselbe für ein Stück eines Netzes mit Vorrang (RK-042).
+    ///
+    /// @relation(RK-042, scope=function)
+    dear: u64,
 }
 
 impl World {
@@ -1212,14 +1281,55 @@ impl World {
         false
     }
 
-    /// Ein durchgehendes Via belegt alle Lagen.
-    fn via_blocked(&self, p: &Params, at: Pt) -> bool {
+    /// Das günstigste Via des Netzes, das an dieser Stelle von der einen
+    /// Lage auf die andere führt (RK-020, RK-022): der Typ, die Lagen, die
+    /// er belegt, und seine Kosten. `None`, wenn keines passt.
+    ///
+    /// @relation(RK-020, RK-022, scope=function)
+    fn via_choice(
+        &self,
+        p: &Params,
+        costs: &[u64; 3],
+        at: Pt,
+        from: usize,
+        to: usize,
+    ) -> Option<(ViaSpec, u32, u64)> {
+        let (lo, hi) = (from.min(to), from.max(to));
+        let mut best: Option<(ViaSpec, u32, u64)> = None;
+        for spec in p.via_types.iter().flatten() {
+            let layers = match spec.kind {
+                ViaKind::Through => range_mask(0, self.layer_count.max(1) - 1),
+                // Über alle Lagen ist es ein durchgehendes Via.
+                ViaKind::Blind if lo == 0 && hi + 1 >= self.layer_count => continue,
+                ViaKind::Blind => range_mask(lo, hi),
+                ViaKind::Micro if hi - lo == 1 => range_mask(lo, hi),
+                ViaKind::Micro => continue,
+            };
+            let cost = costs[spec.kind as usize];
+            // Bei gleichen Kosten bleibt es beim früheren Typ.
+            if best.is_some_and(|(_, _, known)| known <= cost) {
+                continue;
+            }
+            let sized = Params {
+                via_diameter: spec.diameter,
+                via_drill: spec.drill,
+                ..*p
+            };
+            if !self.via_blocked(&sized, at, layers) {
+                best = Some((*spec, layers, cost));
+            }
+        }
+        best
+    }
+
+    /// Ein Via belegt die Lagen von `layers`, ein durchgehendes alle.
+    fn via_blocked(&self, p: &Params, at: Pt, layers: u32) -> bool {
         let c = coords(at);
         for cell in self.cells(BBox { min: at, max: at }) {
             for &id in cell {
                 let obstacle = &self.obstacles[id as usize];
                 // Herausgenommenes Kupfer liegt auf keiner Lage mehr.
-                if obstacle.layers == 0 {
+                if obstacle.layers & layers == 0 {
                     continue;
                 }
                 if self.ghost.is_some() && self.soft(self.unit_of[id as usize], p) {
@@ -1445,12 +1555,32 @@ fn net_params(board: &Board) -> Nets {
         };
         let via_diameter =
             pick(|c| c.via_diameter, DEFAULT_VIA_DIAMETER).max(rules.min_via_diameter);
+        let via_drill = pick(|c| c.via_drill, DEFAULT_VIA_DRILL);
+        let through = ViaSpec {
+            kind: ViaKind::Through,
+            diameter: via_diameter,
+            drill: via_drill,
+        };
+        // Vias über einen Teil der Lagen gibt es erst ab drei Lagen.
+        let blind = (rules.allow_blind_buried_vias && board.layers.len() > 2).then_some(ViaSpec {
+            kind: ViaKind::Blind,
+            ..through
+        });
+        let micro = ViaSpec {
+            kind: ViaKind::Micro,
+            diameter: pick(|c| c.microvia_diameter, 0).max(rules.min_microvia_diameter),
+            drill: pick(|c| c.microvia_drill, 0),
+        };
+        // Ohne brauchbare Maße gibt es für das Netz kein Microvia.
+        let micro = (rules.allow_microvias && micro.drill > 0 && micro.drill < micro.diameter)
+            .then_some(micro);
         Params {
             net: NO_NET,
             clearance: pick(|c| c.clearance, DEFAULT_CLEARANCE).max(rules.min_clearance),
             width: pick(|c| c.track_width, DEFAULT_TRACK_WIDTH).max(rules.min_track_width),
             via_diameter,
-            via_drill: pick(|c| c.via_drill, DEFAULT_VIA_DRILL),
+            via_drill,
+            via_types: [Some(through), blind, micro],
             angles: Angles::default(),
             tighten: true,
         }
@@ -1521,6 +1651,7 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
         ghost: None,
         busy: Vec::new(),
         banned: BTreeSet::new(),
+        priority: BTreeSet::new(),
     };
     let net_id = |name: &str| {
         if name.is_empty() {
@@ -1797,7 +1928,7 @@ struct Search<'a> {
     /// Die Startpunkte mit ihren Lagen und Richtungen.
     starts: FxMap<(i64, i64), Vec<(u32, u8)>>,
     goal_list: Vec<Anchor>,
-    via_checked: FxMap<(i64, i64), bool>,
+    via_checked: FxMap<(i64, i64, u8, u8), Option<u64>>,
     /// Mehr darf der Weg nicht kosten.
     ceiling: u64,
 }
@@ -1957,7 +2088,19 @@ impl<'a> Search<'a> {
         }
         let mut hits = Vec::new();
         self.world.soft_hits(&self.params, layer, a, b, &mut hits);
-        hits.len() as u64 * self.world.ghost.map_or(0, |ghost| ghost.cost)
+        let Some(ghost) = self.world.ghost else {
+            return 0;
+        };
+        hits.iter()
+            .map(|&unit| {
+                let net = self.world.units[unit as usize].net;
+                if self.world.priority.contains(&net) {
+                    ghost.dear
+                } else {
+                    ghost.cost
+                }
+            })
+            .fold(0, u64::saturating_add)
     }
 
     fn heuristic(&self, p: Pt, layer: usize) -> u64 {
@@ -2064,13 +2207,19 @@ impl<'a> Search<'a> {
         best
     }
 
-    fn via_allowed(&mut self, p: Pt) -> bool {
-        if let Some(&known) = self.via_checked.get(&(p.x, p.y)) {
+    /// Kosten des günstigsten Vias von der einen Lage auf die andere an
+    /// dieser Stelle, `None`, wenn keines passt.
+    fn via_step(&mut self, p: Pt, from: usize, to: usize) -> Option<u64> {
+        let key = (p.x, p.y, from.min(to) as u8, from.max(to) as u8);
+        if let Some(&known) = self.via_checked.get(&key) {
             return known;
         }
-        let allowed = !self.world.via_blocked(&self.params, p);
-        self.via_checked.insert((p.x, p.y), allowed);
-        allowed
+        let cost = self
+            .world
+            .via_choice(&self.params, &self.tune.via_costs, p, from, to)
+            .map(|(_, _, cost)| cost);
+        self.via_checked.insert(key, cost);
+        cost
     }
 
     /// Der günstigste Weg von einem der Startpunkte zu einem Ziel, als Folge
@@ -2119,7 +2268,12 @@ impl<'a> Search<'a> {
             let cost = node.cost;
             let p = Pt::new(current.0, current.1);
             let layer = (current.2 >> 4) as usize;
-            let dir = (current.2 & 15) as u8;
+            let by_via = (current.2 & 15) as u8 == VIA_DIR;
+            let dir = if by_via {
+                NO_DIR
+            } else {
+                (current.2 & 15) as u8
+            };
 
             if cost > 0 && self.at_goal(p, layer, dir) {
                 let mut path = vec![(p, layer)];
@@ -2245,11 +2399,14 @@ impl<'a> Search<'a> {
                 );
             }
             let free = leave == ANY || self.world.via_in_pad;
-            if allow_via && layer_count > 1 && free && self.via_allowed(p) {
-                let via = self.tune.via_cost + self.ghost_cost(None, p, p);
+            if allow_via && layer_count > 1 && free && !by_via {
+                let ghost = self.ghost_cost(None, p, p);
                 for other in 0..layer_count {
-                    if other != layer {
-                        relax(self, key(p, other, NO_DIR), p, other, cost + via);
+                    if other == layer {
+                        continue;
+                    }
+                    if let Some(via) = self.via_step(p, layer, other) {
+                        relax(self, key(p, other, VIA_DIR), p, other, cost + via + ghost);
                     }
                 }
             }
@@ -3063,6 +3220,10 @@ struct Router<'a> {
     ripped: BTreeMap<(u32, u32), u32>,
     /// In diesem Durchgang darf der Kern noch auflösen.
     may_dissolve: bool,
+    /// Kosten, ein Stück eines Netzes mit Vorrang aufzulösen (RK-042).
+    ///
+    /// @relation(RK-042, scope=function)
+    priority_rip_cost: u64,
     /// Name und Vorgaben je Netz.
     names: Vec<String>,
     net_params: Vec<Params>,
@@ -3204,7 +3365,24 @@ impl<'a> Router<'a> {
             let to: Vec<Anchor> = to
                 .iter()
                 .filter(|g| {
-                    g.layers & open != 0 || (allow_via && !self.world.via_blocked(&params, g.at))
+                    g.layers & open != 0
+                        || (allow_via
+                            && (0..self.world.layer_count).any(|on| {
+                                g.layers & 1 << on != 0
+                                    && (0..self.world.layer_count).any(|other| {
+                                        other != on
+                                            && self
+                                                .world
+                                                .via_choice(
+                                                    &params,
+                                                    &tune.via_costs,
+                                                    g.at,
+                                                    on,
+                                                    other,
+                                                )
+                                                .is_some()
+                                    })
+                            }))
                 })
                 .copied()
                 .collect();
@@ -3692,30 +3870,45 @@ impl<'a> Router<'a> {
             if la != lb {
                 finished.extend(run.take());
                 vias += 1;
+                // Derselbe Typ, den die Suche an dieser Stelle gewählt hat.
+                let through = ViaSpec {
+                    kind: ViaKind::Through,
+                    diameter: params.via_diameter,
+                    drill: params.via_drill,
+                };
+                let (spec, span, _) = self
+                    .world
+                    .via_choice(&params, &self.tune.via_costs, a, la, lb)
+                    .unwrap_or((through, all, 0));
+                let (first, last) = match spec.kind {
+                    ViaKind::Through => (0, layer_count - 1),
+                    ViaKind::Blind | ViaKind::Micro => (la.min(lb), la.max(lb)),
+                };
                 anchors.push(Anchor {
                     at: a,
-                    layers: all,
+                    layers: span,
                     dirs: ANY,
                 });
                 self.result.vias.push(NewVia {
                     net: name.to_string(),
                     position: a,
-                    diameter: params.via_diameter,
-                    drill: params.via_drill,
+                    diameter: spec.diameter,
+                    drill: spec.drill,
+                    kind: spec.kind,
                     layers: (
-                        self.board.layers[0].name.clone(),
-                        self.board.layers[layer_count - 1].name.clone(),
+                        self.board.layers[first].name.clone(),
+                        self.board.layers[last].name.clone(),
                     ),
                 });
                 self.world.add(Obstacle {
-                    oct: Oct::capsule(a, a, params.via_diameter / 2 + params.via_diameter % 2),
-                    layers: all,
+                    oct: Oct::capsule(a, a, spec.diameter / 2 + spec.diameter % 2),
+                    layers: span,
                     net: params.net,
                     kind: Kind::Copper,
                 });
                 self.world.add(Obstacle {
-                    oct: Oct::capsule(a, a, params.via_drill / 2 + params.via_drill % 2),
-                    layers: all,
+                    oct: Oct::capsule(a, a, spec.drill / 2 + spec.drill % 2),
+                    layers: span,
                     net: params.net,
                     kind: Kind::Hole,
                 });
@@ -4249,6 +4442,7 @@ impl<'a> Router<'a> {
                         floor: self.world.units.len(),
                         locked: true,
                         cost: SHOVE_COST,
+                        dear: SHOVE_COST,
                     });
                     let mut hit = Vec::new();
                     if let Ok((path, _)) = self.connect(job.params, &job.parts, source, &[]) {
@@ -4445,6 +4639,7 @@ impl<'a> Router<'a> {
             floor,
             locked: self.shove_locked,
             cost: SHOVE_COST,
+            dear: SHOVE_COST,
         };
         let Some((path, reached, hit)) = self.ghost_path(job, source, ghost) else {
             return false;
@@ -4540,9 +4735,33 @@ impl<'a> Router<'a> {
             floor: self.world.units.len(),
             locked: self.shove_locked,
             cost: rip_cost(self.result.passes),
+            dear: self
+                .priority_rip_cost
+                .saturating_mul(self.result.passes.max(1) as u64)
+                .min(MAX_VIA_COST),
         };
         self.world.busy.push(job.params.net);
-        let found = self.ghost_path(job, source, ghost);
+        let mut found = self.ghost_path(job, source, ghost);
+        // Träfe der Weg ein Netz mit Vorrang, sucht der Kern einen, der
+        // diese Netze liegen lässt (RK-042): Die erste Suche ohne Via
+        // kennt den Umweg über eine andere Lage nicht.
+        let dear = |router: &Router, hit: &[u32]| {
+            hit.iter().any(|&unit| {
+                router
+                    .world
+                    .priority
+                    .contains(&router.world.units[unit as usize].net)
+            })
+        };
+        if ghost.dear > ghost.cost && found.as_ref().is_some_and(|(_, _, hit)| dear(self, hit)) {
+            let mark = self.world.busy.len();
+            let spared: Vec<u32> = self.world.priority.iter().copied().collect();
+            self.world.busy.extend(spared);
+            if let Some(second) = self.ghost_path(job, source, ghost) {
+                found = Some(second);
+            }
+            self.world.busy.truncate(mark);
+        }
         self.world.busy.pop();
         let Some((path, reached, hit)) = found else {
             return false;
@@ -5039,11 +5258,25 @@ fn route_once(
         direction[i] = layer.direction;
     }
     let count = board.layers.len();
-    let via_cost = options.vias.cost;
-    let tune = Tune::new(count, &usage, &direction, via_cost, false);
+    // Typen, die die Platine nicht erlaubt, zählen nicht zur unteren
+    // Schranke der Suche: Sie kosten so viel wie das durchgehende Via.
+    let dearer = options.vias.cost.saturating_add(options.vias.cost / 2);
+    let kind_cost = |allowed: bool, cost: Option<u64>| {
+        if allowed {
+            cost.unwrap_or(dearer)
+        } else {
+            options.vias.cost
+        }
+    };
+    let via_costs = [
+        options.vias.cost,
+        kind_cost(board.rules.allow_blind_buried_vias, options.vias.blind_cost),
+        kind_cost(board.rules.allow_microvias, options.vias.micro_cost),
+    ];
+    let tune = Tune::new(count, &usage, &direction, via_costs, false);
     let relaxed = usage
         .contains(&Usage::Avoid)
-        .then(|| Tune::new(count, &usage, &direction, via_cost, true));
+        .then(|| Tune::new(count, &usage, &direction, via_costs, true));
     let class_of = |name: &str| {
         board
             .nets
@@ -5123,6 +5356,12 @@ fn route_once(
         .enumerate()
         .map(|(id, name)| params_of(name, id as u32))
         .collect();
+    world.priority = net_names
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| !name.is_empty() && listed(&options.priority_classes, name))
+        .map(|(id, _)| id as u32)
+        .collect();
     // Was beim Schieben liegen bleibt (RK-055): geschützte und
     // ausgeschlossene Netzklassen, Paare und Netze ohne gültiges Via.
     for unit in &mut world.units {
@@ -5161,6 +5400,7 @@ fn route_once(
         dissolved: BTreeSet::new(),
         ripped: BTreeMap::new(),
         may_dissolve: false,
+        priority_rip_cost: options.priority_rip_cost,
         names: net_names,
         net_params,
     };
@@ -5501,6 +5741,7 @@ mod tests {
 
     fn via(x: i64, y: i64) -> NewVia {
         NewVia {
+            kind: ViaKind::Through,
             net: "A".into(),
             position: Pt::new(x * MM, y * MM),
             diameter: 600_000,

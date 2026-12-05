@@ -2823,3 +2823,156 @@ fn shoving_spares_a_plane_like_any_other_way() {
     assert_eq!(result["removed_tracks"], json!(["t1"]));
     assert_eq!(result["cut_zones"], json!([]));
 }
+
+/// Vier Lagen, ein Pad von A oben und eines auf der ersten Innenlage.
+fn inner_board() -> Value {
+    board(
+        &["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "In1.Cu"),
+        ],
+        vec![],
+    )
+}
+
+/// @relation(RK-020, RK-021, scope=function)
+#[test]
+fn via_goes_through_all_layers_unless_the_board_allows_more() {
+    // RK-020: Die Platine erlaubt nur durchgehende Vias, auch wenn die
+    // anderen Typen billiger eingestellt sind.
+    let b = inner_board();
+    let cheap = json!({"vias": {"blind_cost": 1, "micro_cost": 1}});
+    let (result, _) = route_with(&b, &["A"], cheap, None);
+    assert_eq!(result["nets"][0]["complete"], true, "{result}");
+    let vias = result["vias"].as_array().unwrap();
+    assert_eq!(vias.len(), 1);
+    assert_eq!(vias[0]["kind"], "through");
+    assert_eq!(vias[0]["layers"], json!(["F.Cu", "B.Cu"]));
+}
+
+/// @relation(RK-020, RK-022, scope=function)
+#[test]
+fn via_type_follows_its_cost() {
+    // RK-022: Jeder Via-Typ hat eigene Kosten. RK-020: Ohne Angabe sind
+    // die anderen Typen teurer, das durchgehende Via gewinnt.
+    let mut b = inner_board();
+    b["rules"]["allow_blind_buried_vias"] = json!(true);
+    b["rules"]["allow_microvias"] = json!(true);
+    b["classes"][0]["microvia_diameter"] = json!(300_000);
+    b["classes"][0]["microvia_drill"] = json!(100_000);
+    let kind = |options: Value| {
+        let (result, _) = route_with(&b, &["A"], options, None);
+        assert_eq!(result["nets"][0]["complete"], true, "{result}");
+        let vias = result["vias"].as_array().unwrap();
+        assert_eq!(vias.len(), 1);
+        assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+        vias[0].clone()
+    };
+    assert_eq!(kind(json!({}))["kind"], "through");
+    let blind = kind(json!({"vias": {"blind_cost": 1_000_000}}));
+    assert_eq!(blind["kind"], "blind");
+    assert_eq!(blind["layers"], json!(["F.Cu", "In1.Cu"]));
+    assert_eq!(blind["diameter"], VIA);
+    let micro = kind(json!({"vias": {"micro_cost": 1_000_000}}));
+    assert_eq!(micro["kind"], "micro");
+    assert_eq!(micro["layers"], json!(["F.Cu", "In1.Cu"]));
+    assert_eq!(micro["diameter"], 300_000);
+    assert_eq!(micro["drill"], 100_000);
+    // Bei gleichen Kosten bleibt es bei der Reihenfolge: durchgehend zuerst.
+    let even =
+        json!({"vias": {"cost": 3_000_000, "blind_cost": 3_000_000, "micro_cost": 3_000_000}});
+    assert_eq!(kind(even)["kind"], "through");
+}
+
+/// @relation(RK-020, RK-021, scope=function)
+#[test]
+fn microvia_joins_only_neighbouring_layers() {
+    // Das Ziel liegt zwei Lagen tiefer: Ein Microvia allein reicht nicht.
+    let mut b = inner_board();
+    b["pads"][1] = pad("R2.1", "A", 10 * MM, 0, "In2.Cu");
+    b["rules"]["allow_microvias"] = json!(true);
+    b["classes"][0]["microvia_diameter"] = json!(300_000);
+    b["classes"][0]["microvia_drill"] = json!(100_000);
+    let (result, _) = route_with(&b, &["A"], json!({"vias": {"micro_cost": 4_000_000}}), None);
+    assert_eq!(result["nets"][0]["complete"], true, "{result}");
+    let vias = result["vias"].as_array().unwrap();
+    assert_eq!(vias.len(), 1);
+    assert_eq!(vias[0]["kind"], "through");
+    // Zwei Microvias nacheinander sind billiger als ein durchgehendes Via.
+    let (result, _) = route_with(&b, &["A"], json!({"vias": {"micro_cost": 1_000_000}}), None);
+    let kinds: Vec<&str> = result["vias"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|via| via["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["micro", "micro"], "{result}");
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+}
+
+/// @relation(RK-020, RK-021, scope=function)
+#[test]
+fn blind_via_fits_where_a_through_via_does_not() {
+    // Die unterste Lage ist voll mit fremdem Kupfer: Ein durchgehendes Via
+    // passt nirgends. Erlaubt die Platine Vias über einen Teil der Lagen,
+    // nimmt der Kern eines, auch wenn es mehr kostet.
+    let mut b = inner_board();
+    let mut wide = track("t1", "B", "B.Cu", (-3 * MM, 0), (13 * MM, 0));
+    wide["width"] = json!(12 * MM);
+    b["tracks"] = json!([wide]);
+    b["outline"] = json!([{"points": [[-4 * MM, -5 * MM], [14 * MM, -5 * MM], [14 * MM, 5 * MM],
+                                      [-4 * MM, 5 * MM], [-4 * MM, -5 * MM]], "width": 0}]);
+    let result = route(&b, &["A"]);
+    assert_eq!(result["nets"][0]["complete"], false);
+    b["rules"]["allow_blind_buried_vias"] = json!(true);
+    let result = route(&b, &["A"]);
+    assert_eq!(result["nets"][0]["complete"], true, "{result}");
+    assert_eq!(result["vias"][0]["kind"], "blind");
+    assert_eq!(result["vias"][0]["layers"], json!(["F.Cu", "In1.Cu"]));
+}
+
+/// Zwei Wände zwischen den Pads von A: oben eine Leiterbahn von P, unten
+/// eine von B. Außen herum ist kein Platz.
+fn two_walls() -> Value {
+    let mut b = board(
+        &["F.Cu", "B.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.2", "A", 10 * MM, 0, "F.Cu"),
+            pad("C1.1", "P", 5 * MM, -5 * MM, "F.Cu"),
+            pad("C1.2", "P", 5 * MM, 5 * MM, "F.Cu"),
+            pad("C2.1", "B", 5 * MM, -5 * MM, "B.Cu"),
+            pad("C2.2", "B", 5 * MM, 5 * MM, "B.Cu"),
+        ],
+        vec![
+            track("t1", "P", "F.Cu", (5 * MM, -5 * MM), (5 * MM, 5 * MM)),
+            track("t2", "B", "B.Cu", (5 * MM, -5 * MM), (5 * MM, 5 * MM)),
+        ],
+    );
+    b["outline"] = json!([{"points": [[-MM, -6 * MM], [11 * MM, -6 * MM], [11 * MM, 6 * MM],
+                                      [-MM, 6 * MM], [-MM, -6 * MM]], "width": 0}]);
+    b
+}
+
+/// @relation(RK-042, scope=function)
+#[test]
+fn net_with_priority_is_dissolved_last() {
+    // RK-042: Ohne Vorrang weicht die Leiterbahn von P, das spart zwei Vias.
+    let b = two_walls();
+    let options = json!({"level": "dissolve", "shove_depth": 0});
+    let (result, _) = route_with(&b, &["A"], options, None);
+    assert_eq!(result["nets"][0]["complete"], true, "{result}");
+    assert_eq!(result["removed_tracks"], json!(["t1"]));
+    // Mit Vorrang für P geht A lieber über die andere Lage.
+    let options = json!({"level": "dissolve", "shove_depth": 0, "priority_classes": ["Power"]});
+    let (result, _) = route_with(&b, &["A"], options, None);
+    assert_eq!(result["nets"][0]["complete"], true, "{result}");
+    assert_eq!(result["removed_tracks"], json!(["t2"]));
+    // Die Kosten sind einstellbar: Sind sie so niedrig wie bei den anderen
+    // Netzen, weicht wieder P.
+    let options = json!({"level": "dissolve", "shove_depth": 0, "priority_classes": ["Power"],
+                         "priority_rip_cost": 2_000_000});
+    let (result, _) = route_with(&b, &["A"], options, None);
+    assert_eq!(result["removed_tracks"], json!(["t1"]));
+}

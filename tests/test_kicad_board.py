@@ -186,7 +186,36 @@ def test_vorgaben_der_netzklasse():
     netclass = SimpleNamespace(name="Power", clearance=200_000, track_width=500_000, via_diameter=None, via_drill=0)
     assert kicad_board.netclass_to_model(netclass) == {
         "name": "Power", "clearance": 200_000, "track_width": 500_000, "via_diameter": None, "via_drill": None,
+        "microvia_diameter": None, "microvia_drill": None,
     }
+    # RK-020: Maße des Microvias.
+    netclass.microvia_diameter, netclass.microvia_drill = 300_000, 100_000
+    model = kicad_board.netclass_to_model(netclass)
+    assert (model["microvia_diameter"], model["microvia_drill"]) == (300_000, 100_000)
+
+
+def test_erlaubte_via_typen_aus_der_projektdatei():
+    """@relation(RK-020, scope=function)"""
+    rules = kicad_board.rules_from_project(None)
+    assert (rules["allow_blind_buried_vias"], rules["allow_microvias"]) == (False, False)
+    project = {"board": {"design_settings": {"rules": {
+        "allow_blind_buried_vias": True, "allow_microvias": "ja", "min_microvia_diameter": 0.2,
+    }}}}
+    rules = kicad_board.rules_from_project(project)
+    assert rules["allow_blind_buried_vias"] is True
+    # Was kein Wahrheitswert ist, erlaubt nichts.
+    assert rules["allow_microvias"] is False
+    assert rules["min_microvia_diameter"] == 200_000
+    # Die Maße der Microvias stehen nur in der Projektdatei.
+    project = {"net_settings": {"classes": [
+        {"name": "Default", "microvia_diameter": 0.3, "microvia_drill": 0.1},
+        {"name": "Power", "microvia_diameter": 0, "microvia_drill": "x"},
+        {"microvia_diameter": 0.3},
+    ]}}
+    assert kicad_board.microvias_from_project(project) == {
+        "Default": {"microvia_diameter": 300_000, "microvia_drill": 100_000},
+    }
+    assert kicad_board.microvias_from_project(None) == {}
 
 
 def test_text_auf_kupfer_wird_zum_hindernis():

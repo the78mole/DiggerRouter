@@ -216,6 +216,8 @@ def netclass_to_model(netclass: Any) -> dict:
         "track_width": _nm(netclass.track_width),
         "via_diameter": _nm(netclass.via_diameter),
         "via_drill": _nm(netclass.via_drill),
+        "microvia_diameter": _nm(getattr(netclass, "microvia_diameter", None)),
+        "microvia_drill": _nm(getattr(netclass, "microvia_drill", None)),
     }
 
 
@@ -228,6 +230,9 @@ DEFAULT_RULES = {
     "min_hole_clearance": 250_000,
     "min_track_width": 0,
     "min_via_diameter": 0,
+    "min_microvia_diameter": 0,
+    "allow_blind_buried_vias": False,
+    "allow_microvias": False,
 }
 
 
@@ -237,7 +242,11 @@ def rules_from_project(project: dict | None) -> dict:
     found = (((project or {}).get("board") or {}).get("design_settings") or {}).get("rules") or {}
     for key in rules:
         value = found.get(key)
-        if isinstance(value, (int, float)) and value >= 0:
+        if isinstance(rules[key], bool):
+            # Welche Via-Typen die Platine erlaubt (RK-020).
+            if isinstance(value, bool):
+                rules[key] = value
+        elif isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
             rules[key] = round(value * 1_000_000)  # Millimeter in der Datei
     return rules
 
@@ -246,12 +255,12 @@ class ProjectFileError(Exception):
     """Die Projektdatei ist da, lässt sich aber nicht lesen."""
 
 
-def read_rules(board: Any) -> dict:
-    """Vorgaben der Platine aus der Projektdatei.
+def read_project(board: Any) -> dict | None:
+    """Inhalt der Projektdatei, ``None`` ohne Projektdatei.
 
-    Ohne Projektdatei gelten die Vorgaben von KiCad. Eine Projektdatei, die
-    sich nicht lesen lässt, ist ein Fehler: Sonst routete das Plugin mit
-    schwächeren Vorgaben, als der Nutzer eingestellt hat.
+    Eine Projektdatei, die sich nicht lesen lässt, ist ein Fehler: Sonst
+    routete das Plugin mit schwächeren Vorgaben, als der Nutzer eingestellt
+    hat.
     """
     import json
     from pathlib import Path
@@ -260,14 +269,42 @@ def read_rules(board: Any) -> dict:
         project = board.get_project()
         path = Path(project.path) / f"{project.name}.kicad_pro"
     except Exception:  # noqa: BLE001 - Platine ohne Projekt
-        return rules_from_project(None)
+        return None
     if not path.is_file():
-        return rules_from_project(None)
+        return None
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise ProjectFileError(f"Die Projektdatei {path} lässt sich nicht lesen: {error}") from error
-    return rules_from_project(data if isinstance(data, dict) else None)
+    return data if isinstance(data, dict) else None
+
+
+def read_rules(board: Any) -> dict:
+    """Vorgaben der Platine aus der Projektdatei, ohne sie die Vorgaben von KiCad."""
+    return rules_from_project(read_project(board))
+
+
+def microvias_from_project(project: dict | None) -> dict[str, dict]:
+    """Maße der Microvias je Netzklasse aus dem Inhalt einer ``.kicad_pro``-Datei.
+
+    Die IPC-API nennt sie nicht (KiCad 10.0.8), sie stehen nur in der
+    Projektdatei, in Millimetern.
+
+    @relation(RK-020, scope=function)
+    """
+    classes = ((project or {}).get("net_settings") or {}).get("classes") or []
+    found: dict[str, dict] = {}
+    for entry in classes if isinstance(classes, list) else []:
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+            continue
+        sizes = {}
+        for key in ("microvia_diameter", "microvia_drill"):
+            value = entry.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+                sizes[key] = round(value * 1_000_000)
+        if sizes:
+            found[entry["name"]] = sizes
+    return found
 
 
 def project_classes(board: Any) -> list:
@@ -372,6 +409,13 @@ def read_board(board: Any) -> dict:
     for netclass in [*classes.values(), *project_classes(board)]:
         if netclass.name not in class_models:
             class_models[netclass.name] = netclass_to_model(netclass)
+    project = read_project(board)
+    for name, sizes in microvias_from_project(project).items():
+        if name in class_models:
+            for key, value in sizes.items():
+                # Was die IPC-API nennt, geht vor.
+                if class_models[name].get(key) is None:
+                    class_models[name][key] = value
 
     pads = list(board.get_pads())
     shapes: dict[str, list[dict]] = {pad.id.value: [] for pad in pads}
@@ -496,7 +540,7 @@ def read_board(board: Any) -> dict:
 
     return {
         "layers": [{"name": name} for _, name in layers],
-        "rules": read_rules(board),
+        "rules": rules_from_project(project),
         "classes": list(class_models.values()),
         "outline": outline,
         "nets": net_models,
