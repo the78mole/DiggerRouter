@@ -845,7 +845,7 @@ def test_aufgeloestes_netz_steht_in_der_rueckmeldung():
     # Der Text behauptet nicht, das aufgelöste Kupfer liege wieder.
     assert "Dafür 2 vorhandene Elemente von FERTIG entfernt und die Netze neu geroutet." in text
     assert "neu verlegt" not in text
-    assert "Aufgelöst und nicht wieder vollständig verbunden: FERTIG." in text
+    assert "neu geroutet. Aufgelöst und nicht wieder vollständig verbunden: FERTIG." in text
     assert "U1.3 – U2.4" in actions.open_connections([*result.incomplete, *result.reopened])
 
 
@@ -880,3 +880,46 @@ def test_rueckfrage_behaelt_die_stufe_aufloesen():
         unlock=lambda count: True,
     )
     assert seen[1] == {"level": "dissolve", "shove_locked": True}
+
+
+def test_einstellungsverzeichnis_auch_mit_kicad_9():
+    """@relation(ARCH-007, scope=function)"""
+    # ARCH-007: KiCad 9 weist die Kennung mit Punkten ab und nimmt nur
+    # Namen ohne Punkt an. Das Verzeichnis ergibt sich dann aus dem Nachbarn.
+    from diggerrouter.kicad_backend import settings_path_from
+
+    def kicad_10(identifier):
+        return f"/home/u/.config/kicad/10.0/plugins/{identifier}"
+
+    def kicad_9(identifier):
+        if "." in identifier:
+            raise RuntimeError("plugin identifier is invalid")
+        return f"/home/u/.config/kicad/9.0/plugins/{identifier}"
+
+    def offline(identifier):
+        raise RuntimeError("keine Verbindung")
+
+    assert settings_path_from(kicad_10, "com.example.plugin") == "/home/u/.config/kicad/10.0/plugins/com.example.plugin"
+    assert settings_path_from(kicad_9, "com.example.plugin") == "/home/u/.config/kicad/9.0/plugins/com.example.plugin"
+    assert settings_path_from(offline, "com.example.plugin") is None
+    # Antwortet KiCad nicht, fragt das Plugin kein zweites Mal.
+    asked = []
+
+    def silent(identifier):
+        asked.append(identifier)
+        raise TimeoutError("timed out")
+
+    assert settings_path_from(silent, "com.example.plugin") is None
+    assert asked == ["com.example.plugin"]
+
+
+def test_ausgaben_zeigt_kicad_erst_ab_10_0_1():
+    """@relation(ARCH-007, scope=function)"""
+    # ARCH-007: Davor braucht es ein eigenes Fenster.
+    from diggerrouter.kicad_backend import shows_plugin_output
+
+    assert not shows_plugin_output((9, 0, 9))
+    assert not shows_plugin_output((10, 0, 0))
+    assert shows_plugin_output((10, 0, 1))
+    assert shows_plugin_output((11, 0, 0))
+    assert not shows_plugin_output(None)
