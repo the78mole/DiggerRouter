@@ -95,7 +95,14 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
 
 
 def main() -> int:
-    from diggerrouter.kicad_backend import BackendBusy, BackendNoBoard, BackendUnavailable, KiCadBackend
+    from diggerrouter.kicad_backend import (
+        BackendBusy,
+        BackendNoBoard,
+        BackendUnavailable,
+        KiCadBackend,
+        kicad_version,
+        shows_plugin_output,
+    )
 
     problem = wx_problem()
     app = None
@@ -176,8 +183,13 @@ def main() -> int:
         say(text)
     else:
         # Die neuen Leiterbahnen sieht der Nutzer im PCB-Editor. Der Text
-        # steht in den Meldungen von KiCad.
-        print("\n".join(part for part in (text, hint) if part))
+        # steht in den Meldungen von KiCad. Vor 10.0.1 zeigt KiCad sie nicht:
+        # Dort käme der Hinweis zu den Kupferflächen sonst nicht an.
+        message = "\n".join(part for part in (text, hint) if part)
+        if hint and not shows_plugin_output(kicad_version()):
+            say(message)
+        else:
+            print(message)
     return 0
 
 

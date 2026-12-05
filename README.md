@@ -16,11 +16,11 @@ Signale.
 Das Plugin besteht aus einem Python-Teil, der über die IPC-API von KiCad
 (`kicad-python`) mit dem PCB-Editor spricht, und einem Routing-Kern in Rust.
 
-Das Projekt steht am Anfang. Das Plugin lässt sich installieren, routet aber
-noch nicht. Es liest die Platine und berechnet für jedes Netz den
-Routing-Stand: wie viele Endpunkte verbunden sind, die minimale und die
-geroutete Länge. Die einzige Aktion zeigt die Versionen, prüft den Routing-Kern
-und zählt die Netze je Routing-Stand.
+Das Projekt steht am Anfang. Das Plugin zeigt für jedes Netz den
+Routing-Stand, routet ausgewählte Netze und löst sie wieder auf. Vorhandenes
+Kupfer anderer Netze bleibt liegen, weicht aus oder wird neu geroutet, je
+nach gewählter Eingriffstiefe. Entwickelt und geprüft wird vor allem mit
+KiCad 10, das Plugin läuft auch mit [KiCad 9](#kicad-9).
 
 ## Installation in KiCad
 
@@ -45,6 +45,25 @@ der Werkzeugleiste des PCB-Editors erscheint erst danach.
 Das Paket enthält den Routing-Kern für Linux (x86_64, aarch64), Windows
 (x86_64) und macOS (Intel und Apple Silicon). Das Plugin wählt beim Start das
 passende Programm.
+
+## KiCad 9
+
+Geprüft mit KiCad 9.0.9 auf der Beispielplatine `pic_programmer`: Routen,
+Schieben, Auflösen, die Signalliste und alle drei Knöpfe arbeiten wie mit
+KiCad 10.
+
+![Signalliste in KiCad 9](docs/kicad9-signalliste.png)
+
+Drei Dinge sind anders:
+
+- KiCad 9 zeigt nicht, was eine Aktion ausgibt. Die Aktion "DiggerRouter"
+  zeigt Versionen und Routing-Stand deshalb in einem Fenster, und "Ausgewähltes
+  Netz routen" meldet einen Hinweis zu Kupferflächen in einem Fenster. Nach
+  einem Lauf ohne Hinweis erscheinen nur die neuen Leiterbahnen.
+- Als nicht verbunden gelten Pads nur über ihr Netz (`unconnected-...`). Die
+  Markierung am Pin des Symbols liefert die IPC-API erst ab KiCad 10.0.7.
+- Die IPC-API von KiCad 9 weist die Kennung des Plugins bei der Frage nach
+  dem Verzeichnis für Einstellungen ab. Das Plugin ermittelt es dann selbst.
 
 ## Aufbau
 

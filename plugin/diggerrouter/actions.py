@@ -486,6 +486,12 @@ def route_summary(result: RouteResult, display: Callable[[str], str] = str) -> s
         return f"{early}Es wurde nichts verlegt, die Platine ist wie vor dem Routen.{skipped}"
     if result.discarded:
         undo = f" {_count(result.discarded, 'Element', 'Elemente')} verworfen.{undo}"
+    if result.reopened:
+        names = ", ".join(display(net["name"]) for net in result.reopened[:5])
+        names += " …" if len(result.reopened) > 5 else ""
+        undo = (
+            f" Aufgelöst und nicht wieder vollständig verbunden: {names}.{undo}"
+        )
     if result.moved:
         names = ", ".join(display(name) for name in result.shoved[:5]) + (" …" if len(result.shoved) > 5 else "")
         moved = _count(result.moved, "vorhandenes Element", "vorhandene Elemente")
@@ -493,12 +499,6 @@ def route_summary(result: RouteResult, display: Callable[[str], str] = str) -> s
         # nur von dem, was verdrängt und sofort neu verlegt ist (RTE-031).
         done = "entfernt und die Netze neu geroutet" if result.dissolved else "neu verlegt"
         undo = f" Dafür {moved} von {names} {done}.{undo}"
-    if result.reopened:
-        names = ", ".join(display(net["name"]) for net in result.reopened[:5])
-        names += " …" if len(result.reopened) > 5 else ""
-        undo = (
-            f" Aufgelöst und nicht wieder vollständig verbunden: {names}.{undo}"
-        )
     if result.locked_in_way:
         one = result.locked_in_way == 1
         undo += (

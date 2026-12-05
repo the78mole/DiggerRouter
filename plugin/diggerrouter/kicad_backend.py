@@ -197,11 +197,52 @@ class KiCadBackend:
         return actions.unfinished_nets(self.status())
 
 
+def settings_path_from(ask: Callable[[str], str], identifier: str) -> str | None:
+    """Verzeichnis für Einstellungen des Plugins, erfragt mit ``ask``.
+
+    KiCad 9 weist gerade die gültigen Kennungen (mit Punkten) als ungültig
+    ab und nimmt nur Namen ohne Punkt an. Dann nennt ein solcher Name das
+    Verzeichnis, in dem die Einstellungen aller Plugins liegen (ARCH-007).
+    """
+    try:
+        return ask(identifier)
+    except Exception:  # noqa: BLE001 - zweiter Versuch folgt
+        pass
+    try:
+        probe = "diggerrouter"
+        path = Path(ask(probe))
+    except Exception:  # noqa: BLE001 - ohne Pfad gelten die Vorgaben
+        return None
+    return str(path.parent / identifier) if path.name == probe else None
+
+
 def plugin_settings_path() -> str | None:
     """Verzeichnis für Einstellungen des Plugins, wie KiCad es nennt."""
     try:
         from kipy import KiCad
 
-        return KiCad(timeout_ms=3000).get_plugin_settings_path(IDENTIFIER)
+        kicad = KiCad(timeout_ms=3000)
     except Exception:  # noqa: BLE001 - ohne Pfad gelten die Vorgaben
+        return None
+    return settings_path_from(kicad.get_plugin_settings_path, IDENTIFIER)
+
+
+def shows_plugin_output(version: tuple[int, int, int] | None) -> bool:
+    """Zeigt diese Version von KiCad, was eine Aktion ausgibt?
+
+    Ab 10.0.1 stehen die Ausgaben in den Meldungen von KiCad. Davor sieht
+    der Nutzer sie nicht, auch nicht mit KiCad 9 (ARCH-007). Ohne bekannte
+    Version gilt das Neue.
+    """
+    return version is None or version >= (10, 0, 1)
+
+
+def kicad_version() -> tuple[int, int, int] | None:
+    """Version des laufenden KiCad oder ``None``, wenn sie nicht zu erfahren ist."""
+    try:
+        from kipy import KiCad
+
+        version = KiCad(timeout_ms=3000).get_version()
+        return int(version.major), int(version.minor), int(version.patch)
+    except Exception:  # noqa: BLE001 - ohne Version gelten die Vorgaben
         return None
