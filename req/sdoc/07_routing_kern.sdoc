@@ -462,7 +462,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: e73a06ba050e4d7989a3f955c4dd98c9
 UID: RK-025
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Keine Vias ohne Funktion
 STATEMENT: >>>
@@ -901,7 +901,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 5f2ef50690124021af75297d2ea3862e
 UID: RK-057
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Nachoptimierung
 STATEMENT: >>>
@@ -917,7 +917,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 47697dcdefc64fef9ee0770563f465fe
 UID: RK-058
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Kupferreste entfernen
 STATEMENT: >>>

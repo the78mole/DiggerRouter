@@ -192,7 +192,8 @@ def apply_choice(solved: dict, choice: str) -> int:
 
 def progress_text(event: dict, display: Callable[[str], str] = str) -> str:
     """Stand eines laufenden Routens in einer Zeile (SIG-006)."""
-    text = f"Route {display(event['net'])}"
+    # Nach dem Routen verbessert der Kern das Ergebnis (RK-057).
+    text = f"{'Verbessere' if event.get('optimizing') else 'Route'} {display(event['net'])}"
     if event.get("total", 1) > 1:
         text += f" ({event['complete']} von {event['total']} Netzen fertig)"
     if event.get("pass", 1) > 1:

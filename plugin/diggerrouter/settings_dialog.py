@@ -106,11 +106,13 @@ class SettingsDialog(wx.Dialog):
         # -- Netzklassen ----------------------------------------------
         class_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Netzklassen")
         box = class_box.GetStaticBox()
-        grid = wx.FlexGridSizer(cols=4, vgap=self.FromDIP(4), hgap=2 * gap)
-        for title in ("Netzklasse", "zuerst routen", "nicht routen", "Winkel"):
+        grid = wx.FlexGridSizer(cols=5, vgap=self.FromDIP(4), hgap=2 * gap)
+        for title in ("Netzklasse", "zuerst routen", "nicht routen", "straffen", "Winkel"):
             grid.Add(wx.StaticText(box, label=title))
         self.priority: dict[str, wx.CheckBox] = {}
         self.exclude: dict[str, wx.CheckBox] = {}
+        #: Der Kern strafft die Leiterbahnen der Klasse (RK-056).
+        self.tighten: dict[str, wx.CheckBox] = {}
         self.class_angles: dict[str, wx.Choice] = {}
         for name in self._classes:
             grid.Add(wx.StaticText(box, label=name), 0, wx.ALIGN_CENTER_VERTICAL)
@@ -119,6 +121,13 @@ class SettingsDialog(wx.Dialog):
             exclude.SetToolTip("Netze dieser Klasse fasst der Kern nicht an.")
             grid.Add(priority, 0, wx.ALIGN_CENTER_HORIZONTAL)
             grid.Add(exclude, 0, wx.ALIGN_CENTER_HORIZONTAL)
+            tighten = wx.CheckBox(box)
+            tighten.SetToolTip(
+                "Der Kern entfernt unnötige Knicke aus den Leiterbahnen dieser Klasse. "
+                "Ohne Haken bleiben sie, wie die Suche sie gefunden hat."
+            )
+            grid.Add(tighten, 0, wx.ALIGN_CENTER_HORIZONTAL)
+            self.tighten[name] = tighten
             angles = wx.Choice(box, choices=["wie Vorgabe", *(label for _, label in ANGLES)])
             angles.SetToolTip("Winkel der Leiterbahnen für die Netze dieser Klasse.")
             grid.Add(angles)
@@ -199,9 +208,17 @@ class SettingsDialog(wx.Dialog):
         )
         self.time_limit.SetDigits(1)
         self.time_limit.SetToolTip("Danach endet das Routen mit dem Stand, den es erreicht hat.")
+        self.optimize = wx.SpinCtrl(
+            box, min=0, max=routing_options.OPTIMIZE_PASSES_MAX, initial=routing_options.OPTIMIZE_PASSES_DEFAULT
+        )
+        self.optimize.SetToolTip(
+            "Nach dem Routen legt der Kern jede Verbindung noch einmal, wo sie kürzer oder mit weniger Vias "
+            "an ihr Netz anschließt. Ein Durchgang dauert ein- bis zweimal so lange wie das Routen selbst, 0 schaltet das ab."
+        )
         for label, control in (
             ("Größte Zahl von Durchgängen:", self.max_passes),
             ("Durchgänge ohne Fortschritt:", self.stagnation),
+            ("Durchgänge der Nachoptimierung:", self.optimize),
             ("Zeitlimit in Minuten:", self.time_limit),
         ):
             grid.Add(wx.StaticText(box, label=label), 0, wx.ALIGN_CENTER_VERTICAL)
@@ -267,6 +284,7 @@ class SettingsDialog(wx.Dialog):
         for name in self._classes:
             self.priority[name].SetValue(name in options.priority_classes)
             self.exclude[name].SetValue(name in options.exclude_classes)
+            self.tighten[name].SetValue(name not in options.loose_classes)
             chosen = options.class_angles.get(name)
             self.class_angles[name].SetSelection(angles.index(chosen) + 1 if chosen in angles else 0)
         self._net_angles = dict(options.net_angles)
@@ -290,6 +308,7 @@ class SettingsDialog(wx.Dialog):
                 factor.SetValue(routing_options.ZONE_COST_DEFAULT)
         self.max_passes.SetValue(options.max_passes)
         self.stagnation.SetValue(options.stagnation_passes)
+        self.optimize.SetValue(options.optimize_passes)
         self.time_limit.SetValue(options.time_limit_min)
         self._enable()
         self._show_hint()
@@ -301,6 +320,7 @@ class SettingsDialog(wx.Dialog):
         for name in self._classes:
             # Eine ausgeschlossene Klasse kann keinen Vorrang haben.
             self.priority[name].Enable(not self.exclude[name].GetValue())
+            self.tighten[name].Enable(not self.exclude[name].GetValue())
         for mode, factor in self.zone_rows.values():
             factor.Enable(mode.GetStringSelection() == "Kostenfaktor")
 
@@ -388,6 +408,9 @@ class SettingsDialog(wx.Dialog):
             via_in_pad=self.via_in_pad.GetValue(),
             exclude_classes=classes(self.exclude, self._initial.exclude_classes),
             priority_classes=classes(self.priority, self._initial.priority_classes, skip=self.exclude),
+            loose_classes=[name for name in self._initial.loose_classes if name not in self._classes]
+            + [name for name in self._classes if not self.tighten[name].GetValue()],
+            optimize_passes=self.optimize.GetValue(),
             max_passes=self.max_passes.GetValue(),
             stagnation_passes=self.stagnation.GetValue(),
             time_limit_min=round(self.time_limit.GetValue(), 1),
