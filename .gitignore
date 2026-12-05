@@ -17,5 +17,6 @@ __pycache__/
 # Testberichte, Coverage und die Seite für GitHub Pages
 /reports/
 /site/
+/site.tmp/
 .coverage
 .coverage.*

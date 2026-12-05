@@ -124,6 +124,22 @@ def test_testbericht_zeigt_fehlschlaege_und_fehlende_laeufe(repo: Path) -> None:
     assert 'href="tests/"' in index
 
 
+def test_abgeschnittene_junit_datei_gilt_als_fehlend(repo: Path) -> None:
+    junit = repo / "junit.xml"
+    junit.write_text(JUNIT[:120], encoding="utf-8")
+    out = build(repo, "--junit", f"Lauf A={junit}")
+    tests = json.loads((out / "metrics.json").read_text(encoding="utf-8"))["tests"]
+    assert tests["missing"] == ["Lauf A"]
+
+
+def test_gescheiterter_bau_laesst_die_alte_seite_stehen(repo: Path) -> None:
+    out = build(repo)
+    (repo / "export" / "index.html").unlink()
+    with pytest.raises(SystemExit):
+        build(repo)
+    assert (out / "index.html").is_file()
+
+
 def test_kachel_ohne_coverage_verlinkt_nicht(repo: Path) -> None:
     index = (build(repo) / "index.html").read_text(encoding="utf-8")
     assert "Keine Coverage in diesem Lauf." in index

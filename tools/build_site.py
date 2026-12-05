@@ -33,10 +33,11 @@ import json
 import re
 import shutil
 import sys
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+
+from defusedxml import ElementTree
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO_URL = "https://github.com/the78mole/DiggerRouter"
@@ -166,8 +167,14 @@ def read_junit(title: str, path: Path) -> TestSuite:
     """Liest eine JUnit-Datei von pytest oder cargo-nextest."""
     if not path.is_file():
         return TestSuite(title, missing=True)
+    try:
+        root = ElementTree.parse(path).getroot()
+    except (ElementTree.ParseError, ValueError):
+        # Abgeschnittene Datei, weil der Testlauf abgebrochen ist. Die Seite
+        # zeigt den Lauf dann als fehlend, statt gar nicht zu erscheinen.
+        return TestSuite(title, missing=True)
     suite = TestSuite(title)
-    for case in ET.parse(path).getroot().iter("testcase"):
+    for case in root.iter("testcase"):
         outcome, detail = "passed", ""
         for child in case:
             if child.tag in ("failure", "error"):
@@ -587,13 +594,16 @@ def copy_tree(source: Path | None, target: Path) -> bool:
 
 
 def build(args: argparse.Namespace) -> dict:
-    out: Path = args.out
+    if not (args.strictdoc / "index.html").is_file():
+        raise SystemExit(f"Kein Export von StrictDoc in {args.strictdoc}")
+    # Erst in ein Nachbarverzeichnis bauen. Scheitert der Bau, bleibt eine
+    # vorhandene Seite stehen.
+    target: Path = args.out
+    out = target.with_name(target.name + ".tmp")
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
 
-    if not (args.strictdoc / "index.html").is_file():
-        raise SystemExit(f"Kein Export von StrictDoc in {args.strictdoc}")
     shutil.copytree(args.strictdoc, out / "anforderungen")
     for old in sorted(args.strictdoc.glob("*.html")):
         if old.name != "index.html":
@@ -631,6 +641,9 @@ def build(args: argparse.Namespace) -> dict:
     (out / "metrics.json").write_text(
         json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+    if target.exists():
+        shutil.rmtree(target)
+    out.rename(target)
     return metrics
 
 

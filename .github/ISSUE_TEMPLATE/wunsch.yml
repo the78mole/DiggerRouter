@@ -6,7 +6,7 @@ body:
     attributes:
       value: >-
         Schau bitte zuerst in die
-        [Anforderungen](https://the78mole.github.io/DiggerRouter/). Vielleicht
+        [Anforderungen](https://the78mole.github.io/DiggerRouter/anforderungen/). Vielleicht
         ist dein Wunsch dort schon geplant.
   - type: textarea
     id: ziel

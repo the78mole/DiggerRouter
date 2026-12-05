@@ -403,7 +403,9 @@ pip install -r requirements-dev.txt
 pytest tests
 cargo test
 
-# Wie im Workflow, mit Coverage (braucht cargo-llvm-cov und cargo-nextest)
+# Wie im Workflow, mit Coverage
+cargo install --locked cargo-llvm-cov cargo-nextest
+rustup component add llvm-tools-preview
 cargo llvm-cov nextest --profile ci --html
 coverage run -m pytest tests && coverage combine && coverage html
 

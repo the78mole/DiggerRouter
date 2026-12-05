@@ -94,7 +94,11 @@ jobs:
       - name: Python-Tests
         # Die Tests des Protokolls starten den gebauten Kern. Fehlt er, schlagen
         # sie im Workflow fehl, statt übersprungen zu werden.
-        run: coverage run -m pytest tests --junitxml=reports/python.xml
+        # Die Tests des Fensters laufen weiter unten mit wxPython. Hier würden
+        # sie nur als übersprungen im Testbericht stehen.
+        run: >
+          coverage run -m pytest tests --ignore=tests/test_signal_window.py
+          --junitxml=reports/python.xml
       - name: wxPython der Distribution für die Tests des Fensters
         # Für Linux gibt es wxPython nicht auf PyPI. Die Tests des Fensters
         # laufen deshalb mit dem Python der Distribution, so wie das Plugin
@@ -121,6 +125,8 @@ jobs:
           name: testberichte
           path: reports
           if-no-files-found: warn
+          # Ein erneuter Lauf ersetzt die Berichte des vorigen Versuchs.
+          overwrite: true
 
   core:
     name: Routing-Kern (${{ matrix.platform }})
@@ -300,6 +306,10 @@ jobs:
         with:
           name: testberichte
           path: reports
+      - name: Werkzeuge installieren
+        # Nur das Paket, das die Seite braucht, in der Version aus
+        # requirements-dev.txt.
+        run: pip install "$(grep '^defusedxml==' requirements-dev.txt)"
       - name: Seite bauen
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -318,6 +328,7 @@ jobs:
           name: seite
           path: site
           if-no-files-found: error
+          overwrite: true
 
   release:
     name: Release
