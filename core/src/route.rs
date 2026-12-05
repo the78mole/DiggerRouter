@@ -1864,6 +1864,8 @@ struct Node {
     cost: u64,
     parent: Key,
     closed: bool,
+    /// Das letzte Via auf dem Weg hierher.
+    via: Option<(i64, i64)>,
 }
 
 /// Eine Linie, auf der eine Leiterbahn laufen kann.
@@ -2249,6 +2251,7 @@ impl<'a> Search<'a> {
                         cost: 0,
                         parent: k,
                         closed: false,
+                        via: None,
                     },
                 );
                 heap.push(Reverse((self.heuristic(source.at, layer), u64::MAX, k)));
@@ -2266,6 +2269,7 @@ impl<'a> Search<'a> {
             }
             node.closed = true;
             let cost = node.cost;
+            let last_via = node.via;
             let p = Pt::new(current.0, current.1);
             let layer = (current.2 >> 4) as usize;
             let by_via = (current.2 & 15) as u8 == VIA_DIR;
@@ -2298,6 +2302,22 @@ impl<'a> Search<'a> {
             }
 
             let c = coords(p);
+            // Zwei Vias desselben Wegs halten den Abstand von Bohrung zu
+            // Bohrung (RK-023): Die Suche kennt das frühere noch nicht als
+            // Hindernis, deshalb merkt sich jeder Knoten das letzte Via.
+            let max_drill = self
+                .params
+                .via_types
+                .iter()
+                .flatten()
+                .map(|via| via.drill)
+                .max()
+                .unwrap_or(0);
+            let reach = (self.world.hole_to_hole + MARGIN + max_drill) as i128;
+            let near_own_via = last_via.is_some_and(|(x, y)| {
+                let (dx, dy) = ((x - p.x) as i128, (y - p.y) as i128);
+                dx * dx + dy * dy < reach * reach
+            });
             let mut relax = |this: &Self, next: Key, q: Pt, l: usize, total: u64| {
                 let better = nodes.get(&next).is_none_or(|n| total < n.cost);
                 if better {
@@ -2307,6 +2327,11 @@ impl<'a> Search<'a> {
                             cost: total,
                             parent: current,
                             closed: false,
+                            via: if next.2 >> 4 == current.2 >> 4 {
+                                last_via
+                            } else {
+                                Some((p.x, p.y))
+                            },
                         },
                     );
                     heap.push(Reverse((
@@ -2399,7 +2424,7 @@ impl<'a> Search<'a> {
                 );
             }
             let free = leave == ANY || self.world.via_in_pad;
-            if allow_via && layer_count > 1 && free && !by_via {
+            if allow_via && layer_count > 1 && free && !by_via && !near_own_via {
                 let ghost = self.ghost_cost(None, p, p);
                 for other in 0..layer_count {
                     if other == layer {

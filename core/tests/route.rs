@@ -2885,7 +2885,7 @@ fn via_type_follows_its_cost() {
     assert_eq!(kind(even)["kind"], "through");
 }
 
-/// @relation(RK-020, RK-021, scope=function)
+/// @relation(RK-020, RK-021, RK-023, scope=function)
 #[test]
 fn microvia_joins_only_neighbouring_layers() {
     // Das Ziel liegt zwei Lagen tiefer: Ein Microvia allein reicht nicht.
@@ -2909,6 +2909,13 @@ fn microvia_joins_only_neighbouring_layers() {
         .collect();
     assert_eq!(kinds, ["micro", "micro"], "{result}");
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+    // RK-023: Die beiden Bohrungen halten den Abstand der Platine.
+    let at = |i: usize| {
+        let p = &result["vias"][i]["position"];
+        (p[0].as_i64().unwrap() as f64, p[1].as_i64().unwrap() as f64)
+    };
+    let gap = ((at(0).0 - at(1).0).powi(2) + (at(0).1 - at(1).1).powi(2)).sqrt();
+    assert!(gap >= 250_000.0 + 100_000.0, "{result}");
 }
 
 /// @relation(RK-020, RK-021, scope=function)
