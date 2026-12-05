@@ -483,7 +483,8 @@ def test_kaputte_einstellungen_stoeren_nicht(app, tmp_path):
 
 
 def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
-    """@relation(RK-056, RK-057, RK-091, RK-002, RK-022, RK-042, RK-036, scope=function)"""
+    """@relation(RK-056, RK-057, RK-091, RK-002, RK-022, RK-042, RK-036, RK-059, scope=function)"""
+    from diggerrouter import routing_options
     from diggerrouter.routing_options import LayerOption, RoutingOptions
     from diggerrouter.settings_dialog import SettingsDialog
 
@@ -556,7 +557,10 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         dialog.tighten["HS"].SetValue(True)
         dialog.tighten["Default"].SetValue(False)
         dialog.optimize.SetValue(0)
+        assert dialog.fallbacks.GetValue() == routing_options.FALLBACK_RUNS_MAX
+        dialog.fallbacks.SetValue(1)
         after = dialog.options()
+        assert after.fallback_runs == 1
         assert after.loose_classes == ["Alt", "Default"]
         assert after.optimize_passes == 0
         assert after.layers == {

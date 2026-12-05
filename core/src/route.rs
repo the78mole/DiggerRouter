@@ -74,6 +74,25 @@ const STOP_CHECK: usize = 4096;
 /// So weit um ein Hindernis bilden seine Linien Knoten der Suche.
 const LOCAL: i64 = 2_000_000;
 
+/// So weit muss eine Leiterbahn von einem Anschlusspunkt aus frei laufen
+/// können, damit die Richtung als Austritt zählt (RK-051): in Vielfachen
+/// von Breite plus Abstand.
+///
+/// @relation(RK-051, scope=function)
+const EXIT_REACH: i64 = 3;
+/// Gewicht der Länge einer Verbindung in der Reihenfolge, zu dem die Zahl
+/// der freien Austritte kommt (RK-051): Ein Netz mit einem Austritt kommt
+/// vor einem freien Netz, das weniger als halb so lang ist. Gemessen auf
+/// einer dichten Platine: Zählen die Austritte allein vor der Länge,
+/// bleibt deutlich mehr offen.
+///
+/// @relation(RK-051, scope=function)
+const EXIT_BASE: u64 = 4;
+/// Mehr freie Austritte unterscheidet die Reihenfolge nicht (RK-051).
+///
+/// @relation(RK-051, scope=function)
+const MAX_EXITS: u32 = 8;
+
 const NO_NET: u32 = u32::MAX;
 const NO_DIR: u8 = 8;
 /// Wie `NO_DIR`, aber der Punkt ist über ein Via erreicht: Von hier geht
@@ -271,6 +290,12 @@ pub struct Options {
     ///
     /// @relation(RTE-035, scope=function)
     pub shove_locked: bool,
+    /// So oft wiederholt der Kern das Routing höchstens mit einer
+    /// Ausweichstrategie, wenn Verbindungen offen bleiben (RK-059). 0 für
+    /// keine Wiederholung.
+    ///
+    /// @relation(RK-059, scope=function)
+    pub fallback_runs: u32,
 }
 
 /// Was der Kern mit vorhandenem Kupfer anderer Netze tun darf (RTE-030).
@@ -472,6 +497,7 @@ impl Default for Options {
             shove_depth: 3,
             fixed_classes: Vec::new(),
             shove_locked: false,
+            fallback_runs: FALLBACKS.len() as u32,
         }
     }
 }
@@ -481,6 +507,11 @@ impl Default for Options {
 /// @relation(SIG-006, scope=function)
 #[derive(Clone, Debug, Serialize)]
 pub struct Progress<'a> {
+    /// Nummer des Laufs, ab 1. Ab dem zweiten wiederholt der Kern das
+    /// Routing (RK-071, RK-059).
+    ///
+    /// @relation(RK-059, scope=function)
+    pub attempt: u32,
     /// Nummer des Durchgangs, ab 1.
     pub pass: u32,
     /// Das Netz, das der Kern jetzt routet.
@@ -513,6 +544,12 @@ pub struct RouteResult {
     ///
     /// @relation(RK-050, scope=function)
     pub passes: u32,
+    /// Zahl der Läufe: mehr als einer, wenn der Kern das Routing mit der
+    /// Stufe "auflösen" oder mit einer Ausweichstrategie wiederholt hat
+    /// (RK-059). Das Ergebnis ist das des besten Laufs.
+    ///
+    /// @relation(RK-059, scope=function)
+    pub attempts: u32,
     pub end: End,
     /// Das Netz, an dem der Kern arbeitete, als der Lauf vorzeitig endete,
     /// wenn es unvollständig geblieben ist (RTE-042).
@@ -4232,6 +4269,46 @@ impl<'a> Router<'a> {
 
     /// Verbindet die Gruppen des Netzes, soweit es in diesem Durchgang geht.
     /// Endet vorzeitig, wenn der Lauf enden soll.
+    /// Zahl der freien Austritte der engsten Gruppe des Netzes (RK-051):
+    /// Von jedem Anschlusspunkt aus zählt jede Lage und jede Richtung, in
+    /// der eine Leiterbahn des Netzes ein Stück weit frei laufen kann. Wo
+    /// wenig frei ist, gibt es wenige Ausweichmöglichkeiten.
+    ///
+    /// Gruppen mit einer Kupferfläche zählen nicht: Die Fläche ist von
+    /// überall zu erreichen.
+    ///
+    /// @relation(RK-051, scope=function)
+    fn exits(&self, job: &Job) -> u32 {
+        let p = job.params;
+        let reach = EXIT_REACH * (p.width + p.clearance);
+        let open = self.tune.open();
+        job.parts
+            .iter()
+            .filter(|part| !part.pads.is_empty() && part.areas.is_empty())
+            .map(|part| {
+                let mut free = 0;
+                for anchor in &part.anchors {
+                    let layers = anchor.layers & open;
+                    for layer in (0..32).filter(|l| layers >> l & 1 != 0) {
+                        for (k, &(dx, dy)) in DIRS.iter().enumerate() {
+                            let to = Pt::new(anchor.at.x + dx * reach, anchor.at.y + dy * reach);
+                            if anchor.dirs >> k & 1 != 0
+                                && !self.world.track_blocked(&p, layer, anchor.at, to)
+                            {
+                                free += 1;
+                            }
+                        }
+                    }
+                    if free >= MAX_EXITS {
+                        break;
+                    }
+                }
+                free.min(MAX_EXITS)
+            })
+            .min()
+            .unwrap_or(MAX_EXITS)
+    }
+
     fn route_job(&mut self, job: &mut Job) {
         while !job.complete() && self.stop().is_none() {
             let Some(source) = job.next() else {
@@ -5311,10 +5388,12 @@ pub fn route_nets(board: &Board, names: &[String]) -> Result<RouteResult, ModelE
 /// Routet die genannten Netze. Vorhandenes Kupfer bleibt unverändert
 /// (RTE-001) und wird mitbenutzt (RTE-002).
 ///
-/// Der Kern legt die Reihenfolge selbst fest (RK-051): Netze mit kurzen
-/// Verbindungen zuerst. Sie haben die wenigsten Ausweichmöglichkeiten, und
-/// sie versperren den anderen am wenigsten. Bei Gleichstand entscheidet der
-/// Name, damit die Reihenfolge der Eingabe das Ergebnis nicht ändert (RK-075).
+/// Der Kern legt die Reihenfolge selbst fest (RK-051): zuerst die Netze mit
+/// kurzen Verbindungen und wenigen freien Austritten an ihren Anschlüssen
+/// (Länge mal `EXIT_BASE` plus Austritte). Sie haben die wenigsten
+/// Ausweichmöglichkeiten, und sie versperren den anderen am wenigsten.
+/// Zuletzt entscheidet der Name, damit die Reihenfolge der Eingabe das
+/// Ergebnis nicht ändert (RK-075).
 ///
 /// Was in einem Durchgang offen bleibt, versucht der nächste gründlicher
 /// (RK-050). Der Lauf endet nach RK-070.
@@ -5322,45 +5401,23 @@ pub fn route_nets(board: &Board, names: &[String]) -> Result<RouteResult, ModelE
 /// Die Stufe "auflösen" kann einen Lauf auch verschlechtern: Was sie
 /// auflöst, bekommt sie nicht immer wieder verbunden. Der Kern routet
 /// deshalb zuerst mit "schieben" und löst nur auf, wenn dabei etwas offen
-/// bleibt. Das Ergebnis mit Auflösen gilt nur, wenn danach weniger
-/// Verbindungen offen sind: insgesamt, oder bei den gewählten Netzen und
-/// insgesamt nicht mehr (RK-071).
+/// bleibt (RK-071).
 ///
-/// @relation(RTE-001, RTE-002, RK-051, RK-075, RK-050, RK-070, RK-071, scope=function)
+/// Bleibt danach etwas offen, wiederholt der Kern das Routing mit
+/// geänderten Einstellungen (RK-059), siehe `Fallback`. Von allen Läufen
+/// gilt der beste: der insgesamt weniger offen lässt, oder bei den
+/// gewählten Netzen weniger und insgesamt nicht mehr.
+///
+/// @relation(RTE-001, RTE-002, RK-051, RK-075, RK-050, RK-070, RK-071, RK-059, scope=function)
 pub fn route_nets_with(
     board: &Board,
     names: &[String],
     options: &Options,
     control: Control,
 ) -> Result<RouteResult, ModelError> {
-    if options.level != Level::Dissolve {
-        return route_once(board, names, options, control);
-    }
     let start = Instant::now();
-    let gentle = Options {
-        level: Level::Shove,
-        ..options.clone()
-    };
-    let first = route_once(
-        board,
-        names,
-        &gentle,
-        Control {
-            cancel: control.cancel,
-            progress: &mut *control.progress,
-        },
-    )?;
-    if matches!(first.end, End::Complete | End::Cancelled | End::TimeLimit) {
-        return Ok(first);
-    }
-    // Das Zeitlimit gilt für beide Läufe zusammen.
-    let rest = Options {
-        time_limit_ms: options
-            .time_limit_ms
-            .map(|ms| ms.saturating_sub(start.elapsed().as_millis() as u64)),
-        ..options.clone()
-    };
-    let second = route_once(board, names, &rest, control)?;
+    // Das Zeitlimit gilt für alle Läufe zusammen.
+    let rest = |ms: Option<u64>| ms.map(|ms| ms.saturating_sub(start.elapsed().as_millis() as u64));
     // Offene Verbindungen: bei den gewählten Netzen und insgesamt. Die
     // gewählten stehen in der Meldung vorn.
     let open = |result: &RouteResult| -> (usize, usize) {
@@ -5373,16 +5430,135 @@ pub fn route_nets_with(
         let asked = names.len().min(result.nets.len());
         (count(&result.nets[..asked]), count(&result.nets))
     };
-    let (before, after) = (open(&first), open(&second));
-    // Besser ist, was insgesamt weniger offen lässt, oder bei den gewählten
-    // Netzen weniger und insgesamt nicht mehr.
-    Ok(
-        if after.1 < before.1 || (after.0 < before.0 && after.1 <= before.1) {
-            second
-        } else {
-            first
-        },
-    )
+    let better = |new: &RouteResult, old: &RouteResult| {
+        let (new, old) = (open(new), open(old));
+        new.1 < old.1 || (new.0 < old.0 && new.1 <= old.1)
+    };
+    let over = |result: &RouteResult| matches!(result.end, End::Cancelled | End::TimeLimit);
+    let Control { cancel, progress } = control;
+    let mut attempt = 0;
+    let mut failed: BTreeSet<String> = BTreeSet::new();
+    let mut best: Option<RouteResult> = None;
+    // Die Läufe der Reihe nach: die eingestellte Stufe (bei "auflösen"
+    // zuerst "schieben"), dann die Ausweichstrategien.
+    let gentle = (options.level == Level::Dissolve).then_some(Level::Shove);
+    let regular = gentle
+        .into_iter()
+        .chain([options.level])
+        .map(|level| (level, None));
+    let fallbacks = FALLBACKS
+        .iter()
+        .take(options.fallback_runs as usize)
+        .map(|&fallback| (options.level, Some(fallback)));
+    for (level, fallback) in regular.chain(fallbacks) {
+        let mut run = Options {
+            level,
+            time_limit_ms: rest(options.time_limit_ms),
+            ..options.clone()
+        };
+        let first = match fallback {
+            None => BTreeSet::new(),
+            Some(fallback) => {
+                // Eine Strategie, die an diesem Lauf nichts ändert, brächte
+                // dasselbe Ergebnis noch einmal.
+                if !fallback.apply(&mut run, names, &failed) {
+                    continue;
+                }
+                failed.clone()
+            }
+        };
+        attempt += 1;
+        let result = route_once(
+            board,
+            names,
+            &run,
+            Plan { attempt, first },
+            Control {
+                cancel,
+                progress: &mut *progress,
+            },
+        )?;
+        failed.extend(
+            result
+                .nets
+                .iter()
+                .filter(|net| !net.complete && !net.excluded)
+                .map(|net| net.name.clone()),
+        );
+        let stopped = over(&result).then_some(result.end);
+        best = Some(match best {
+            Some(old) if !better(&result, &old) => old,
+            _ => result,
+        });
+        let best = best.as_mut().expect("eben gesetzt");
+        best.attempts = attempt;
+        if let Some(end) = stopped {
+            // Der Abbruch gilt für den ganzen Lauf, auch wenn ein früheres
+            // Ergebnis bleibt. Dessen Netze sind alle zu Ende geroutet.
+            if best.end != End::Complete && best.end != end {
+                best.end = end;
+                best.active = None;
+            }
+            break;
+        }
+        if best.end == End::Complete {
+            break;
+        }
+    }
+    Ok(best.expect("mindestens ein Lauf"))
+}
+
+/// Eine Ausweichstrategie (RK-059): Was ein Wiederholungslauf anders macht
+/// als der Lauf mit den Einstellungen des Nutzers.
+///
+/// @relation(RK-059, scope=function)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fallback {
+    /// Die Netze, die bisher offen geblieben sind, kommen zuerst an die
+    /// Reihe: Sie finden die Platine so frei vor, wie es geht.
+    FailedFirst,
+    /// Zusätzlich gelten die Vorzugsrichtungen der Lagen nicht, und ein Via
+    /// kostet die Hälfte: Die Wege werden kürzer und versperren weniger.
+    Relaxed,
+}
+
+/// Die Ausweichstrategien in der Reihenfolge, in der der Kern sie versucht.
+const FALLBACKS: [Fallback; 2] = [Fallback::FailedFirst, Fallback::Relaxed];
+
+impl Fallback {
+    /// Stellt den Lauf ein. `false`, wenn die Strategie an ihm nichts
+    /// ändern würde.
+    fn apply(self, run: &mut Options, names: &[String], failed: &BTreeSet<String>) -> bool {
+        // Sind alle gewählten Netze offen geblieben, bleibt die Reihenfolge
+        // dieselbe.
+        let reorders = names.iter().any(|name| !failed.contains(name));
+        match self {
+            Fallback::FailedFirst => reorders,
+            Fallback::Relaxed => {
+                let directed = run
+                    .layers
+                    .iter()
+                    .any(|layer| layer.direction != Direction::None);
+                for layer in &mut run.layers {
+                    layer.direction = Direction::None;
+                }
+                let vias = run.vias.allowed;
+                run.vias.cost /= 2;
+                run.vias.blind_cost = run.vias.blind_cost.map(|cost| cost / 2);
+                run.vias.micro_cost = run.vias.micro_cost.map(|cost| cost / 2);
+                directed || vias
+            }
+        }
+    }
+}
+
+/// Was ein Lauf von `route_nets_with` vorgibt.
+#[derive(Default)]
+struct Plan {
+    /// Nummer des Laufs, ab 1.
+    attempt: u32,
+    /// Netze, die vor allen anderen an die Reihe kommen (RK-059).
+    first: BTreeSet<String>,
 }
 
 /// Ein Lauf mit genau der Eingriffstiefe der Einstellungen.
@@ -5392,6 +5568,7 @@ fn route_once(
     board: &Board,
     names: &[String],
     options: &Options,
+    plan: Plan,
     control: Control,
 ) -> Result<RouteResult, ModelError> {
     connectivity::check_layers(board)?;
@@ -5657,12 +5834,19 @@ fn route_once(
         for part in jobs.iter_mut().flat_map(|job| job.parts.iter_mut()) {
             part.skip = false;
         }
-        // Netze mit Vorrang zuerst (RK-042), dann die kurzen Lücken.
-        let mut order: Vec<((bool, u64), usize)> = jobs
+        // Netze mit Vorrang zuerst (RK-042), dann die bisher gescheiterten
+        // (RK-059), dann die mit wenigen Ausweichmöglichkeiten (RK-051).
+        let mut order: Vec<((bool, bool, u64), usize)> = jobs
             .iter()
             .enumerate()
             .filter(|(_, job)| job.open())
-            .map(|(i, job)| ((!job.priority, job.gap(board)), i))
+            .map(|(i, job)| {
+                let later = !plan.first.contains(&job.name);
+                // Die Länge zählt, gewichtet mit den freien Austritten.
+                let weight = EXIT_BASE + u64::from(router.exits(job));
+                let key = (!job.priority, later, job.gap(board) * weight);
+                (key, i)
+            })
             .collect();
         if order.is_empty() {
             end = Some(End::Passes);
@@ -5685,6 +5869,7 @@ fn route_once(
                 break;
             }
             progress(&Progress {
+                attempt: plan.attempt,
                 pass: router.result.passes,
                 net: &jobs[i].name,
                 index: index + 1,
@@ -5725,6 +5910,7 @@ fn route_once(
             }
             let index = index + 1;
             progress(&Progress {
+                attempt: plan.attempt,
                 pass: router.result.passes,
                 net: &jobs[i].name,
                 index,

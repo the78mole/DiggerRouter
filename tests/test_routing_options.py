@@ -31,6 +31,7 @@ def test_vorgaben_entsprechen_dem_kern():
         "loose_classes": [],
         "loop_classes": [],
         "optimize_passes": 1,
+        "fallback_runs": 2,
         "level": "shove",
         "shove_depth": 3,
         "fixed_classes": [],
@@ -87,6 +88,7 @@ def test_einstellungen_fuer_den_kern():
         "loose_classes": ["Analog"],
         "loop_classes": [],
         "optimize_passes": 3,
+        "fallback_runs": 2,
         "level": "shove",
         "shove_depth": 3,
         "fixed_classes": [],
@@ -157,6 +159,18 @@ def test_unpassende_werte_bekommen_die_vorgabe():
     assert options.max_passes == 1
     assert options.stagnation_passes == 1
     assert options.time_limit_min == 0.1
+
+
+def test_wiederholungen_mit_ausweichstrategie():
+    """@relation(RK-059, scope=function)"""
+    assert RoutingOptions().fallback_runs == routing_options.FALLBACK_RUNS_MAX
+    options = RoutingOptions.from_json({"fallback_runs": 0})
+    assert options.fallback_runs == 0
+    assert options.to_core()["fallback_runs"] == 0
+    assert RoutingOptions.from_json(options.to_json()).fallback_runs == 0
+    # Mehr Strategien als der Kern kennt, gibt es nicht.
+    assert RoutingOptions.from_json({"fallback_runs": 50}).fallback_runs == routing_options.FALLBACK_RUNS_MAX
+    assert RoutingOptions.from_json({"fallback_runs": "viele"}).fallback_runs == routing_options.FALLBACK_RUNS_MAX
 
 
 def test_datei_liegt_neben_dem_projekt(tmp_path):

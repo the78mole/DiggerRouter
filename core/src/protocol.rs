@@ -22,7 +22,7 @@
 //!  "zones": {"cost": 1.0, "nets": {"GND": 5.0}, "areas": {"<ID>": "obstacle"}},
 //!  "loose_classes": ["Analog"], "optimize_passes": 1,
 //!  "level": "shove", "shove_depth": 3, "fixed_classes": ["Power"],
-//!  "shove_locked": false}
+//!  "shove_locked": false, "fallback_runs": 2}
 //! ```
 //!
 //! `usage` ist `normal`, `prefer`, `avoid` oder `exclude`, `direction` ist
@@ -46,6 +46,12 @@
 //! verdrängen darf (RK-054). Das Kupfer der `fixed_classes` weicht nie
 //! (RK-055), gesperrtes nur mit `shove_locked` (RTE-035).
 //!
+//! Bleiben Verbindungen offen, wiederholt der Kern das Routing höchstens
+//! `fallback_runs` Mal mit einer Ausweichstrategie (RK-059): zuerst mit den
+//! offen gebliebenen Netzen vorn in der Reihenfolge, dann zusätzlich ohne
+//! Vorzugsrichtungen und mit halben Via-Kosten. Die Antwort ist das
+//! Ergebnis des besten Laufs, `attempts` nennt die Zahl der Läufe.
+//!
 //! Das Ergebnis nennt in `removed_tracks` und `removed_vias` die IDs des
 //! Kupfers der Platine, das gewichen ist. Der Ersatz steht bei den neuen
 //! Leiterbahnen und Vias. `shoved` nennt die Netze, die das betrifft, und
@@ -59,10 +65,12 @@
 //! Meldung eine Zeile:
 //!
 //! ```json
-//! {"schema": 1, "event": "progress", "pass": 1, "net": "GND", "index": 3,
-//!  "count": 12, "complete": 2, "total": 12, "optimizing": false}
+//! {"schema": 1, "event": "progress", "attempt": 1, "pass": 1, "net": "GND",
+//!  "index": 3, "count": 12, "complete": 2, "total": 12, "optimizing": false}
 //! ```
 //!
+//! `attempt` zählt die Läufe ab 1: Ab dem zweiten wiederholt der Kern das
+//! Routing, mit der Stufe "auflösen" oder mit einer Ausweichstrategie.
 //! `optimizing` ist wahr, sobald der Kern nicht mehr routet, sondern das
 //! Ergebnis verbessert.
 //!
@@ -70,7 +78,7 @@
 //! Routen ab (RTE-041). Der Kern antwortet dann mit dem erreichten Stand.
 //!
 //! @relation(RK-033, RK-056, RK-057, RTE-030, RTE-031, RTE-032, RTE-034, scope=file)
-//! @relation(RK-054, RK-055, RTE-035, RTE-041, scope=file)
+//! @relation(RK-054, RK-055, RTE-035, RTE-041, RK-059, scope=file)
 
 use crate::model::{Board, SCHEMA};
 use crate::route;
@@ -87,8 +95,8 @@ use std::sync::atomic::AtomicBool;
 /// Eingriffstiefe mit der Stufe "schieben", ab 7 die Stufe "auflösen", ab 8 die Via-Typen mit
 /// eigenen Kosten und die Kosten für das Auflösen von Netzen mit Vorrang,
 /// ab 9 die Anschlussart der Pads an Kupferflächen und Schleifen über
-/// Kupferflächen je Netzklasse.
-pub const PROTOCOL: u32 = 9;
+/// Kupferflächen je Netzklasse, ab 10 die Ausweichstrategien.
+pub const PROTOCOL: u32 = 10;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {
