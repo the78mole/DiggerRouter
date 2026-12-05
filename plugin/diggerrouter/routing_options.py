@@ -70,6 +70,9 @@ OBSTACLE = "obstacle"
 # @relation(RK-057, scope=range_start)
 OPTIMIZE_PASSES_MAX = 9
 OPTIMIZE_PASSES_DEFAULT = 1
+#: Zahl der Ausweichstrategien des Kerns (RK-059).
+# @relation(RK-059, scope=line)
+FALLBACK_RUNS_MAX = 2
 # @relation(RK-057, scope=range_end)
 #: Eingriffstiefe (RTE-030): was der Kern mit vorhandenem Kupfer anderer
 #: Netze tun darf. Die Vorgabe ist "schieben" (RTE-033).
@@ -170,6 +173,10 @@ class RoutingOptions:
     stagnation_passes: int = 1
     time_limit_min: float = 10.0
     # @relation(RK-070, scope=range_end)
+    #: So oft wiederholt der Kern das Routing höchstens mit einer
+    #: Ausweichstrategie, wenn Verbindungen offen bleiben (RK-059).
+    # @relation(RK-059, scope=line)
+    fallback_runs: int = FALLBACK_RUNS_MAX
 
     def layer(self, name: str) -> LayerOption:
         return self.layers.get(name, LayerOption())
@@ -210,6 +217,7 @@ class RoutingOptions:
             "loose_classes": [name for name in self.loose_classes if known(name, classes)],
             "loop_classes": [name for name in self.loop_classes if known(name, classes)],
             "optimize_passes": self.optimize_passes,
+            "fallback_runs": self.fallback_runs,
             "level": self.level,
             "shove_depth": self.shove_depth,
             "fixed_classes": [name for name in self.fixed_classes if known(name, classes)],
@@ -279,6 +287,7 @@ class RoutingOptions:
             ("max_passes", 1, 99),
             ("stagnation_passes", 1, 99),
             ("optimize_passes", 0, OPTIMIZE_PASSES_MAX),
+            ("fallback_runs", 0, FALLBACK_RUNS_MAX),
             ("shove_depth", SHOVE_DEPTH_MIN, SHOVE_DEPTH_MAX),
         ):
             value = data.get(key)

@@ -31,6 +31,7 @@ def test_vorgaben_entsprechen_dem_kern():
         "loose_classes": [],
         "loop_classes": [],
         "optimize_passes": 1,
+        "fallback_runs": 2,
         "level": "shove",
         "shove_depth": 3,
         "fixed_classes": [],
@@ -87,6 +88,7 @@ def test_einstellungen_fuer_den_kern():
         "loose_classes": ["Analog"],
         "loop_classes": [],
         "optimize_passes": 3,
+        "fallback_runs": 2,
         "level": "shove",
         "shove_depth": 3,
         "fixed_classes": [],
@@ -159,6 +161,18 @@ def test_unpassende_werte_bekommen_die_vorgabe():
     assert options.time_limit_min == 0.1
 
 
+def test_wiederholungen_mit_ausweichstrategie():
+    """@relation(RK-059, scope=function)"""
+    assert RoutingOptions().fallback_runs == routing_options.FALLBACK_RUNS_MAX
+    options = RoutingOptions.from_json({"fallback_runs": 0})
+    assert options.fallback_runs == 0
+    assert options.to_core()["fallback_runs"] == 0
+    assert RoutingOptions.from_json(options.to_json()).fallback_runs == 0
+    # Mehr Strategien als der Kern kennt, gibt es nicht.
+    assert RoutingOptions.from_json({"fallback_runs": 50}).fallback_runs == routing_options.FALLBACK_RUNS_MAX
+    assert RoutingOptions.from_json({"fallback_runs": "viele"}).fallback_runs == routing_options.FALLBACK_RUNS_MAX
+
+
 def test_datei_liegt_neben_dem_projekt(tmp_path):
     board = SimpleNamespace(get_project=lambda: SimpleNamespace(path=str(tmp_path), name="demo"))
     assert routing_options.options_path(board) == tmp_path / "demo.diggerrouter.json"
@@ -200,7 +214,7 @@ def test_routen_gibt_dem_kern_die_einstellungen_des_projekts(tmp_path):
 
 
 def test_ausgeschlossene_netze_sind_nicht_unvollstaendig():
-    """@relation(RK-043, scope=function)"""
+    """@relation(RK-043, RK-059, scope=function)"""
     solved = {
         "tracks": [],
         "vias": [],
@@ -216,6 +230,17 @@ def test_ausgeschlossene_netze_sind_nicht_unvollstaendig():
     )
     assert result.excluded == ["VCC"]
     assert result.incomplete == []
+    # RK-059: Ohne Angabe des Kerns war es ein Lauf.
+    assert result.attempts == 1
+    solved["attempts"] = 3
+    again = actions.route(
+        object(),
+        ["VCC"],
+        read=lambda board: {},
+        status=lambda model: [{"name": "VCC", "state": "unrouted", "min_length": 1}],
+        solve=lambda model, todo, options: solved,
+    )
+    assert again.attempts == 3
     assert actions.route_summary(result) == (
         "VCC gehört zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
     )

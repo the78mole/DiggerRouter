@@ -325,9 +325,18 @@ class SettingsDialog(wx.Dialog):
             "Nach dem Routen legt der Kern jede Verbindung noch einmal, wo sie kürzer oder mit weniger Vias "
             "an ihr Netz anschließt. Ein Durchgang dauert ein- bis zweimal so lange wie das Routen selbst, 0 schaltet das ab."
         )
+        self.fallbacks = wx.SpinCtrl(
+            box, min=0, max=routing_options.FALLBACK_RUNS_MAX, initial=routing_options.FALLBACK_RUNS_MAX
+        )
+        self.fallbacks.SetToolTip(
+            "Bleiben Verbindungen offen, routet der Kern noch einmal von vorn: zuerst mit den offenen Netzen "
+            "am Anfang der Reihenfolge, dann zusätzlich ohne Vorzugsrichtungen und mit halben Via-Kosten. "
+            "Es gilt das beste Ergebnis. Jede Wiederholung dauert etwa so lange wie das Routen selbst, 0 schaltet das ab."
+        )
         for label, control in (
             ("Größte Zahl von Durchgängen:", self.max_passes),
             ("Durchgänge ohne Fortschritt:", self.stagnation),
+            ("Wiederholungen mit Ausweichstrategie:", self.fallbacks),
             ("Durchgänge der Nachoptimierung:", self.optimize),
             ("Zeitlimit in Minuten:", self.time_limit),
         ):
@@ -425,6 +434,7 @@ class SettingsDialog(wx.Dialog):
         self.max_passes.SetValue(options.max_passes)
         self.stagnation.SetValue(options.stagnation_passes)
         self.optimize.SetValue(options.optimize_passes)
+        self.fallbacks.SetValue(options.fallback_runs)
         self.level.SetSelection([value for value, _ in routing_options.LEVELS].index(options.level))
         self.shove_depth.SetValue(options.shove_depth)
         self.time_limit.SetValue(options.time_limit_min)
@@ -545,6 +555,7 @@ class SettingsDialog(wx.Dialog):
             loop_classes=[name for name in self._initial.loop_classes if name not in self._classes]
             + [name for name in self._classes if self.loops[name].GetValue()],
             optimize_passes=self.optimize.GetValue(),
+            fallback_runs=self.fallbacks.GetValue(),
             level=routing_options.LEVELS[self.level.GetSelection()][0],
             shove_depth=self.shove_depth.GetValue(),
             fixed_classes=[name for name in self._initial.fixed_classes if name not in self._classes]

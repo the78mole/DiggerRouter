@@ -800,7 +800,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: d133058469fc40a28b6e5fc78d2f4374
 UID: RK-051
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Reihenfolge der Verbindungen
 STATEMENT: >>>
@@ -935,7 +935,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 603910f953a64003b5374d40b5ce71e0
 UID: RK-059
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Ausweichstrategien bei Stillstand
 STATEMENT: >>>

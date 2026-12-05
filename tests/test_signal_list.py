@@ -342,8 +342,14 @@ def test_rueckfrage_nach_abbruch_nennt_den_stand():
 
 
 def test_stand_des_laufenden_routens():
-    """@relation(RK-057, scope=function)"""
+    """@relation(RK-057, RK-059, scope=function)"""
     event = {"pass": 1, "net": "/A{slash}B", "index": 3, "count": 12, "complete": 2, "total": 12}
+    # RK-059: Der Kern wiederholt das Routing mit einer Ausweichstrategie.
+    assert actions.progress_text({**event, "attempt": 1}) == actions.progress_text(event)
+    assert (
+        actions.progress_text({**event, "attempt": 3, "pass": 2})
+        == "Route /A{slash}B (2 von 12 Netzen fertig), Durchgang 2, Wiederholung 2 …"
+    )
     assert actions.progress_text(event, signal_list.display_name) == "Route /A/B (2 von 12 Netzen fertig) …"
     assert actions.progress_text({**event, "pass": 2}) == "Route /A{slash}B (2 von 12 Netzen fertig), Durchgang 2 …"
     assert actions.progress_text({"pass": 1, "net": "GND", "complete": 0, "total": 1}) == "Route GND …"

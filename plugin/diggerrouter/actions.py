@@ -116,6 +116,10 @@ class RouteResult:
     #: Zahl der Durchgänge (RK-050). 0, wenn der Kern nicht gelaufen ist.
     # @relation(RK-050, scope=line)
     passes: int = 0
+    #: Zahl der Läufe des Kerns: mehr als einer, wenn er das Routing
+    #: wiederholt hat (RK-059).
+    # @relation(RK-059, scope=line)
+    attempts: int = 1
     #: Was der Nutzer nach einem Abbruch verworfen hat (RTE-042):
     #: Zahl der Leiterbahnen und Vias, die der Kern verlegt hatte.
     # @relation(RTE-042, scope=line)
@@ -240,7 +244,7 @@ def apply_choice(solved: dict, choice: str) -> int:
 def progress_text(event: dict, display: Callable[[str], str] = str) -> str:
     """Stand eines laufenden Routens in einer Zeile (SIG-006).
 
-    @relation(SIG-006, RK-057, scope=function)
+    @relation(SIG-006, RK-057, RK-059, scope=function)
     """
     # Nach dem Routen verbessert der Kern das Ergebnis (RK-057).
     text = f"{'Verbessere' if event.get('optimizing') else 'Route'} {display(event['net'])}"
@@ -248,6 +252,9 @@ def progress_text(event: dict, display: Callable[[str], str] = str) -> str:
         text += f" ({event['complete']} von {event['total']} Netzen fertig)"
     if event.get("pass", 1) > 1:
         text += f", Durchgang {event['pass']}"
+    # Der Kern wiederholt das Routing, weil etwas offen geblieben ist (RK-059).
+    if event.get("attempt", 1) > 1:
+        text += f", Wiederholung {event['attempt'] - 1}"
     return text + " …"
 
 
@@ -456,6 +463,7 @@ def route(
         solved = solve(model, todo, **extra)
     result.end = solved.get("end", "complete")
     result.passes = solved.get("passes", 1)
+    result.attempts = solved.get("attempts", 1)
     # Netze, die nicht gewählt waren und die der Kern nach dem Auflösen
     # von sich aus neu geroutet hat (RTE-034).
     solved["extra"] = [net["name"] for net in solved["nets"] if net["name"] not in todo]

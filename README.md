@@ -165,13 +165,21 @@ soll. In der Signalliste routet "routen" ein Netz oder die markierten Netze.
 - Jedes Routen ist ein Undo-Schritt in KiCad.
 - Findet der Kern für eine Verbindung keinen Weg, bleibt das Verlegte stehen,
   und die Aktion nennt die offenen Verbindungen mit Bauteil und Pin.
-- Mehrere Netze routet der Kern in eigener Reihenfolge: Netze mit kurzen
-  Verbindungen zuerst. Die Reihenfolge der Auswahl ändert das Ergebnis nicht.
+- Mehrere Netze routet der Kern in eigener Reihenfolge: Netze mit wenigen
+  Ausweichmöglichkeiten zuerst. Das sind die mit kurzen Verbindungen und
+  die, deren Anschlüsse zugestellt sind: Der Kern zählt je Anschluss, in
+  wie viele Richtungen eine Leiterbahn frei austreten kann, und gewichtet
+  damit die Länge. Die Reihenfolge der Auswahl ändert das Ergebnis nicht.
 - Was offen bleibt, versucht ein weiterer Durchgang gründlicher, jede
   Verbindung höchstens dreimal. Der Lauf endet, wenn alles verbunden ist, ein
   Durchgang nichts verbessert hat, nach vier Durchgängen oder nach zehn
   Minuten. Diese Grenzen sind Vorgaben und lassen sich in den
   [Einstellungen](#einstellungen) ändern.
+- Bleiben danach Verbindungen offen, routet der Kern noch einmal von vorn,
+  mit einer Ausweichstrategie: zuerst mit den offen gebliebenen Netzen am
+  Anfang der Reihenfolge, dann zusätzlich ohne Vorzugsrichtungen und mit
+  halben Via-Kosten. Es gilt der Lauf, der am wenigsten offen lässt. Das
+  Zeitlimit gilt für alle Läufe zusammen.
 - Während des Routens zeigen die Signalliste und der Dialog des Knopfes, an
   welchem Netz der Kern arbeitet. "Routen abbrechen" beendet den Lauf. Danach
   fragt das Plugin, was bleiben soll: alles Verlegte, alles außer dem Netz,
@@ -354,7 +362,9 @@ mitwandern.
   der Vorgabe. Gezählt wird die Füllung, wie sie beim Start des Routens ist:
   Eine ungefüllte Fläche kostet nichts.
 - **Ende des Routens.** Größte Zahl von Durchgängen, Durchgänge ohne
-  Fortschritt und Zeitlimit.
+  Fortschritt, Wiederholungen mit Ausweichstrategie (0 bis 2, Vorgabe 2)
+  und Zeitlimit. Jede Wiederholung dauert etwa so lange wie das Routen
+  selbst.
 
 Das Bild zeigt `pic_programmer` mit waagrechter Vorzugsrichtung oben und
 senkrechter unten: alle 33 Netze, 246 Leiterbahnstücke, kein Via.

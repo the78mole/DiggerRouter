@@ -847,6 +847,181 @@ fn short_connections_come_first() {
     assert_eq!(result["active"], Value::Null);
 }
 
+/// @relation(RK-051, scope=function)
+#[test]
+fn few_exits_come_before_short_connections() {
+    // RK-051: Das Pad von A ist von fremden Leiterbahnen umstellt, nur
+    // nach rechts ist ein Austritt frei. B ist etwas kürzer und liegt frei.
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R1.2", "A", 5 * MM, 0, "F.Cu"),
+            pad("R2.1", "B", 0, 6 * MM, "F.Cu"),
+            pad("R2.2", "B", 3 * MM, 6 * MM, "F.Cu"),
+        ],
+        vec![
+            track("t1", "C", "F.Cu", (-3 * MM / 2, -MM), (3 * MM / 2, -MM)),
+            track("t2", "C", "F.Cu", (-3 * MM / 2, MM), (3 * MM / 2, MM)),
+            track("t3", "C", "F.Cu", (-3 * MM / 2, -MM), (-3 * MM / 2, MM)),
+        ],
+    );
+    b["nets"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "C", "class": "Default"}));
+    let (result, events) = route_with(&b, &["A", "B"], json!({}), None);
+    let order: Vec<&str> = events.iter().map(|e| e["net"].as_str().unwrap()).collect();
+    assert_eq!(order, ["A", "B"]);
+    assert_eq!(result["end"], "complete");
+    assert_clear(&b, &result);
+    // Ohne die Leiterbahnen entscheidet die Länge: B zuerst.
+    b["tracks"] = json!([]);
+    let (_, events) = route_with(&b, &["A", "B"], json!({}), None);
+    let order: Vec<&str> = events.iter().map(|e| e["net"].as_str().unwrap()).collect();
+    assert_eq!(order, ["B", "A"]);
+}
+
+/// Eine Lage, ringsum eine fremde Leiterbahn. B liegt quer zwischen den
+/// Pads von A und reicht bis an den Zaun: Liegt B gerade, kommt A nicht
+/// vorbei. Mit `room` ist unter A Platz für einen Umweg von B.
+fn crossing_nets(room: bool) -> Value {
+    let low = if room { -4 * MM } else { -MM };
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R1.2", "A", 0, 10 * MM, "F.Cu"),
+            pad("R2.1", "B", -3 * MM, 5 * MM, "F.Cu"),
+            pad("R2.2", "B", 3 * MM, 5 * MM, "F.Cu"),
+        ],
+        vec![
+            track("f1", "C", "F.Cu", (-4 * MM, low), (4 * MM, low)),
+            track("f2", "C", "F.Cu", (4 * MM, low), (4 * MM, 11 * MM)),
+            track("f3", "C", "F.Cu", (4 * MM, 11 * MM), (-4 * MM, 11 * MM)),
+            track("f4", "C", "F.Cu", (-4 * MM, 11 * MM), (-4 * MM, low)),
+        ],
+    );
+    b["nets"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "C", "class": "Default"}));
+    b
+}
+
+/// @relation(RK-059, scope=function)
+#[test]
+fn open_net_comes_first_in_a_repeated_run() {
+    // RK-059: Der erste Lauf legt das kürzere B gerade, A bleibt offen und
+    // ein weiterer Durchgang hilft nicht. Der Kern wiederholt das Routing
+    // mit A zuerst, B weicht um das Pad von A aus.
+    let b = crossing_nets(true);
+    let (result, events) = route_with(&b, &["A", "B"], json!({}), None);
+    assert_eq!(result["end"], "complete");
+    assert_eq!(result["attempts"], 2);
+    let order: Vec<(u64, &str)> = events
+        .iter()
+        .filter(|e| e["pass"] == 1 && e["optimizing"] == false)
+        .map(|e| (e["attempt"].as_u64().unwrap(), e["net"].as_str().unwrap()))
+        .collect();
+    assert_eq!(order, [(1, "B"), (1, "A"), (2, "A"), (2, "B")]);
+    assert_clear(&b, &result);
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+    assert_eq!(connected_after(&b, &result, "B"), (2, 2));
+
+    // Ohne Wiederholung bleibt es beim ersten Lauf.
+    let (result, _) = route_with(&b, &["A", "B"], json!({"fallback_runs": 0}), None);
+    assert_eq!(result["end"], "stagnation");
+    assert_eq!(result["attempts"], 1);
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["nets"][1]["complete"], true);
+}
+
+/// @relation(RK-059, scope=function)
+#[test]
+fn best_run_is_kept() {
+    // RK-059: Ohne Platz für den Umweg lässt jede Reihenfolge ein Netz
+    // offen. Keine Wiederholung ist besser, das erste Ergebnis bleibt.
+    let b = crossing_nets(false);
+    let (result, events) = route_with(&b, &["A", "B"], json!({}), None);
+    assert_ne!(result["end"], "complete");
+    assert!(result["attempts"].as_u64().unwrap() >= 2);
+    assert!(events.iter().any(|e| e["attempt"] == 2 && e["net"] == "A"));
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["nets"][1]["complete"], true);
+    let nets: Vec<&str> = result["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["net"].as_str().unwrap())
+        .collect();
+    assert!(!nets.is_empty() && nets.iter().all(|&net| net == "B"));
+    let (single, _) = route_with(&b, &["A", "B"], json!({"fallback_runs": 0}), None);
+    assert_eq!(result["tracks"], single["tracks"]);
+}
+
+/// @relation(RK-059, scope=function)
+#[test]
+fn strategy_that_changes_nothing_is_skipped() {
+    // RK-059: Eine Lage, A hat keinen Weg, B ist schon verbunden. Die
+    // Reihenfolge kann sich nicht ändern, Vorzugsrichtungen gibt es nicht.
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.2", "A", 10 * MM, 0, "F.Cu"),
+            pad("R3.1", "B", 5 * MM, -6 * MM, "F.Cu"),
+            pad("R3.2", "B", 5 * MM, 6 * MM, "F.Cu"),
+        ],
+        vec![track(
+            "t1",
+            "B",
+            "F.Cu",
+            (5 * MM, -6 * MM),
+            (5 * MM, 6 * MM),
+        )],
+    );
+    b["outline"] = json!([{"points": [[-5 * MM, -7 * MM], [15 * MM, -7 * MM], [15 * MM, 7 * MM],
+                                      [-5 * MM, 7 * MM], [-5 * MM, -7 * MM]], "width": 0}]);
+    // Mit halben Via-Kosten wäre der Lauf ein anderer: eine Wiederholung.
+    let (result, _) = route_with(&b, &["A", "B"], json!({}), None);
+    assert_eq!(result["attempts"], 2);
+    // Kosten die Vias schon nichts, ändert keine Strategie etwas.
+    let free = json!({"vias": {"cost": 0, "blind_cost": 0, "micro_cost": 0}});
+    let (result, _) = route_with(&b, &["A", "B"], free, None);
+    assert_eq!(result["attempts"], 1);
+    assert_eq!(result["nets"][0]["complete"], false);
+    let (result, _) = route_with(&b, &["A", "B"], json!({"vias": {"allowed": false}}), None);
+    assert_eq!(result["attempts"], 1);
+}
+
+/// @relation(RK-059, RTE-041, scope=function)
+#[test]
+fn cancel_in_a_repeated_run_keeps_the_best_result() {
+    // Abbruch im zweiten Lauf: Es bleibt das Ergebnis des ersten, und der
+    // Lauf endet als abgebrochen.
+    use digger_core::protocol::{respond, Request};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let b = crossing_nets(false);
+    let request: Request = serde_json::from_value(json!({
+        "schema": 1, "command": "route", "board": b, "nets": ["A", "B"]
+    }))
+    .unwrap();
+    let cancel = AtomicBool::new(false);
+    let response = respond(request, &cancel, &mut |event| {
+        if serde_json::to_value(event).unwrap()["attempt"] == 2 {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    });
+    let result = serde_json::to_value(response).unwrap()["result"].clone();
+    assert_eq!(result["end"], "cancelled");
+    assert_eq!(result["active"], Value::Null);
+    assert_eq!(result["attempts"], 2);
+    assert_eq!(result["nets"][1]["complete"], true);
+    assert_clear(&b, &result);
+}
+
 /// @relation(RK-075, scope=function)
 #[test]
 fn input_order_does_not_change_the_result() {
@@ -898,7 +1073,7 @@ fn open_connections_are_tried_again_a_limited_number_of_times() {
     let (result, events) = route_with(
         &blocked_and_free(),
         &["A", "P"],
-        json!({"max_passes": 10, "stagnation_passes": 10}),
+        json!({"max_passes": 10, "stagnation_passes": 10, "fallback_runs": 0}),
         None,
     );
     let passes: Vec<(u64, &str)> = events
@@ -2779,14 +2954,16 @@ fn dissolving_counts_only_when_it_helps() {
     // RK-071: Beide Netze sind gewählt, nur eines passt. B ist verbunden.
     // Auflösen tauschte nur, welches offen ist: Es bleibt beim Stand ohne.
     let b = narrow_board();
-    let (result, events) = route_with(&b, &["A", "B"], json!({"level": "dissolve"}), None);
+    // Ohne Ausweichstrategien (RK-059), damit die Läufe zu zählen sind.
+    let options = |level: &str| json!({"level": level, "fallback_runs": 0});
+    let (result, events) = route_with(&b, &["A", "B"], options("dissolve"), None);
     assert_eq!(result["removed_tracks"], json!([]));
     assert_eq!(result["dissolved"], json!([]));
     assert_eq!(result["nets"][0]["complete"], false);
     assert_eq!(result["nets"][1]["complete"], true);
     // Der Kern hat es mit Auflösen versucht: Nach dem Lauf mit "schieben"
     // beginnt ein zweiter wieder bei Durchgang 1.
-    let (_, gentle) = route_with(&b, &["A", "B"], json!({"level": "shove"}), None);
+    let (_, gentle) = route_with(&b, &["A", "B"], options("shove"), None);
     assert_eq!(runs(&gentle), 1);
     assert_eq!(runs(&events), 2);
     // Und der zweite Lauf hätte B aufgelöst: Für sich allein tut er es.
