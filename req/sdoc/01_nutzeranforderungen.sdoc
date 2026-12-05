@@ -211,6 +211,29 @@ Der Nutzer kennt dieses Verhalten vom DRC-Fenster in KiCad.
 <<<
 
 [REQUIREMENT]
+MID: 7afbcac3625d43ddbea77a9ce8b4a538
+UID: UR-021
+STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
+TITLE: Bauteile eines Netzes sehen
+STATEMENT: >>>
+Der Nutzer muss im Überblick über die Netze für jedes Netz sehen können, welche Bauteile im Schaltplan mit diesem Netz verbunden sind.
+<<<
+RATIONALE: >>>
+Der Name eines Netzes sagt oft nicht, wohin es führt. Mit den Bauteilen erkennt der Nutzer das Netz wieder, ohne in den Schaltplan zu wechseln.
+<<<
+
+[REQUIREMENT]
+MID: 8f18a333fe004bfeb9a9a9a88539e1d4
+UID: UR-022
+STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
+TITLE: Lagen eines Netzes sehen
+STATEMENT: >>>
+Der Nutzer muss im Überblick über die Netze für jedes Netz sehen können, auf welchen Lagen Leiterbahnen des Netzes liegen.
+<<<
+
+[REQUIREMENT]
 MID: 02d55ae3494a457cb46d8a501e7d3f86
 UID: UR-013
 STATUS: Abgestimmt

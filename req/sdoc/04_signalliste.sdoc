@@ -290,6 +290,113 @@ RELATIONS:
 - TYPE: Parent
   VALUE: UR-005
 
+[REQUIREMENT]
+MID: a1a2848042604e1da499d472533f5b2b
+UID: SIG-023
+STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
+TITLE: Tooltip mit den Bauteilen des Netzes
+STATEMENT: >>>
+Das Signallisten-Fenster muss einen Tooltip mit der Liste der Bauteile zeigen, die mit dem Netz verbunden sind, solange der Mauszeiger über dem Namen des Netzes nach [LINK: SIG-013] steht.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-021
+
+[REQUIREMENT]
+MID: 1ad87dab9ea54f819d3c96c9dea8758a
+UID: SIG-024
+STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
+TITLE: Tooltip nur über dem Namen
+STATEMENT: >>>
+Der Tooltip nach [LINK: SIG-023] darf nur über dem Namen des Netzes erscheinen und nicht über den anderen Spalten der Zeile.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-021
+
+[REQUIREMENT]
+MID: a0cbd28c6f454a489039663e9f1c3c3d
+UID: SIG-025
+STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
+TITLE: Inhalt des Tooltips
+STATEMENT: >>>
+Der Tooltip nach [LINK: SIG-023] muss jedes Bauteil mit seinem Referenzbezeichner und den Nummern seiner Pads zeigen, die Endpunkte des Netzes nach [LINK: RTE-010] sind, zum Beispiel ``U1 (3, 7)``. Jedes Bauteil steht nur einmal in der Liste. Die Liste ist nach dem Referenzbezeichner sortiert, Zahlen darin nach ihrem Wert (``R2`` vor ``R10``).
+<<<
+RATIONALE: >>>
+Die Pad-Nummern zeigen, wo das Netz am Bauteil anliegt.
+<<<
+COMMENT: >>>
+[Claude] Das Plugin liest die Bauteile von der Platine. Die Liste stimmt deshalb mit dem Schaltplan überein, sobald die Platine aus dem Schaltplan aktualisiert ist. Pads mit No-Connect erscheinen wie in [LINK: RTE-010] nicht.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-021
+
+[REQUIREMENT]
+MID: da26229a70d84b5982e224155dbffdd5
+UID: SIG-026
+STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
+TITLE: Tooltip bei vielen Bauteilen
+STATEMENT: >>>
+Hat ein Netz mehr als 20 Bauteile, muss der Tooltip nach [LINK: SIG-023] die ersten 20 zeigen und darunter die Zahl der übrigen nennen, zum Beispiel ``… und 57 weitere``.
+<<<
+RATIONALE: >>>
+Versorgungsnetze wie GND haben oft mehr Bauteile, als auf den Bildschirm passen.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-021
+
+[REQUIREMENT]
+MID: ff1c7c503eb5451db732c842a6b99d12
+UID: SIG-027
+STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
+TITLE: Tooltip folgt der Platine
+STATEMENT: >>>
+Die Tooltips nach [LINK: SIG-023] und [LINK: SIG-028] müssen den Stand der Platine zeigen, den auch die Zeile nach [LINK: SIG-004] zeigt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-021
+- TYPE: Parent
+  VALUE: UR-022
+
+[REQUIREMENT]
+MID: bd3ee80b557d46acb2b2d11a48780bca
+UID: SIG-028
+STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
+TITLE: Tooltip mit den Lagen des Netzes
+STATEMENT: >>>
+Das Signallisten-Fenster muss einen Tooltip mit den Lagen zeigen, auf denen Leiterbahnen des Netzes liegen, solange der Mauszeiger über dem Wert der gerouteten Länge nach [LINK: SIG-020] steht.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-022
+
+[REQUIREMENT]
+MID: 8451547fde8e4c75aca49ce221546eec
+UID: SIG-029
+STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
+TITLE: Inhalt des Tooltips mit den Lagen
+STATEMENT: >>>
+Der Tooltip nach [LINK: SIG-028] muss jede Lage mit dem Namen zeigen, den sie in KiCad trägt, und dahinter die Länge der Leiterbahnen des Netzes auf dieser Lage, zum Beispiel ``F.Cu: 12,4 mm``. Die Lagen stehen in der Reihenfolge des Lagenaufbaus von oben nach unten. Die Längen ergeben zusammen die geroutete Länge nach [LINK: SIG-020].
+
+Für ein Netz ohne Leiterbahnen darf kein Tooltip erscheinen.
+<<<
+RATIONALE: >>>
+Die Länge je Lage schlüsselt die Zahl der Spalte auf. Vias und Kupferflächen des Netzes zählen nicht als Lage.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-022
+
 [[/SECTION]]
 
 [[SECTION]]
