@@ -224,6 +224,16 @@ Der Name eines Netzes sagt oft nicht, wohin es führt. Mit den Bauteilen erkennt
 <<<
 
 [REQUIREMENT]
+MID: 8f18a333fe004bfeb9a9a9a88539e1d4
+UID: UR-022
+STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
+TITLE: Lagen eines Netzes sehen
+STATEMENT: >>>
+Der Nutzer muss im Überblick über die Netze für jedes Netz sehen können, auf welchen Lagen Leiterbahnen des Netzes liegen.
+<<<
+
+[REQUIREMENT]
 MID: 02d55ae3494a457cb46d8a501e7d3f86
 UID: UR-013
 STATUS: Abgestimmt

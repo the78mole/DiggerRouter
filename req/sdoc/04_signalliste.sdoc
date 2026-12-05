@@ -360,7 +360,7 @@ STATUS: Vorschlag
 AUSBAUSTUFE: Basis
 TITLE: Tooltip folgt der Platine
 STATEMENT: >>>
-Der Tooltip nach [LINK: SIG-023] muss den Stand der Platine zeigen, den auch die Zeile nach [LINK: SIG-004] zeigt.
+Die Tooltips nach [LINK: SIG-023] und [LINK: SIG-028] müssen den Stand der Platine zeigen, den auch die Zeile nach [LINK: SIG-004] zeigt.
 <<<
 COMMENT: >>>
 [Claude] Vorschlag, aus [LINK: SIG-004] abgeleitet.
@@ -368,6 +368,39 @@ COMMENT: >>>
 RELATIONS:
 - TYPE: Parent
   VALUE: UR-021
+- TYPE: Parent
+  VALUE: UR-022
+
+[REQUIREMENT]
+MID: bd3ee80b557d46acb2b2d11a48780bca
+UID: SIG-028
+STATUS: Abgestimmt
+AUSBAUSTUFE: Basis
+TITLE: Tooltip mit den Lagen des Netzes
+STATEMENT: >>>
+Das Signallisten-Fenster muss einen Tooltip mit den Lagen zeigen, auf denen Leiterbahnen des Netzes liegen, solange der Mauszeiger über dem Wert der gerouteten Länge nach [LINK: SIG-020] steht.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-022
+
+[REQUIREMENT]
+MID: 8451547fde8e4c75aca49ce221546eec
+UID: SIG-029
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Inhalt des Tooltips mit den Lagen
+STATEMENT: >>>
+Der Tooltip nach [LINK: SIG-028] muss jede Lage mit dem Namen zeigen, den sie in KiCad trägt, und dahinter die Länge der Leiterbahnen des Netzes auf dieser Lage, zum Beispiel ``F.Cu: 12,4 mm``. Die Lagen stehen in der Reihenfolge des Lagenaufbaus von oben nach unten. Die Längen ergeben zusammen die geroutete Länge nach [LINK: SIG-020].
+
+Für ein Netz ohne Leiterbahnen darf kein Tooltip erscheinen.
+<<<
+COMMENT: >>>
+[Claude] Vorschlag zur Ausgestaltung von [LINK: SIG-028]. Der Wunsch nennt nur die Lagen. Die Länge je Lage ist ergänzt, weil sie die Zahl der Spalte aufschlüsselt. Offen ist, ob der Tooltip auch die Zahl der Vias nennen soll und ob Kupferflächen des Netzes als Lage zählen. Nach dem Wortlaut zählen nur Leiterbahnen.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-022
 
 [[/SECTION]]
 
