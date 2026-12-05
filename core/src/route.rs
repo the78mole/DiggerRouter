@@ -5437,7 +5437,12 @@ pub fn route_nets_with(
     let over = |result: &RouteResult| matches!(result.end, End::Cancelled | End::TimeLimit);
     let Control { cancel, progress } = control;
     let mut attempt = 0;
+    // Netze, die in einem der Läufe offen geblieben sind. Sie sammeln sich
+    // über die Läufe: Sonst fiele eine Wiederholung auf die Reihenfolge
+    // zurück, die schon gescheitert ist.
     let mut failed: BTreeSet<String> = BTreeSet::new();
+    // Netze, für die ein Lauf Kupfer verlegt hat.
+    let mut routed: BTreeSet<String> = BTreeSet::new();
     let mut best: Option<RouteResult> = None;
     // Die Läufe der Reihe nach: die eingestellte Stufe (bei "auflösen"
     // zuerst "schieben"), dann die Ausweichstrategien.
@@ -5461,7 +5466,10 @@ pub fn route_nets_with(
             Some(fallback) => {
                 // Eine Strategie, die an diesem Lauf nichts ändert, brächte
                 // dasselbe Ergebnis noch einmal.
-                if !fallback.apply(&mut run, names, &failed) {
+                // Die Reihenfolge ändert sich nur, wenn der Kern auch
+                // Netze routet, die nicht offen geblieben sind.
+                let reorders = routed.iter().any(|name| !failed.contains(name));
+                if !fallback.apply(&mut run, reorders) {
                     continue;
                 }
                 failed.clone()
@@ -5478,6 +5486,13 @@ pub fn route_nets_with(
                 progress: &mut *progress,
             },
         )?;
+        routed.extend(
+            result
+                .nets
+                .iter()
+                .filter(|net| net.tracks + net.vias > 0)
+                .map(|net| net.name.clone()),
+        );
         failed.extend(
             result
                 .nets
@@ -5528,10 +5543,7 @@ const FALLBACKS: [Fallback; 2] = [Fallback::FailedFirst, Fallback::Relaxed];
 impl Fallback {
     /// Stellt den Lauf ein. `false`, wenn die Strategie an ihm nichts
     /// ändern würde.
-    fn apply(self, run: &mut Options, names: &[String], failed: &BTreeSet<String>) -> bool {
-        // Sind alle gewählten Netze offen geblieben, bleibt die Reihenfolge
-        // dieselbe.
-        let reorders = names.iter().any(|name| !failed.contains(name));
+    fn apply(self, run: &mut Options, reorders: bool) -> bool {
         match self {
             Fallback::FailedFirst => reorders,
             Fallback::Relaxed => {
@@ -5542,11 +5554,12 @@ impl Fallback {
                 for layer in &mut run.layers {
                     layer.direction = Direction::None;
                 }
-                let vias = run.vias.allowed;
+                let before = (run.vias.cost, run.vias.blind_cost, run.vias.micro_cost);
                 run.vias.cost /= 2;
                 run.vias.blind_cost = run.vias.blind_cost.map(|cost| cost / 2);
                 run.vias.micro_cost = run.vias.micro_cost.map(|cost| cost / 2);
-                directed || vias
+                let cheaper = before != (run.vias.cost, run.vias.blind_cost, run.vias.micro_cost);
+                directed || (run.vias.allowed && cheaper)
             }
         }
     }

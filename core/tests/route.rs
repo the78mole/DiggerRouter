@@ -960,6 +960,41 @@ fn best_run_is_kept() {
     assert_eq!(result["tracks"], single["tracks"]);
 }
 
+/// @relation(RK-059, scope=function)
+#[test]
+fn strategy_that_changes_nothing_is_skipped() {
+    // RK-059: Eine Lage, A hat keinen Weg, B ist schon verbunden. Die
+    // Reihenfolge kann sich nicht ändern, Vorzugsrichtungen gibt es nicht.
+    let mut b = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.2", "A", 10 * MM, 0, "F.Cu"),
+            pad("R3.1", "B", 5 * MM, -6 * MM, "F.Cu"),
+            pad("R3.2", "B", 5 * MM, 6 * MM, "F.Cu"),
+        ],
+        vec![track(
+            "t1",
+            "B",
+            "F.Cu",
+            (5 * MM, -6 * MM),
+            (5 * MM, 6 * MM),
+        )],
+    );
+    b["outline"] = json!([{"points": [[-5 * MM, -7 * MM], [15 * MM, -7 * MM], [15 * MM, 7 * MM],
+                                      [-5 * MM, 7 * MM], [-5 * MM, -7 * MM]], "width": 0}]);
+    // Mit halben Via-Kosten wäre der Lauf ein anderer: eine Wiederholung.
+    let (result, _) = route_with(&b, &["A", "B"], json!({}), None);
+    assert_eq!(result["attempts"], 2);
+    // Kosten die Vias schon nichts, ändert keine Strategie etwas.
+    let free = json!({"vias": {"cost": 0, "blind_cost": 0, "micro_cost": 0}});
+    let (result, _) = route_with(&b, &["A", "B"], free, None);
+    assert_eq!(result["attempts"], 1);
+    assert_eq!(result["nets"][0]["complete"], false);
+    let (result, _) = route_with(&b, &["A", "B"], json!({"vias": {"allowed": false}}), None);
+    assert_eq!(result["attempts"], 1);
+}
+
 /// @relation(RK-059, RTE-041, scope=function)
 #[test]
 fn cancel_in_a_repeated_run_keeps_the_best_result() {

@@ -214,7 +214,7 @@ def test_routen_gibt_dem_kern_die_einstellungen_des_projekts(tmp_path):
 
 
 def test_ausgeschlossene_netze_sind_nicht_unvollstaendig():
-    """@relation(RK-043, scope=function)"""
+    """@relation(RK-043, RK-059, scope=function)"""
     solved = {
         "tracks": [],
         "vias": [],
@@ -230,6 +230,17 @@ def test_ausgeschlossene_netze_sind_nicht_unvollstaendig():
     )
     assert result.excluded == ["VCC"]
     assert result.incomplete == []
+    # RK-059: Ohne Angabe des Kerns war es ein Lauf.
+    assert result.attempts == 1
+    solved["attempts"] = 3
+    again = actions.route(
+        object(),
+        ["VCC"],
+        read=lambda board: {},
+        status=lambda model: [{"name": "VCC", "state": "unrouted", "min_length": 1}],
+        solve=lambda model, todo, options: solved,
+    )
+    assert again.attempts == 3
     assert actions.route_summary(result) == (
         "VCC gehört zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
     )

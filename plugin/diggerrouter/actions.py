@@ -116,6 +116,10 @@ class RouteResult:
     #: Zahl der Durchgänge (RK-050). 0, wenn der Kern nicht gelaufen ist.
     # @relation(RK-050, scope=line)
     passes: int = 0
+    #: Zahl der Läufe des Kerns: mehr als einer, wenn er das Routing
+    #: wiederholt hat (RK-059).
+    # @relation(RK-059, scope=line)
+    attempts: int = 1
     #: Was der Nutzer nach einem Abbruch verworfen hat (RTE-042):
     #: Zahl der Leiterbahnen und Vias, die der Kern verlegt hatte.
     # @relation(RTE-042, scope=line)
@@ -459,6 +463,7 @@ def route(
         solved = solve(model, todo, **extra)
     result.end = solved.get("end", "complete")
     result.passes = solved.get("passes", 1)
+    result.attempts = solved.get("attempts", 1)
     # Netze, die nicht gewählt waren und die der Kern nach dem Auflösen
     # von sich aus neu geroutet hat (RTE-034).
     solved["extra"] = [net["name"] for net in solved["nets"] if net["name"] not in todo]
