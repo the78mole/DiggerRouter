@@ -178,6 +178,7 @@ def test_liste_zeigt_die_netze(app, window):
 
 
 def test_knoepfe_je_zeile(app, window):
+    """@relation(SIG-021, scope=function)"""
     model = window.model
     # "routen" nur, wo Verbindungen fehlen (SIG-021).
     assert [model.GetValueByRow(i, ROUTE) for i in range(4)] == ["1", "1", "0", "0"]
@@ -218,7 +219,7 @@ def test_hinweis_auf_kupferflaechen_steht_in_der_meldung(app, window, monkeypatc
 
 
 def test_unvollstaendiges_netz_wird_gemeldet(app, window, monkeypatch):
-    # RTE-006
+    """@relation(RTE-006, scope=function)"""
     shown = []
     monkeypatch.setattr(window, "_show_info", lambda title, message: shown.append(message))
     window.backend.blocked = {"D10"}
@@ -245,6 +246,7 @@ def start_routing(app, window, names=("D10", "D2")):
 
 
 def test_laufendes_routen_zeigt_das_netz(app, window):
+    """@relation(SIG-006, scope=function)"""
     # SIG-006: Das Fenster zeigt, welches Netz gerade geroutet wird.
     assert not window.cancel_button.IsShown()
     start_routing(app, window)
@@ -282,7 +284,7 @@ def monkeypatch_answer(window, choice, asked=None):
     ],
 )
 def test_abbruch_fragt_was_bleiben_soll(app, window, monkeypatch, choice, expected):
-    # RTE-041, RTE-042
+    """@relation(RTE-041, RTE-042, scope=function)"""
     shown = []
     monkeypatch.setattr(window, "_show_info", lambda title, message: shown.append(message))
     asked = []
@@ -481,6 +483,7 @@ def test_kaputte_einstellungen_stoeren_nicht(app, tmp_path):
 
 
 def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
+    """@relation(RK-056, RK-057, RK-091, RK-002, scope=function)"""
     from diggerrouter.routing_options import LayerOption, RoutingOptions
     from diggerrouter.settings_dialog import SettingsDialog
 
@@ -560,6 +563,7 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
 
 
 def test_einstellungen_fuer_fremde_kupferflaechen(app):
+    """@relation(RK-033, scope=function)"""
     # RK-033: Kostenfaktor als Vorgabe, je Netz und je Fläche, oder Hindernis.
     from diggerrouter.kicad_backend import ZoneInfo
     from diggerrouter.routing_options import RoutingOptions
@@ -673,6 +677,7 @@ def test_einstellungen_brauchen_ein_gespeichertes_projekt(app, window, monkeypat
 
 
 def test_winkel_je_netz_ueber_das_kontextmenue(app, window, monkeypatch, tmp_path):
+    """@relation(RK-002, scope=function)"""
     # RK-002: Der Nutzer überschreibt die Winkel für einzelne Netze.
     from diggerrouter.kicad_backend import RoutingContext
     from diggerrouter.routing_options import RoutingOptions, load, save
@@ -732,6 +737,7 @@ class ContextMenuEvent:
 
 
 def test_kontextmenue_gilt_fuer_die_auswahl(app, window, monkeypatch, tmp_path):
+    """@relation(RK-002, scope=function)"""
     # RK-002: Rechtsklick auf eine Zeile der Auswahl stellt alle gewählten Netze ein.
     from diggerrouter.kicad_backend import RoutingContext
     from diggerrouter.routing_options import RoutingOptions, load, save
@@ -839,6 +845,7 @@ def test_einstellungen_nicht_in_ein_anderes_projekt(app, window, monkeypatch, tm
 
 
 def test_einstellungen_mit_32_lagen(app):
+    """@relation(RK-092, scope=function)"""
     # RK-092: Alle 32 Kupferlagen sind einstellbar, das Fenster bleibt klein.
     from diggerrouter.routing_options import LayerOption, RoutingOptions
     from diggerrouter.settings_dialog import SettingsDialog
@@ -877,7 +884,7 @@ def test_einstellungen_mit_32_lagen(app):
 
 
 def test_einstellungen_zur_eingriffstiefe(app):
-    # RTE-030, RTE-033, RK-054, RK-055
+    """@relation(RTE-030, RTE-033, RK-054, RK-055, scope=function)"""
     from diggerrouter.routing_options import RoutingOptions
     from diggerrouter.settings_dialog import SettingsDialog
 
@@ -907,6 +914,7 @@ def test_einstellungen_zur_eingriffstiefe(app):
 
 
 def test_rueckfrage_bei_gesperrten_elementen(app, window):
+    """@relation(RTE-035, scope=function)"""
     # RTE-035: Das Fenster fragt und gibt die Antwort an den Lauf zurück.
     asked, replies = [], []
     window._ask_unlock = lambda count: asked.append(count) or True

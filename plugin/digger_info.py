@@ -73,6 +73,7 @@ def report(say) -> int:
 
 
 def main() -> int:
+    """@relation(ARCH-007, scope=function)"""
     lines: list[str] = []
 
     def say(line: str) -> None:

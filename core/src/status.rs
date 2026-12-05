@@ -1,4 +1,6 @@
 //! Routing-Stand je Netz (RTE-010 bis RTE-014, SIG-019, SIG-020).
+//!
+//! @relation(RTE-010, RTE-011, RTE-012, RTE-013, RTE-014, SIG-019, SIG-020, scope=file)
 
 use crate::connectivity::{self, ModelError, NetCopper, Source};
 use crate::geom::Pt;
@@ -10,6 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[serde(rename_all = "snake_case")]
 pub enum RoutingState {
     /// Das Netz hat nur einen Endpunkt, es gibt nichts zu routen (SIG-011).
+    ///
+    /// @relation(SIG-011, scope=function)
     Single,
     Unrouted,
     Partial,
@@ -20,8 +24,12 @@ pub enum RoutingState {
 pub struct NetStatus {
     pub name: String,
     /// `y`: Zahl der Endpunkte (RTE-010).
+    ///
+    /// @relation(RTE-010, scope=function)
     pub endpoints: usize,
     /// `x`: Zahl der verbundenen Endpunkte (RTE-012, RTE-014).
+    ///
+    /// @relation(RTE-012, RTE-014, scope=function)
     pub connected: usize,
     /// `k`: Zahl der Gruppen untereinander verbundener Endpunkte.
     pub groups: usize,
@@ -72,6 +80,7 @@ pub fn spanning_tree_length(points: &[Pt]) -> f64 {
     total
 }
 
+/// @relation(RTE-014, scope=function)
 fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Option<NetStatus> {
     let mut endpoint_groups: BTreeMap<usize, Vec<String>> = BTreeMap::new();
     let mut endpoint_positions = Vec::new();

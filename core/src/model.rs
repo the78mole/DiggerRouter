@@ -4,6 +4,8 @@
 //! Namen angesprochen (`F.Cu`, `In1.Cu`, ...). Felder, die der Kern nicht
 //! kennt, überliest er. Neue Vorgaben lassen sich so ergänzen, ohne dass sich
 //! die Schnittstelle ändert (ARCH-009, ARCH-010, ARCH-011).
+//!
+//! @relation(ARCH-009, ARCH-010, ARCH-011, scope=file)
 
 use crate::geom::Pt;
 use serde::{Deserialize, Serialize};
@@ -16,6 +18,8 @@ pub struct Board {
     /// Kupferlagen in der Reihenfolge des Lagenaufbaus, oben zuerst.
     pub layers: Vec<Layer>,
     /// Vorgaben der Platine für das Routen (RTE-005).
+    ///
+    /// @relation(RTE-005, scope=function)
     #[serde(default)]
     pub rules: Rules,
     /// Netzklassen mit ihren Vorgaben.
@@ -40,6 +44,8 @@ pub struct Board {
     #[serde(default)]
     pub graphics: Vec<Graphic>,
     /// Sperrflächen der Platine und der Footprints (RK-030).
+    ///
+    /// @relation(RK-030, scope=function)
     #[serde(default)]
     pub keepouts: Vec<Keepout>,
 }
@@ -112,6 +118,8 @@ pub struct Net {
     #[serde(default)]
     pub class: Option<String>,
     /// Zusätzliche Vorgaben für dieses Netz (ARCH-010).
+    ///
+    /// @relation(ARCH-010, scope=function)
     #[serde(default)]
     pub spec: NetSpec,
 }
@@ -139,6 +147,8 @@ pub struct LengthSpec {
 }
 
 /// Ein Bauteil mit Rolle und Bezugsziel (ARCH-011). Beides darf leer sein.
+///
+/// @relation(ARCH-011, scope=function)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Component {
     /// Referenzbezeichner, zum Beispiel `U3`.
@@ -178,6 +188,8 @@ pub struct Pad {
     pub number: String,
     pub position: Pt,
     /// Im Schaltplan als nicht verbunden markiert (RTE-010).
+    ///
+    /// @relation(RTE-010, scope=function)
     #[serde(default)]
     pub no_connect: bool,
     /// Kupfer des Pads je Lage.

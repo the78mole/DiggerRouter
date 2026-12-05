@@ -83,7 +83,10 @@ class RoutingContext:
 
 
 def board_zones(board: Any) -> list[ZoneInfo]:
-    """Die Kupferflächen der Platine, die zu einem Netz gehören (RK-033)."""
+    """Die Kupferflächen der Platine, die zu einem Netz gehören (RK-033).
+
+    @relation(RK-033, scope=function)
+    """
     names = dict(copper_layers(board))
     zones = []
     for zone in board.get_zones():
@@ -137,6 +140,8 @@ class KiCadBackend:
 
         Sind es mehr, als der Nutzer bestätigt hat, löscht die Funktion nichts
         und gibt die aktuelle Zahl zurück (RTE-007).
+
+        @relation(RTE-007, scope=function)
         """
 
         def run(board: Any) -> DissolveResult | int:
@@ -162,6 +167,8 @@ class KiCadBackend:
         ``board_name`` ist die Platine, auf der der Nutzer die Netze gewählt
         hat. Ist inzwischen eine andere offen, routet die Funktion nichts.
         ``progress``, ``cancel``, ``decide`` und ``unlock`` wie bei ``actions.route``.
+
+        @relation(RTE-001, scope=function)
         """
 
         def run(board: Any) -> RouteResult:
@@ -185,7 +192,10 @@ class KiCadBackend:
         return self._call(run)
 
     def selection(self) -> tuple[int, list[str]]:
-        """Zahl der ausgewählten Elemente im PCB-Editor und ihre Netze (PCB-002)."""
+        """Zahl der ausgewählten Elemente im PCB-Editor und ihre Netze (PCB-002).
+
+        @relation(PCB-002, scope=function)
+        """
 
         def run(board: Any) -> tuple[int, list[str]]:
             items = list(board.get_selection())
@@ -202,7 +212,9 @@ def settings_path_from(ask: Callable[[str], str], identifier: str) -> str | None
 
     KiCad 9 weist gerade die gültigen Kennungen (mit Punkten) als ungültig
     ab und nimmt nur Namen ohne Punkt an. Dann nennt ein solcher Name das
-    Verzeichnis, in dem die Einstellungen aller Plugins liegen (ARCH-007).
+    Verzeichnis, in dem die Einstellungen aller Plugins liegen.
+
+    @relation(ARCH-007, scope=function)
     """
     try:
         return ask(identifier)
@@ -231,8 +243,10 @@ def shows_plugin_output(version: tuple[int, int, int] | None) -> bool:
     """Zeigt diese Version von KiCad, was eine Aktion ausgibt?
 
     Ab 10.0.1 stehen die Ausgaben in den Meldungen von KiCad. Davor sieht
-    der Nutzer sie nicht, auch nicht mit KiCad 9 (ARCH-007). Ohne bekannte
-    Version gilt das Neue.
+    der Nutzer sie nicht, auch nicht mit KiCad 9. Ohne bekannte Version
+    gilt das Neue.
+
+    @relation(ARCH-007, scope=function)
     """
     return version is None or version >= (10, 0, 1)
 

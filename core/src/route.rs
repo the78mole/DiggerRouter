@@ -17,6 +17,8 @@
 //!   und Vias (RK-003).
 //!
 //! Alle Rechnungen sind ganzzahlig in Nanometern.
+//!
+//! @relation(RTE-001, RK-001, RK-005, RK-003, scope=file)
 
 #![allow(clippy::needless_range_loop)]
 
@@ -64,6 +66,8 @@ const BUDGET_BOARD: usize = 1_000_000;
 /// So oft versucht der Kern dieselbe Verbindung höchstens (RK-073). Jeder
 /// weitere Versuch sucht gründlicher: mit doppeltem Budget und mit Linien,
 /// die doppelt so weit um ihr Hindernis herum gelten.
+///
+/// @relation(RK-073, scope=function)
 const MAX_TRIES: u32 = 3;
 /// Nach so vielen Knoten prüft die Suche, ob sie enden soll.
 const STOP_CHECK: usize = 4096;
@@ -108,6 +112,8 @@ pub struct NewVia {
 }
 
 /// Ein Endpunkt mit Bauteil und Pin (RK-072).
+///
+/// @relation(RK-072, scope=function)
 #[derive(Clone, Debug, Serialize)]
 pub struct PadRef {
     pub pad: String,
@@ -135,13 +141,19 @@ pub struct NetReport {
     pub tracks: usize,
     pub vias: usize,
     /// Verbindungen, die offen geblieben sind (RTE-006).
+    ///
+    /// @relation(RTE-006, scope=function)
     pub open: Vec<OpenConnection>,
     /// Die Netzklasse ist vom Routing ausgeschlossen (RK-043): Der Kern hat
     /// das Netz nicht angefasst.
+    ///
+    /// @relation(RK-043, scope=function)
     pub excluded: bool,
 }
 
 /// Warum das Routing geendet hat (RK-070).
+///
+/// @relation(RK-070, scope=function)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum End {
@@ -150,12 +162,16 @@ pub enum End {
     Complete,
     /// Die größte Zahl von Durchgängen ist erreicht, oder jede offene
     /// Verbindung ist so oft versucht, wie der Kern es zulässt (RK-073).
+    ///
+    /// @relation(RK-073, scope=function)
     Passes,
     /// Mehrere Durchgänge in Folge haben nichts verbessert.
     Stagnation,
     /// Das Zeitlimit ist abgelaufen.
     TimeLimit,
     /// Der Nutzer hat abgebrochen (RTE-041).
+    ///
+    /// @relation(RTE-041, scope=function)
     Cancelled,
 }
 
@@ -171,35 +187,59 @@ pub struct Options {
     pub time_limit_ms: Option<u64>,
     /// Vorgaben je Lage (RTE-020 bis RTE-023). Eine Lage ohne Eintrag ist
     /// normal nutzbar und hat keine Vorzugsrichtung.
+    ///
+    /// @relation(RTE-020, RTE-021, RTE-022, RTE-023, scope=function)
     pub layers: Vec<LayerOption>,
     pub vias: ViaOptions,
     /// Winkel der Leiterbahnen (RK-002), mit Ausnahmen je Netzklasse und je
     /// Netz. Das Netz geht vor der Netzklasse.
+    ///
+    /// @relation(RK-002, scope=function)
     pub angles: Angles,
     pub class_angles: BTreeMap<String, Angles>,
     pub net_angles: BTreeMap<String, Angles>,
     /// Netzklassen, deren Netze der Kern nicht routet (RK-043).
+    ///
+    /// @relation(RK-043, scope=function)
     pub exclude_classes: Vec<String>,
     /// Netzklassen mit Vorrang: Ihre Netze routet der Kern zuerst (RK-042).
+    ///
+    /// @relation(RK-042, scope=function)
     pub priority_classes: Vec<String>,
     /// Leiterbahnen durch Kupferflächen fremder Netze (RK-033).
+    ///
+    /// @relation(RK-033, scope=function)
     pub zones: ZoneOptions,
     /// Netzklassen, deren Leiterbahnen der Kern nicht strafft (RK-056).
+    ///
+    /// @relation(RK-056, scope=function)
     pub loose_classes: Vec<String>,
     /// Größte Zahl der Durchgänge der Nachoptimierung (RK-057), 0 für keine.
+    ///
+    /// @relation(RK-057, scope=function)
     pub optimize_passes: u32,
     /// Eingriffstiefe (RTE-030).
+    ///
+    /// @relation(RTE-030, scope=function)
     pub level: Level,
     /// Wie lang die Kette beim Schieben werden darf (RK-054): Kupfer, das
     /// weichen muss, darf so oft weiteres verdrängen.
+    ///
+    /// @relation(RK-054, scope=function)
     pub shove_depth: u32,
     /// Netzklassen, deren Kupfer der Kern nicht verschiebt (RK-055).
+    ///
+    /// @relation(RK-055, scope=function)
     pub fixed_classes: Vec<String>,
     /// Auch gesperrte Leiterbahnen und Vias dürfen weichen (RTE-035).
+    ///
+    /// @relation(RTE-035, scope=function)
     pub shove_locked: bool,
 }
 
 /// Was der Kern mit vorhandenem Kupfer anderer Netze tun darf (RTE-030).
+///
+/// @relation(RTE-030, scope=function)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
@@ -208,15 +248,21 @@ pub enum Level {
     None,
     /// Schieben: Fremdes Kupfer darf ausweichen, bleibt aber verbunden
     /// und regelkonform (RTE-031).
+    ///
+    /// @relation(RTE-031, scope=function)
     Shove,
     /// Auflösen: Fremdes Kupfer darf zusätzlich ganz weichen. Der Kern
     /// routet die betroffenen Netze danach neu (RTE-032, RTE-034).
+    ///
+    /// @relation(RTE-032, RTE-034, scope=function)
     Dissolve,
 }
 
 /// Was eine Leiterbahn in der Kupferfläche eines fremden Netzes kostet
 /// (RK-033). Die Angabe an der Fläche geht vor der am Netz, die am Netz vor
 /// der Vorgabe.
+///
+/// @relation(RK-033, scope=function)
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default)]
 pub struct ZoneOptions {
@@ -271,6 +317,8 @@ impl ZoneCost {
 }
 
 /// In welchen Winkeln der Kern Leiterbahnen verlegt (RK-002).
+///
+/// @relation(RK-002, scope=function)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum Angles {
     /// In Schritten von 45°.
@@ -293,14 +341,22 @@ pub enum Usage {
     #[default]
     Normal,
     /// Leiterbahnen vorrangig hier (RTE-022).
+    ///
+    /// @relation(RTE-022, scope=function)
     Prefer,
     /// Nur nutzen, wenn es ohne die Lage keine Verbindung gibt (RTE-021).
+    ///
+    /// @relation(RTE-021, scope=function)
     Avoid,
     /// Keine Leiterbahn auf dieser Lage (RTE-020).
+    ///
+    /// @relation(RTE-020, scope=function)
     Exclude,
 }
 
 /// Vorzugsrichtung einer Lage (RTE-023).
+///
+/// @relation(RTE-023, scope=function)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Direction {
@@ -324,11 +380,17 @@ pub struct LayerOption {
 #[serde(default)]
 pub struct ViaOptions {
     /// Der Kern darf Vias setzen (RK-024).
+    ///
+    /// @relation(RK-024, scope=function)
     pub allowed: bool,
     /// Kosten eines durchgehenden Vias als Länge einer Leiterbahn in
     /// Nanometern (RK-022): Ein Via lohnt sich, wenn es mehr Umweg spart.
+    ///
+    /// @relation(RK-022, scope=function)
     pub cost: u64,
     /// Ein Via darf in einem SMD-Pad des eigenen Netzes sitzen (RK-016).
+    ///
+    /// @relation(RK-016, scope=function)
     pub in_pad: bool,
 }
 
@@ -367,6 +429,8 @@ impl Default for Options {
 }
 
 /// Stand des Laufs, gemeldet vor jedem Netz (SIG-006).
+///
+/// @relation(SIG-006, scope=function)
 #[derive(Clone, Debug, Serialize)]
 pub struct Progress<'a> {
     /// Nummer des Durchgangs, ab 1.
@@ -380,6 +444,8 @@ pub struct Progress<'a> {
     pub complete: usize,
     pub total: usize,
     /// Der Kern routet nicht mehr, er verbessert das Ergebnis (RK-057).
+    ///
+    /// @relation(RK-057, scope=function)
     pub optimizing: bool,
 }
 
@@ -396,10 +462,14 @@ pub struct RouteResult {
     pub vias: Vec<NewVia>,
     pub nets: Vec<NetReport>,
     /// Zahl der begonnenen Durchgänge (RK-050).
+    ///
+    /// @relation(RK-050, scope=function)
     pub passes: u32,
     pub end: End,
     /// Das Netz, an dem der Kern arbeitete, als der Lauf vorzeitig endete,
     /// wenn es unvollständig geblieben ist (RTE-042).
+    ///
+    /// @relation(RTE-042, scope=function)
     pub active: Option<String>,
     /// Netze fremder Kupferflächen, durch die neue Leiterbahnen oder Vias
     /// laufen. Nach dem nächsten Füllen weicht die Fläche dort aus, was
@@ -407,18 +477,26 @@ pub struct RouteResult {
     pub crossed_zones: Vec<String>,
     /// Inseln von Kupferflächen, von denen neues Kupfer Pads abtrennt
     /// (RK-034).
+    ///
+    /// @relation(RK-034, scope=function)
     pub cut_zones: Vec<CutZone>,
     /// IDs der Leiterbahnen und Vias der Platine, die beim Schieben
     /// weichen mussten. Ihr Ersatz steht bei den neuen (RTE-031).
+    ///
+    /// @relation(RTE-031, scope=function)
     pub removed_tracks: Vec<String>,
     pub removed_vias: Vec<String>,
     /// Netze, deren Kupfer der Kern verschoben hat.
     pub shoved: Vec<String>,
     /// IDs gesperrter Leiterbahnen und Vias, die einer offenen Verbindung
     /// im Weg sind und mit Erlaubnis weichen könnten (RTE-035).
+    ///
+    /// @relation(RTE-035, scope=function)
     pub locked_in_way: Vec<String>,
     /// Netze, deren Kupfer der Kern aufgelöst hat (RTE-032). Er routet sie
     /// selbst neu (RTE-034): Auch die nicht gewählten stehen in `nets`.
+    ///
+    /// @relation(RTE-032, RTE-034, scope=function)
     pub dissolved: Vec<String>,
 }
 
@@ -568,21 +646,29 @@ impl Oct {
 enum Kind {
     Copper,
     /// Kupfer eines SMD-Pads: Das eigene Netz setzt hier kein Via (RK-016).
+    ///
+    /// @relation(RK-016, scope=function)
     SmdPad,
     Edge,
     Hole,
     /// Sperrfläche (RK-030), für Leiterbahnen, Vias oder beides. Sie gilt
     /// für jedes Netz und ohne Abstand: Nichts darf in sie hineinragen.
+    ///
+    /// @relation(RK-030, scope=function)
     Keepout {
         tracks: bool,
         vias: bool,
     },
     /// Kupferfläche, die der Nutzer zum Hindernis erklärt hat (RK-033). Sie
     /// gilt für fremde Netze und ohne Abstand, wie eine Sperrfläche.
+    ///
+    /// @relation(RK-033, scope=function)
     Plane,
 }
 
 /// Insel einer fremden Kupferfläche, in der Leiterbahnen mehr kosten (RK-033).
+///
+/// @relation(RK-033, scope=function)
 struct Costly {
     polygon: Polygon,
     layer: usize,
@@ -614,10 +700,14 @@ struct Tune {
 const MAX_VIA_COST: u64 = 1_000_000_000_000;
 /// Aufschlag in Prozent für Lagen, die nicht bevorzugt sind, wenn es
 /// bevorzugte gibt (RTE-022).
+///
+/// @relation(RTE-022, scope=function)
 const OTHER_LAYER: u64 = 200;
 /// Aufschlag für eine Lage, die zu meiden ist, sobald sie doch nötig wird.
 const AVOIDED_LAYER: u64 = 400;
 /// Aufschlag quer zur Vorzugsrichtung und schräg zu ihr (RTE-023).
+///
+/// @relation(RTE-023, scope=function)
 const ACROSS: u64 = 200;
 const SLANTED: u64 = 150;
 
@@ -686,6 +776,8 @@ struct Params {
     via_drill: i64,
     angles: Angles,
     /// Der Kern strafft die Leiterbahnen des Netzes (RK-056).
+    ///
+    /// @relation(RK-056, scope=function)
     tighten: bool,
 }
 
@@ -728,10 +820,14 @@ struct World {
     layer_count: usize,
     bounds: Option<BBox>,
     /// Vias dürfen in SMD-Pads des eigenen Netzes sitzen (RK-016).
+    ///
+    /// @relation(RK-016, scope=function)
     via_in_pad: bool,
     /// Hindernisse, die der Suche keine Linien geben.
     quiet: std::collections::BTreeSet<u32>,
     /// Flächen mit Aufschlag für fremde Leiterbahnen (RK-033).
+    ///
+    /// @relation(RK-033, scope=function)
     costly: Vec<Costly>,
     /// Je Hindernis das Stück Kupfer, zu dem es gehört, oder `NO_UNIT`.
     unit_of: Vec<u32>,
@@ -740,11 +836,15 @@ struct World {
     /// Leiterbahnen und Vias, die sich als Ganzes herausnehmen lassen.
     units: Vec<Unit>,
     /// Die Suche geht durch verschiebbares Kupfer hindurch (RK-054).
+    ///
+    /// @relation(RK-054, scope=function)
     ghost: Option<Ghost>,
     /// Netze, an denen das Schieben gerade arbeitet: Ihr Kupfer bleibt.
     busy: Vec<u32>,
     /// Paare (Netz, fremdes Netz): Das erste darf das Kupfer des zweiten
     /// nicht mehr auflösen (RK-053).
+    ///
+    /// @relation(RK-053, scope=function)
     banned: BTreeSet<(u32, u32)>,
 }
 
@@ -756,6 +856,8 @@ const SHOVE_COST: u64 = 3_000_000;
 /// Was es im ersten Durchgang kostet, ein Stück Kupfer eines anderen Netzes
 /// aufzulösen, als Länge einer Leiterbahn. Jeder Durchgang legt so viel
 /// darauf (RK-052).
+///
+/// @relation(RK-052, scope=function)
 const RIP_COST: u64 = 2_000_000;
 
 /// Die Kosten für das Auflösen eines Stücks im genannten Durchgang.
@@ -785,8 +887,12 @@ struct Unit {
     /// Seine Hindernisse, von und bis.
     obstacles: (usize, usize),
     /// Der Nutzer hat es gesperrt (RTE-035).
+    ///
+    /// @relation(RTE-035, scope=function)
     locked: bool,
     /// Es darf nicht verschoben werden (RK-055).
+    ///
+    /// @relation(RK-055, scope=function)
     fixed: bool,
     /// Herausgenommen: die Lagen seiner Hindernisse zum Zurücklegen.
     gone: Option<Vec<u32>>,
@@ -983,6 +1089,8 @@ impl World {
     }
 
     /// Abstand, den die Mitte eines Vias vom Hindernis halten muss.
+    ///
+    /// @relation(RK-023, scope=function)
     fn via_reach(&self, obstacle: &Obstacle, p: &Params) -> Option<i64> {
         let half = p.via_diameter / 2 + p.via_diameter % 2;
         match obstacle.kind {
@@ -1042,6 +1150,8 @@ impl World {
     /// in Hundertsteln ihrer Länge mal `steps` (RK-033). Die Strecke wird
     /// dazu in Abständen abgetastet. Streift nur der Rand der Leiterbahn mit
     /// der halben Breite `half` die Fläche, zählt das wie ein Stück in ihr.
+    ///
+    /// @relation(RK-033, scope=function)
     fn zone_extra(
         &self,
         costly: &[&Costly],
@@ -1131,6 +1241,8 @@ impl World {
 /// KiCad liefert runde Pads als Vieleck, dessen Ecken auf der Rundung
 /// liegen. Das Kupfer reicht zwischen zwei Ecken um die Pfeilhöhe weiter
 /// (RK-005). Sie folgt aus der Länge der Sehne und dem Winkel an der Ecke.
+///
+/// @relation(RK-005, scope=function)
 fn curve_slack(outline: &[Pt]) -> i64 {
     let n = outline.len();
     if n <= 4 {
@@ -1365,6 +1477,7 @@ fn net_params(board: &Board) -> Nets {
     nets
 }
 
+/// @relation(RK-016, scope=function)
 fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, ModelError> {
     let rules = &board.rules;
     // Der größte Abstand, um den ein Hindernis je vergrößert wird: der
@@ -1650,6 +1763,8 @@ enum Outcome {
 
 /// Insel einer Kupferfläche des eigenen Netzes. Eine Leiterbahn oder ein
 /// Via, das in ihr endet, ist angeschlossen (RK-032).
+///
+/// @relation(RK-032, scope=function)
 #[derive(Clone)]
 struct Area {
     layer: usize,
@@ -1672,6 +1787,8 @@ struct Search<'a> {
     /// Flächen, in denen die Suche enden darf.
     areas: Vec<&'a Area>,
     /// Fremde Flächen, in denen die Leiterbahn mehr kostet (RK-033).
+    ///
+    /// @relation(RK-033, scope=function)
     costly: Vec<&'a Costly>,
     /// Linien je Richtung: x, y, x + y, x - y. Nach `at` sortiert.
     lines: [Vec<Line>; 4],
@@ -1712,6 +1829,8 @@ fn octile(a: Pt, b: Pt) -> u64 {
 
 impl<'a> Search<'a> {
     /// `local`: Wie weit um ein Hindernis herum seine Linien Knoten bilden.
+    ///
+    /// @relation(RK-010, scope=function)
     #[allow(clippy::too_many_arguments)]
     fn new(
         world: &'a World,
@@ -1957,6 +2076,8 @@ impl<'a> Search<'a> {
     /// Der günstigste Weg von einem der Startpunkte zu einem Ziel, als Folge
     /// von Punkten mit Lage. `None`, wenn es keinen gibt oder die Suche zu
     /// groß wird.
+    ///
+    /// @relation(RK-010, scope=function)
     fn run(
         &mut self,
         sources: &[Anchor],
@@ -2162,6 +2283,8 @@ struct Component {
     /// Von hier aus fand die Suche zuletzt keinen Weg.
     stuck: Option<Stuck>,
     /// Zahl der Versuche ohne Erfolg (RK-073).
+    ///
+    /// @relation(RK-073, scope=function)
     tries: u32,
     /// In diesem Durchgang nicht mehr versuchen.
     skip: bool,
@@ -2205,6 +2328,7 @@ const NECK_STEP: i64 = 50_000;
 /// Länger wird ein Stummel mit Verjüngung nicht.
 const NECK_MAX: i64 = 5_000_000;
 
+/// @relation(RK-032, RK-011, RK-015, scope=function)
 fn components(
     board: &Board,
     copper: &NetCopper,
@@ -2368,6 +2492,8 @@ const ELONGATED: (i64, i64) = (3, 2);
 /// den eine Leiterbahn nur nach außen verlässt (RK-010). Liegt ein Punkt zu
 /// nah am Platinenrand, weicht er ins Innere der Platine aus, soweit das
 /// Kupfer des Pads reicht (RK-019).
+///
+/// @relation(RK-010, RK-019, scope=function)
 fn pad_anchors(
     pad: &crate::model::Pad,
     shape: &crate::model::LayerShape,
@@ -2445,6 +2571,8 @@ fn pad_anchors(
 
 /// Anschlusspunkte einer geraden Leiterbahn: die Enden und Punkte unterwegs,
 /// damit ein Abzweig nicht bis zum Ende laufen muss (RK-004).
+///
+/// @relation(RK-004, scope=function)
 fn track_anchors(start: Pt, end: Pt, layers: u32, out: &mut Vec<Anchor>) {
     let pieces = ((start.dist(end) / 1e6) as i64).clamp(1, 64);
     for i in 0..=pieces {
@@ -2535,8 +2663,12 @@ struct Job {
     tracks: usize,
     vias: usize,
     /// Die Netzklasse hat Vorrang (RK-042).
+    ///
+    /// @relation(RK-042, scope=function)
     priority: bool,
     /// Die Netzklasse ist ausgeschlossen (RK-043).
+    ///
+    /// @relation(RK-043, scope=function)
     excluded: bool,
     /// Das Kupfer des Netzes, das schon auf der Platine liegt.
     copper: Vec<connectivity::Item>,
@@ -2564,6 +2696,8 @@ struct Swept {
 /// Leiterbahnstücke mit einem Ende, das nirgends anschließt (RK-058). Ragt
 /// eine Leiterbahn nur über ihren letzten Anschluss hinaus, wird sie bis
 /// dorthin gekürzt. `copper` ist das Kupfer der Platine: Es bleibt.
+///
+/// @relation(RK-025, RK-058, scope=function)
 fn sweep_net(
     board: &Board,
     copper: &[connectivity::Item],
@@ -2885,20 +3019,28 @@ struct Router<'a> {
     cancel: &'a AtomicBool,
     deadline: Option<Instant>,
     /// Inseln, die neues Kupfer zerteilen kann (RK-034).
+    ///
+    /// @relation(RK-034, scope=function)
     planes: Vec<Plane>,
     /// Netz und Abstand je Insel.
     plane_rules: Vec<(u32, i64)>,
     /// Kosten der Suche. Die zweite Fassung lässt auch die Lagen zu, die zu
     /// meiden sind, und kommt erst zum Zug, wenn die erste nichts findet
     /// (RTE-021).
+    ///
+    /// @relation(RTE-021, scope=function)
     tune: Tune,
     relaxed: Option<Tune>,
     /// Der Kern darf Vias setzen (RK-024).
+    ///
+    /// @relation(RK-024, scope=function)
     vias: bool,
     /// In der Nachoptimierung: Mehr darf eine Verbindung in der Suche
     /// nicht kosten, und ob sie Vias setzen darf.
     ceiling: Option<(u64, bool)>,
     /// Eingriffstiefe und größte Länge der Kette beim Schieben (RK-054).
+    ///
+    /// @relation(RK-054, scope=function)
     level: Level,
     shove_depth: u32,
     shove_locked: bool,
@@ -2916,6 +3058,8 @@ struct Router<'a> {
     /// Netze, deren Kupfer aufgelöst wurde und die neu zu routen sind.
     dissolved: BTreeSet<u32>,
     /// Wie oft ein Netz das Kupfer eines anderen aufgelöst hat (RK-053).
+    ///
+    /// @relation(RK-053, scope=function)
     ripped: BTreeMap<(u32, u32), u32>,
     /// In diesem Durchgang darf der Kern noch auflösen.
     may_dissolve: bool,
@@ -2943,6 +3087,7 @@ impl<'a> Router<'a> {
         }
     }
 
+    /// @relation(RK-022, RK-032, RK-012, RK-050, scope=function)
     fn connect(
         &self,
         params: Params,
@@ -3132,6 +3277,8 @@ impl<'a> Router<'a> {
     /// Ein Anschlusspunkt mit fester Austrittsrichtung behält sein erstes
     /// Stück (RK-010). Auf einer Lage mit Vorzugsrichtung bleibt der Weg,
     /// wie die Suche ihn gefunden hat: Dort hat die Richtung Vorrang.
+    ///
+    /// @relation(RK-002, RK-010, scope=function)
     fn straighten(
         &self,
         tune: &Tune,
@@ -3216,6 +3363,8 @@ impl<'a> Router<'a> {
     /// deshalb Knicke und Umwege haben, die im freien Feld niemand braucht.
     /// Wie beim Geradeziehen behält ein Anschlusspunkt mit fester
     /// Austrittsrichtung sein erstes Stück (RK-010).
+    ///
+    /// @relation(RK-056, RK-010, scope=function)
     fn tighten(
         &self,
         tune: &Tune,
@@ -3395,6 +3544,8 @@ impl<'a> Router<'a> {
     /// Zerteilt der gefundene Weg eine fremde Kupferfläche, sucht einen
     /// zweiten, der ihre Lage meidet (RK-034). Gibt es keinen, bleibt es
     /// beim ersten: Die Verbindung geht vor, die Insel wird gemeldet.
+    ///
+    /// @relation(RK-034, scope=function)
     fn spare(
         &mut self,
         job: &Job,
@@ -3455,6 +3606,8 @@ impl<'a> Router<'a> {
     /// Endet der Weg in einem abgeschnürten Stück einer Fläche, wäre das
     /// Netz nach dem Füllen nicht verbunden (RK-032, RK-034). Dann sucht der
     /// Kern einen Weg ohne diese Fläche als Ziel. `None`, wenn es keinen gibt.
+    ///
+    /// @relation(RK-032, RK-034, scope=function)
     fn land(
         &mut self,
         job: &Job,
@@ -3478,6 +3631,8 @@ impl<'a> Router<'a> {
 
     /// Endet der Weg in einer Insel des eigenen Netzes, hängen die Pads
     /// der verbundenen Gruppe von nun an an ihr (RK-034).
+    ///
+    /// @relation(RK-034, scope=function)
     fn attach_planes(&mut self, params: Params, path: &[(Pt, usize)], pads: &[usize]) {
         let r = params.width / 2;
         for &(at, layer) in path.first().into_iter().chain(path.last()) {
@@ -3627,6 +3782,8 @@ impl<'a> Router<'a> {
     /// (RK-011). Lässt die Umgebung nur einen einzigen Austritt zu, belegt
     /// ihn ein Stummel, bevor eine andere Leiterbahn ihn versperrt (RK-015).
     /// Die Stummel entstehen in der Reihenfolge der Netznamen.
+    ///
+    /// @relation(RK-011, RK-015, scope=function)
     fn stubs(&mut self, jobs: &mut [Job], min_width: i64) {
         let mut order: Vec<usize> = (0..jobs.len()).collect();
         order.sort_by(|&a, &b| jobs[a].name.cmp(&jobs[b].name));
@@ -3737,6 +3894,8 @@ impl<'a> Router<'a> {
 
     /// Entfernt vom Kern gelegtes Kupfer, das nichts verbindet (RK-025,
     /// RK-058), siehe `sweep_net`.
+    ///
+    /// @relation(RK-025, RK-058, scope=function)
     fn sweep(&mut self, jobs: &mut [Job]) {
         for job in jobs.iter_mut() {
             if job.tracks + job.vias == 0 {
@@ -4071,6 +4230,8 @@ impl<'a> Router<'a> {
     /// Schließt das Schieben ab: meldet, was gewichen ist und welche
     /// gesperrten Elemente im Weg sind, und gibt den Netzen für das
     /// Aufräumen ihr verbliebenes Kupfer.
+    ///
+    /// @relation(RTE-035, scope=function)
     fn finish_shoving(&mut self, jobs: &mut [Job]) -> Vec<(String, Vec<connectivity::Item>)> {
         if self.level == Level::None {
             return Vec::new();
@@ -4162,6 +4323,8 @@ impl<'a> Router<'a> {
 
     /// Die Längenvorgabe des Netzes ist nach dem Stand des Laufs erfüllt
     /// (RTE-031). Ohne Vorgabe gilt sie als erfüllt.
+    ///
+    /// @relation(RTE-031, scope=function)
     fn length_ok(&self, net: u32) -> bool {
         let name = &self.names[net as usize];
         let Some(spec) = self
@@ -4191,6 +4354,8 @@ impl<'a> Router<'a> {
     /// andere Weg (RK-032, RK-034): Zerteilte er eine fremde Fläche oder
     /// endete er in einem abgeschnürten Stück der eigenen, sucht der Kern
     /// einen zweiten. `None`, wenn es keinen brauchbaren Weg gibt.
+    ///
+    /// @relation(RK-032, RK-034, scope=function)
     #[allow(clippy::type_complexity)]
     fn ghost_path(
         &mut self,
@@ -4228,6 +4393,8 @@ impl<'a> Router<'a> {
     /// verdrängten Netze sofort wieder. Brauchen sie selbst Platz, darf
     /// weiteres Kupfer weichen, bis die Kette `shove_depth` lang ist. Gelingt
     /// nicht alles, bleibt alles, wie es war.
+    ///
+    /// @relation(RTE-031, RK-054, scope=function)
     fn shove(&mut self, job: &mut Job, source: usize) -> bool {
         if self.level == Level::None || self.ceiling.is_some() || self.depth >= self.shove_depth {
             return false;
@@ -4358,6 +4525,8 @@ impl<'a> Router<'a> {
     /// den folgenden Durchgängen neu (RTE-034). Ein Stück zu entfernen
     /// kostet von Durchgang zu Durchgang mehr (RK-052): Anfangs findet sich
     /// schnell eine grobe Lösung, später bleibt Fertiges eher liegen.
+    ///
+    /// @relation(RTE-032, RTE-034, RK-052, RK-053, scope=function)
     fn dissolve(&mut self, job: &mut Job, source: usize) -> bool {
         if self.level != Level::Dissolve
             || !self.may_dissolve
@@ -4589,6 +4758,8 @@ impl<'a> Router<'a> {
     /// liegen bleibt (RK-057). Die neue bleibt nur, wenn sie weniger kostet,
     /// nicht mehr Verbindungen offen sind und keine Kupferfläche mehr Pads
     /// verliert. Sonst kommt die alte zurück. Meldet, ob etwas besser wurde.
+    ///
+    /// @relation(RK-057, scope=function)
     fn improve(&mut self, job: &mut Job) -> bool {
         let ends = |parts: &[Component]| parts.iter().filter(|c| !c.pads.is_empty()).count();
         let mut improved = false;
@@ -4775,6 +4946,8 @@ pub fn route_nets(board: &Board, names: &[String]) -> Result<RouteResult, ModelE
 /// bleibt. Das Ergebnis mit Auflösen gilt nur, wenn danach weniger
 /// Verbindungen offen sind: insgesamt, oder bei den gewählten Netzen und
 /// insgesamt nicht mehr (RK-071).
+///
+/// @relation(RTE-001, RTE-002, RK-051, RK-075, RK-050, RK-070, RK-071, scope=function)
 pub fn route_nets_with(
     board: &Board,
     names: &[String],
@@ -4834,6 +5007,8 @@ pub fn route_nets_with(
 }
 
 /// Ein Lauf mit genau der Eingriffstiefe der Einstellungen.
+///
+/// @relation(RK-033, RK-055, RTE-034, RK-042, RK-057, scope=function)
 fn route_once(
     board: &Board,
     names: &[String],
@@ -5375,6 +5550,8 @@ mod tests {
     /// RK-058: Ein Stück, das an einem Ende nirgends anschließt, fällt weg.
     /// Die Verbindung, von der es abzweigt, bleibt.
     /// RK-052: Das Auflösen kostet von Durchgang zu Durchgang mehr.
+    ///
+    /// @relation(RK-058, RK-052, scope=function)
     #[test]
     fn dissolving_costs_more_with_every_pass() {
         assert_eq!(rip_cost(1), RIP_COST);
@@ -5400,6 +5577,8 @@ mod tests {
 
     /// RK-058: Ragt eine Leiterbahn über ihren letzten Anschluss hinaus,
     /// bleibt sie bis dorthin.
+    ///
+    /// @relation(RK-058, scope=function)
     #[test]
     fn overhanging_track_is_shortened() {
         let board = board(
@@ -5420,6 +5599,8 @@ mod tests {
 
     /// RK-058: Kupfer des Nutzers bleibt, auch wenn es lose endet, und was
     /// an ihm anschließt, gilt als angeschlossen.
+    ///
+    /// @relation(RK-058, scope=function)
     #[test]
     fn copper_of_the_user_stays_and_counts() {
         let board = board(
@@ -5434,6 +5615,8 @@ mod tests {
 
     /// RK-025: Ein Via, an dem nur auf einer Lage Kupfer anschließt, fällt
     /// weg, samt dem Stück, das nur zu ihm führt.
+    ///
+    /// @relation(RK-025, scope=function)
     #[test]
     fn via_without_function_is_removed() {
         let (tracks, vias) = swept(
@@ -5455,6 +5638,8 @@ mod tests {
     }
 
     /// RK-025: Ein Via, das zwei Lagen verbindet, bleibt.
+    ///
+    /// @relation(RK-025, scope=function)
     #[test]
     fn via_between_two_layers_stays() {
         let board = board(
