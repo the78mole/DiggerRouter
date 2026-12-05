@@ -275,6 +275,32 @@ def unfinished_nets(status: list[dict], names: Iterable[str] | None = None) -> l
     return [net["name"] for net in rows]
 
 
+def loop_nets(model: dict, status: list[dict], names: Iterable[str] | None, options: dict | None) -> list[str]:
+    """Fertige Netze, die der Kern trotzdem ansehen soll (RK-036).
+
+    Für eine Netzklasse mit "auch über Flächen" verlegt der Kern Leiterbahnen
+    auch dort, wo eine Kupferfläche die Pads schon verbindet. Solche Netze
+    gelten als fertig und kämen sonst nicht an die Reihe.
+
+    @relation(RK-036, scope=function)
+    """
+    classes = set((options or {}).get("loop_classes", []))
+    if not classes:
+        return []
+    wanted = None if names is None else set(names)
+    in_class = {net["name"] for net in model.get("nets", []) if net.get("class") in classes}
+    with_zone = {zone.get("net") for zone in model.get("zones", [])}
+    return sorted(
+        net["name"]
+        for net in status
+        if net["name"] in in_class
+        and net["name"] in with_zone
+        and net["state"] not in UNFINISHED
+        and net.get("endpoints", 0) >= 2
+        and (wanted is None or net["name"] in wanted)
+    )
+
+
 def build_items(board: Any, result: dict) -> list:
     """Leiterbahnen und Vias des Kerns als Objekte der IPC-API."""
     from kipy.board_types import Track, Via, ViaType
@@ -400,7 +426,10 @@ def route(
     find = find or find_items
 
     model = read(board)
-    todo = unfinished_nets(status(model), nets)
+    chosen = options(board, model)
+    rows = status(model)
+    todo = unfinished_nets(rows, nets)
+    todo += [name for name in loop_nets(model, rows, nets, chosen) if name not in todo]
     result = RouteResult(nets=todo)
     if not todo:
         return result
@@ -410,7 +439,6 @@ def route(
         result.incomplete = [{"name": name, "open": []} for name in todo]
         return result
     extra = {key: value for key, value in (("on_progress", progress), ("cancel", cancel)) if value is not None}
-    chosen = options(board, model)
     if chosen is not None:
         extra["options"] = chosen
     solved = solve(model, todo, **extra)

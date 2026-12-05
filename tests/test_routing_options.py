@@ -29,6 +29,7 @@ def test_vorgaben_entsprechen_dem_kern():
         "priority_classes": [],
         "priority_rip_cost": 100_000_000,
         "loose_classes": [],
+        "loop_classes": [],
         "optimize_passes": 1,
         "level": "shove",
         "shove_depth": 3,
@@ -84,6 +85,7 @@ def test_einstellungen_fuer_den_kern():
         "priority_classes": ["HS"],
         "priority_rip_cost": 250_000_000,
         "loose_classes": ["Analog"],
+        "loop_classes": [],
         "optimize_passes": 3,
         "level": "shove",
         "shove_depth": 3,
@@ -360,3 +362,11 @@ def test_stufe_aufloesen():
     assert [value for value, _ in routing_options.LEVELS] == ["none", "shove", "dissolve"]
     options = RoutingOptions.from_json({"level": "dissolve"})
     assert options.to_core()["level"] == "dissolve"
+
+
+def test_schleifen_ueber_kupferflaechen_je_netzklasse():
+    """@relation(RK-036, scope=function)"""
+    options = RoutingOptions(loop_classes=["Power", "Alt"])
+    assert options.to_core(["F.Cu"], ["Default", "Power"])["loop_classes"] == ["Power"]
+    assert RoutingOptions.from_json({"loop_classes": ["Power", 3]}).loop_classes == ["Power"]
+    assert RoutingOptions().loop_classes == []

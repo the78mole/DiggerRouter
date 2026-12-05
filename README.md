@@ -208,6 +208,13 @@ Sperrflächen und Kupferflächen:
 - Ein Anschluss an eine Fläche zählt nur, wenn die Stelle nach dem Füllen
   noch am Hauptteil der Fläche hängt. Hat anderes neues Kupfer sie
   abgeschnürt, sucht der Kern einen Weg ohne diese Fläche.
+- Ob ein Pad an einer Fläche seines Netzes hängt, richtet sich nach seiner
+  Anschlussart: Ein Pad mit der Anschlussart "keine" gilt als nicht
+  angeschlossen, auch wenn eine veraltete Füllung es noch berührt. Die
+  Angabe am Pad geht vor der an der Fläche. Mit Wärmefallen und vollflächig
+  entscheidet die Füllung: Erreicht kein Steg das Pad, ist es offen. Die
+  Angabe am Footprint liefert KiCad dem Plugin nicht, dort zählt allein die
+  Füllung.
 
 Pads:
 
@@ -293,6 +300,10 @@ mitwandern.
   wie die eingestellte Länge Leiterbahn (Vorgabe 100 mm, andere Netze 2 mm).
   Findet der Kern einen Weg, der diese Netze ganz in Ruhe lässt, nimmt er
   ihn, solange der Umweg kürzer ist.
+  Mit "auch über Flächen" verbindet der Kern die Netze einer Klasse auch dort
+  mit Leiterbahnen, wo eine Kupferfläche ihre Pads schon verbindet. Ohne den
+  Haken genügt die Fläche, und "routen" verlegt für solche Pads nichts. Die
+  Signalliste zählt in beiden Fällen, was verbunden ist.
 - **Straffen.** Der Kern strafft, was er verlegt: Knicke und kleine Versätze,
   die der Weg nicht braucht, fallen weg. Für eine Netzklasse ohne den Haken
   "straffen" bleiben die Leiterbahnen, wie die Suche sie gefunden hat. Das

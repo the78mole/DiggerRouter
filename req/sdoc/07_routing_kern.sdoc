@@ -572,7 +572,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 3741c9680adb4fea8afc8bb8b2d19cf8
 UID: RK-035
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Anschlussart von Pads an Flächen
 STATEMENT: >>>
@@ -588,7 +588,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 3791cb7054294d3da2217a3bdc4ec6ca
 UID: RK-036
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Schleifen über Kupferflächen
 STATEMENT: >>>

@@ -141,6 +141,10 @@ class RoutingOptions:
     #: Netzklassen, deren Leiterbahnen der Kern nicht strafft (RK-056).
     # @relation(RK-056, scope=line)
     loose_classes: list[str] = field(default_factory=list)
+    #: Netzklassen, deren Netze der Kern auch dort mit Leiterbahnen verbindet,
+    #: wo eine Kupferfläche sie schon verbindet (RK-036).
+    # @relation(RK-036, scope=line)
+    loop_classes: list[str] = field(default_factory=list)
     #: Durchgänge der Nachoptimierung (RK-057), 0 für keine.
     # @relation(RK-057, scope=line)
     optimize_passes: int = OPTIMIZE_PASSES_DEFAULT
@@ -204,6 +208,7 @@ class RoutingOptions:
             "priority_classes": [name for name in self.priority_classes if known(name, classes)],
             "priority_rip_cost": round(self.priority_rip_cost_mm * 1_000_000),
             "loose_classes": [name for name in self.loose_classes if known(name, classes)],
+            "loop_classes": [name for name in self.loop_classes if known(name, classes)],
             "optimize_passes": self.optimize_passes,
             "level": self.level,
             "shove_depth": self.shove_depth,
@@ -258,7 +263,7 @@ class RoutingOptions:
                 setattr(options, key, chosen)
         if data.get("level") in {value for value, _ in LEVELS}:
             options.level = data["level"]
-        for key in ("exclude_classes", "priority_classes", "loose_classes", "fixed_classes"):
+        for key in ("exclude_classes", "priority_classes", "loose_classes", "fixed_classes", "loop_classes"):
             names = data.get(key)
             if isinstance(names, list):
                 setattr(options, key, [name for name in names if isinstance(name, str)])

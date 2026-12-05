@@ -205,6 +205,27 @@ def _nm(value: Any) -> int | None:
     return number if number > 0 else None
 
 
+def zone_connection(settings: Any) -> str | None:
+    """Anschlussart an Kupferflächen aus den Einstellungen eines Pads oder einer Fläche (RK-035).
+
+    ``None`` heißt geerbt: Am Pad gilt dann die Angabe der Fläche. Die
+    Angabe am Footprint liefert die IPC-API nicht. Wärmefallen nur für
+    Durchsteck-Pads zählen wie Wärmefallen, denn angeschlossen ist das Pad
+    in beiden Fällen.
+
+    @relation(RK-035, scope=function)
+    """
+    from kipy.proto.board import board_types_pb2 as types
+
+    style = getattr(settings, "zone_connection", None)
+    return {
+        types.ZCS_NONE: "none",
+        types.ZCS_THERMAL: "thermal",
+        types.ZCS_PTH_THERMAL: "thermal",
+        types.ZCS_FULL: "solid",
+    }.get(style)
+
+
 def netclass_to_model(netclass: Any) -> dict:
     """Vorgaben einer Netzklasse für das Routen (RTE-005).
 
@@ -442,6 +463,7 @@ def read_board(board: Any) -> dict:
                 "no_connect": _is_no_connect(pad),
                 "shapes": shapes[pad.id.value],
                 "drill": _xy(drill) if drill.x > 0 and drill.y > 0 else None,
+                "zone_connection": zone_connection(getattr(pad.padstack, "zone_settings", None)),
             }
         )
 
@@ -519,6 +541,7 @@ def read_board(board: Any) -> dict:
                 # Kupfer herumführt (RK-034).
                 "clearance": _length(zone, "clearance"),
                 "min_width": _length(zone, "min_thickness"),
+                "pad_connection": zone_connection(getattr(zone, "connection", None)),
             }
         )
 

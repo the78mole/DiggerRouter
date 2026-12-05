@@ -12,7 +12,7 @@
 //! @relation(RTE-011, scope=file)
 
 use crate::geom::{flatten_arc, point_near_polyline, polylines_near, segments, BBox, Polygon, Pt};
-use crate::model::{Board, PolygonData};
+use crate::model::{Board, PolygonData, ZoneConnection};
 use std::collections::{BTreeMap, HashMap};
 
 /// Größte Abweichung zwischen einem Bogen und seinen Sehnen in Nanometern.
@@ -113,6 +113,11 @@ pub struct Item {
     bbox: BBox,
     /// Länge der Leiterbahn in Nanometern, sonst 0.
     pub length: f64,
+    /// Anschlussart an Kupferflächen (RK-035): am Pad seine eigene, an der
+    /// Insel die Vorgabe ihrer Fläche.
+    ///
+    /// @relation(RK-035, scope=function)
+    plane: Option<ZoneConnection>,
 }
 
 impl Item {
@@ -216,6 +221,7 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
             anchors: vec![pad.position],
             bbox,
             length: 0.0,
+            plane: pad.zone_connection,
         });
     }
 
@@ -245,6 +251,7 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
             anchors: vec![track.start, track.end],
             bbox,
             length,
+            plane: None,
         });
     }
 
@@ -273,6 +280,7 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
             anchors: vec![via.position],
             bbox,
             length: 0.0,
+            plane: None,
         });
     }
 
@@ -294,6 +302,7 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
                     anchors: Vec::new(),
                     bbox,
                     length: 0.0,
+                    plane: zone.pad_connection,
                 });
             }
         }
@@ -338,6 +347,7 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
             anchors,
             bbox,
             length: 0.0,
+            plane: None,
         });
     }
     Ok(nets)
@@ -384,7 +394,26 @@ fn collide(a: &Part, b: &Part) -> bool {
     }
 }
 
+/// Ein Pad, das an Kupferflächen nicht anschließen soll, ist mit der Insel
+/// nicht verbunden, auch wenn eine veraltete Füllung es noch berührt
+/// (RK-035). Die Angabe am Pad geht vor der an der Fläche. Mit Wärmefallen
+/// und vollflächig entscheidet die Füllung: Erreicht kein Steg das Pad,
+/// berührt sie es nicht.
+///
+/// @relation(RK-035, scope=function)
+fn kept_apart(a: &Item, b: &Item) -> bool {
+    let (pad, zone) = match (a.source, b.source) {
+        (Source::Pad(_), Source::Zone(_)) => (a, b),
+        (Source::Zone(_), Source::Pad(_)) => (b, a),
+        _ => return false,
+    };
+    pad.plane.or(zone.plane) == Some(ZoneConnection::None)
+}
+
 fn connected(a: &Item, b: &Item) -> bool {
+    if kept_apart(a, b) {
+        return false;
+    }
     for pa in &a.parts {
         for pb in &b.parts {
             if pa.layers.0 > pb.layers.1 || pb.layers.0 > pa.layers.1 {

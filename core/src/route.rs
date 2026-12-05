@@ -245,6 +245,11 @@ pub struct Options {
     ///
     /// @relation(RK-056, scope=function)
     pub loose_classes: Vec<String>,
+    /// Netzklassen, deren Netze der Kern auch dort mit Leiterbahnen
+    /// verbindet, wo eine Kupferfläche sie schon verbindet (RK-036).
+    ///
+    /// @relation(RK-036, scope=function)
+    pub loop_classes: Vec<String>,
     /// Größte Zahl der Durchgänge der Nachoptimierung (RK-057), 0 für keine.
     ///
     /// @relation(RK-057, scope=function)
@@ -461,6 +466,7 @@ impl Default for Options {
             priority_rip_cost: PRIORITY_RIP_COST,
             zones: ZoneOptions::default(),
             loose_classes: Vec::new(),
+            loop_classes: Vec::new(),
             optimize_passes: 1,
             level: Level::None,
             shove_depth: 3,
@@ -834,6 +840,10 @@ struct Params {
     ///
     /// @relation(RK-056, scope=function)
     tighten: bool,
+    /// Kupferflächen zählen für das Netz nicht als Verbindung (RK-036).
+    ///
+    /// @relation(RK-036, scope=function)
+    plane_loops: bool,
 }
 
 #[derive(Default)]
@@ -1600,6 +1610,7 @@ fn net_params(board: &Board) -> Nets {
             via_types: [Some(through), blind, micro],
             angles: Angles::default(),
             tighten: true,
+            plane_loops: false,
         }
     };
     let mut nets = Nets {
@@ -2691,6 +2702,18 @@ fn components(
             c
         })
         .collect())
+}
+
+/// Das Kupfer eines Netzes, wie es das Routen sieht. Für eine Netzklasse
+/// mit Schleifen über Kupferflächen zählen die Flächen nicht: Der Kern
+/// verbindet mit Leiterbahnen, was nur die Fläche verbindet (RK-036).
+///
+/// @relation(RK-036, scope=function)
+fn without_planes(mut items: Vec<connectivity::Item>, params: &Params) -> Vec<connectivity::Item> {
+    if params.plane_loops {
+        items.retain(|item| !matches!(item.source, Source::Zone(_)));
+    }
+    items
 }
 
 /// Ein Punkt im Kupfer eines Pads auf einer Lage: sein Ursprung, wenn der im
@@ -4391,6 +4414,7 @@ impl<'a> Router<'a> {
             return Ok(Vec::new());
         };
         let params = self.net_params[net as usize];
+        let items = without_planes(items, &params);
         components(
             &mini,
             &connectivity::group(items),
@@ -5485,6 +5509,7 @@ fn route_once(
             .copied()
             .unwrap_or(options.angles),
         tighten: !listed(&options.loose_classes, name),
+        plane_loops: listed(&options.loop_classes, name),
         ..nets.params[id as usize]
     };
     let net_params: Vec<Params> = net_names
@@ -5556,7 +5581,7 @@ fn route_once(
                         drill: params.via_drill,
                     });
                 }
-                let net = connectivity::group(items);
+                let net = connectivity::group(without_planes(items, &params));
                 jobs.push(Job {
                     name: name.clone(),
                     params,

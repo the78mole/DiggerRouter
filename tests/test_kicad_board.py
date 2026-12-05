@@ -439,3 +439,47 @@ def test_alle_32_kupferlagen_in_der_reihenfolge_der_platine():
     names = [name for _, name in kicad_board.copper_layers(Board())]
     assert names == ["F.Cu", *(f"In{i}.Cu" for i in range(1, 31)), "B.Cu"]
     assert all(is_copper_layer(layer) for layer, _ in kicad_board.copper_layers(Board()))
+
+
+def test_anschlussart_an_kupferflaechen():
+    """@relation(RK-035, scope=function)"""
+    from kipy.proto.board import board_types_pb2 as types
+
+    def style(value):
+        return kicad_board.zone_connection(SimpleNamespace(zone_connection=value))
+
+    assert style(types.ZCS_NONE) == "none"
+    assert style(types.ZCS_THERMAL) == "thermal"
+    assert style(types.ZCS_PTH_THERMAL) == "thermal"
+    assert style(types.ZCS_FULL) == "solid"
+    # Geerbt: Am Pad gilt die Angabe der Fläche.
+    assert style(types.ZCS_INHERITED) is None
+    assert kicad_board.zone_connection(None) is None
+
+
+def test_fertige_netze_mit_schleifen_ueber_flaechen():
+    """@relation(RK-036, scope=function)"""
+    from diggerrouter import actions
+
+    model = {
+        "nets": [
+            {"name": "GND", "class": "Power"},
+            {"name": "VCC", "class": "Power"},
+            {"name": "+5V", "class": "Power"},
+            {"name": "SIG", "class": "Default"},
+        ],
+        "zones": [{"net": "GND"}, {"net": "+5V"}, {"net": "SIG"}],
+    }
+    status = [
+        {"name": "GND", "state": "routed", "endpoints": 4},
+        {"name": "VCC", "state": "routed", "endpoints": 3},
+        {"name": "+5V", "state": "partial", "endpoints": 3},
+        {"name": "SIG", "state": "routed", "endpoints": 2},
+    ]
+    options = {"loop_classes": ["Power"]}
+    # Nur fertige Netze der Klasse mit eigener Kupferfläche: Die unfertigen
+    # kommen ohnehin an die Reihe.
+    assert actions.loop_nets(model, status, None, options) == ["GND"]
+    assert actions.loop_nets(model, status, ["VCC", "SIG"], options) == []
+    assert actions.loop_nets(model, status, None, {"loop_classes": []}) == []
+    assert actions.loop_nets(model, status, None, None) == []

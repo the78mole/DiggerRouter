@@ -433,3 +433,38 @@ fn netz_ohne_endpunkt_bleibt_mit_leiterbahnen_sichtbar() {
     assert_eq!(rest["tracks"], 1);
     assert_eq!(rest["routed_length"], 4 * MM);
 }
+
+/// @relation(RK-035, scope=function)
+#[test]
+fn anschlussart_des_pads_an_die_kupferflaeche() {
+    // RK-035: Drei Pads liegen in der Füllung der Fläche. Das erste hat
+    // die Anschlussart des Falls, die anderen schließen vollflächig an.
+    let board = |first: Value, zone: Value| {
+        let mut a = pad("1", "GND", 0, 0, "F.Cu");
+        a["zone_connection"] = first;
+        let solid = |id: &str, x: i64| {
+            let mut p = pad(id, "GND", x, 0, "F.Cu");
+            p["zone_connection"] = json!("solid");
+            p
+        };
+        let mut z = json!({"id": "z", "net": "GND",
+            "fills": [{"layer": "F.Cu", "polygons": [rect(10 * MM, 0, 30 * MM, 4 * MM)]}]});
+        z["pad_connection"] = zone;
+        json!({
+            "pads": [a, solid("2", 10 * MM), solid("3", 20 * MM)],
+            "zones": [z]
+        })
+    };
+    let connected = |first: Value, zone: Value| xy(&status(board(first, zone)), "GND");
+    // Ohne Angabe, mit Wärmefallen und vollflächig verbindet die Füllung.
+    assert_eq!(connected(json!(null), json!(null)), (3, 3));
+    assert_eq!(connected(json!("thermal"), json!(null)), (3, 3));
+    assert_eq!(connected(json!("solid"), json!("none")), (3, 3));
+    // Ein Pad ohne Anschluss an Flächen ist nicht verbunden, auch wenn die
+    // Füllung es berührt.
+    assert_eq!(connected(json!("none"), json!(null)), (2, 3));
+    // Die Vorgabe der Fläche gilt für Pads ohne eigene Angabe.
+    assert_eq!(connected(json!(null), json!("none")), (2, 3));
+    // Die Angabe am Pad geht vor.
+    assert_eq!(connected(json!("thermal"), json!("none")), (3, 3));
+}

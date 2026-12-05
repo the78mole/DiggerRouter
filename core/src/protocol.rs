@@ -85,8 +85,10 @@ use std::sync::atomic::AtomicBool;
 /// Winkel in den Optionen des Routens, ab 4 die Kosten fremder Kupferflächen,
 /// ab 5 das Straffen je Netzklasse und die Nachoptimierung, ab 6 die
 /// Eingriffstiefe mit der Stufe "schieben", ab 7 die Stufe "auflösen", ab 8 die Via-Typen mit
-/// eigenen Kosten und die Kosten für das Auflösen von Netzen mit Vorrang.
-pub const PROTOCOL: u32 = 8;
+/// eigenen Kosten und die Kosten für das Auflösen von Netzen mit Vorrang,
+/// ab 9 die Anschlussart der Pads an Kupferflächen und Schleifen über
+/// Kupferflächen je Netzklasse.
+pub const PROTOCOL: u32 = 9;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {
