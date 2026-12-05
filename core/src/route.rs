@@ -3922,6 +3922,11 @@ impl<'a> Router<'a> {
 
     /// Die Gruppen des Netzes nach dem Stand des Laufs.
     fn parts_of(&self, net: u32) -> Vec<Component> {
+        self.try_parts_of(net).unwrap_or_default()
+    }
+
+    /// Wie `parts_of`, meldet aber, wenn sich der Stand nicht lesen lässt.
+    fn try_parts_of(&self, net: u32) -> Result<Vec<Component>, ModelError> {
         let mini = self.remaining(Some(net), true);
         let layers = Layers {
             index: mini
@@ -3931,11 +3936,9 @@ impl<'a> Router<'a> {
                 .map(|(i, l)| (l.name.as_str(), i))
                 .collect(),
         };
-        let Ok(mut copper) = connectivity::collect(&mini) else {
-            return Vec::new();
-        };
+        let mut copper = connectivity::collect(&mini)?;
         let Some(items) = copper.remove(&self.names[net as usize]) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         let params = self.net_params[net as usize];
         components(
@@ -3945,7 +3948,6 @@ impl<'a> Router<'a> {
             &self.world,
             params,
         )
-        .unwrap_or_default()
     }
 
     /// Darf das Stück weichen, wenn ein anderes Netz Platz braucht?
@@ -4184,6 +4186,42 @@ impl<'a> Router<'a> {
             && spec.max.is_none_or(|max| length <= max as f64)
     }
 
+    /// Der Weg der Gruppe durch Kupfer anderer Netze, das weichen darf, und
+    /// die Stücke, die er trifft. Auch er schont Kupferflächen wie jeder
+    /// andere Weg (RK-032, RK-034): Zerteilte er eine fremde Fläche oder
+    /// endete er in einem abgeschnürten Stück der eigenen, sucht der Kern
+    /// einen zweiten. `None`, wenn es keinen brauchbaren Weg gibt.
+    #[allow(clippy::type_complexity)]
+    fn ghost_path(
+        &mut self,
+        job: &Job,
+        source: usize,
+        ghost: Ghost,
+    ) -> Option<(Vec<(Pt, usize)>, usize, Vec<u32>)> {
+        self.world.ghost = Some(ghost);
+        let found = self
+            .connect(job.params, &job.parts, source, &[])
+            .ok()
+            .map(|found| self.spare(job, source, found, &[]))
+            .and_then(|found| self.land(job, source, found));
+        let mut hit = Vec::new();
+        if let Some((path, _)) = &found {
+            for pair in path.windows(2) {
+                let ((a, la), (b, lb)) = (pair[0], pair[1]);
+                let layer = (la == lb).then_some(la);
+                self.world.soft_hits(
+                    &job.params,
+                    layer,
+                    a,
+                    if la == lb { b } else { a },
+                    &mut hit,
+                );
+            }
+        }
+        self.world.ghost = None;
+        found.map(|(path, reached)| (path, reached, hit))
+    }
+
     /// Stufe "schieben" (RTE-031, RK-054): Findet die Gruppe keinen Weg,
     /// sucht der Kern einen durch verschiebbares Kupfer anderer Netze, nimmt
     /// heraus, was im Weg ist, legt die Verbindung und verbindet die
@@ -4236,28 +4274,12 @@ impl<'a> Router<'a> {
     }
 
     fn shove_aside(&mut self, job: &mut Job, source: usize, floor: usize) -> bool {
-        self.world.ghost = Some(Ghost {
+        let ghost = Ghost {
             floor,
             locked: self.shove_locked,
             cost: SHOVE_COST,
-        });
-        let found = self.connect(job.params, &job.parts, source, &[]);
-        let mut hit = Vec::new();
-        if let Ok((path, _)) = &found {
-            for pair in path.windows(2) {
-                let ((a, la), (b, lb)) = (pair[0], pair[1]);
-                let layer = (la == lb).then_some(la);
-                self.world.soft_hits(
-                    &job.params,
-                    layer,
-                    a,
-                    if la == lb { b } else { a },
-                    &mut hit,
-                );
-            }
-        }
-        self.world.ghost = None;
-        let Ok((path, reached)) = found else {
+        };
+        let Some((path, reached, hit)) = self.ghost_path(job, source, ghost) else {
             return false;
         };
         let mut kill: Vec<usize> = Vec::new();
@@ -4345,30 +4367,15 @@ impl<'a> Router<'a> {
         {
             return false;
         }
-        self.world.ghost = Some(Ghost {
+        let ghost = Ghost {
             floor: self.world.units.len(),
             locked: self.shove_locked,
             cost: rip_cost(self.result.passes),
-        });
+        };
         self.world.busy.push(job.params.net);
-        let found = self.connect(job.params, &job.parts, source, &[]);
-        let mut hit = Vec::new();
-        if let Ok((path, _)) = &found {
-            for pair in path.windows(2) {
-                let ((a, la), (b, lb)) = (pair[0], pair[1]);
-                let layer = (la == lb).then_some(la);
-                self.world.soft_hits(
-                    &job.params,
-                    layer,
-                    a,
-                    if la == lb { b } else { a },
-                    &mut hit,
-                );
-            }
-        }
-        self.world.ghost = None;
+        let found = self.ghost_path(job, source, ghost);
         self.world.busy.pop();
-        let Ok((path, reached)) = found else {
+        let Some((path, reached, hit)) = found else {
             return false;
         };
         let mut kill: Vec<usize> = Vec::new();
@@ -5047,14 +5054,15 @@ fn route_once(
                 continue;
             }
             let rest = router.remaining(Some(net), false);
-            let copper = connectivity::collect(&rest)
-                .ok()
-                .and_then(|mut copper| copper.remove(name))
+            // Ließe sich der Stand nicht lesen, gälte das Netz als fertig,
+            // obwohl ihm Kupfer fehlt: Der Lauf endet mit dem Fehler.
+            let copper = connectivity::collect(&rest)?
+                .remove(name)
                 .unwrap_or_default();
             jobs.push(Job {
                 name: name.clone(),
                 params: router.net_params[net as usize],
-                parts: router.parts_of(net),
+                parts: router.try_parts_of(net)?,
                 copper,
                 base: Vec::new(),
                 laid: Vec::new(),

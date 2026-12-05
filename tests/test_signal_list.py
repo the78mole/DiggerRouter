@@ -840,6 +840,9 @@ def test_aufgeloestes_netz_steht_in_der_rueckmeldung():
     assert [net["name"] for net in result.reopened] == ["FERTIG"]
     text = actions.route_summary(result)
     assert text.startswith("KURZ geroutet: 4 Leiterbahnen verlegt.")
+    # Der Text behauptet nicht, das aufgelöste Kupfer liege wieder.
+    assert "Dafür 2 vorhandene Elemente von FERTIG entfernt und die Netze neu geroutet." in text
+    assert "neu verlegt" not in text
     assert "Aufgelöst und nicht wieder vollständig verbunden: FERTIG." in text
     assert "U1.3 – U2.4" in actions.open_connections([*result.incomplete, *result.reopened])
 

@@ -116,6 +116,9 @@ class RouteResult:
     #: dafür entfernt und neu verlegt hat.
     shoved: list[str] = field(default_factory=list)
     moved: int = 0
+    #: Die davon, deren Kupfer der Kern aufgelöst hat (RTE-032): Ob er sie
+    #: wieder verbinden konnte, steht bei den offenen Verbindungen.
+    dissolved: list[str] = field(default_factory=list)
     #: Meldungen zu Netzen, die nicht gewählt waren, deren Kupfer der Kern
     #: aufgelöst hat und die er nicht wieder vollständig verbinden konnte
     #: (RTE-034): ``name`` und ``open`` wie bei ``incomplete``.
@@ -401,6 +404,7 @@ def route(
         return result
     removed = [*solved.get("removed_tracks", []), *solved.get("removed_vias", [])]
     result.shoved = list(solved.get("shoved", [])) if removed else []
+    result.dissolved = list(solved.get("dissolved", [])) if removed else []
     result.moved = len(removed)
     if read(board) != model:
         # Jemand hat die Platine während der Rechnung geändert. Das Ergebnis
@@ -485,7 +489,10 @@ def route_summary(result: RouteResult, display: Callable[[str], str] = str) -> s
     if result.moved:
         names = ", ".join(display(name) for name in result.shoved[:5]) + (" …" if len(result.shoved) > 5 else "")
         moved = _count(result.moved, "vorhandenes Element", "vorhandene Elemente")
-        undo = f" Dafür {moved} von {names} neu verlegt.{undo}"
+        # Aufgelöstes ist nicht immer wieder verbunden: Das sagt der Text
+        # nur von dem, was verdrängt und sofort neu verlegt ist (RTE-031).
+        done = "entfernt und die Netze neu geroutet" if result.dissolved else "neu verlegt"
+        undo = f" Dafür {moved} von {names} {done}.{undo}"
     if result.reopened:
         names = ", ".join(display(net["name"]) for net in result.reopened[:5])
         names += " …" if len(result.reopened) > 5 else ""
