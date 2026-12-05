@@ -443,18 +443,25 @@ def test_alle_32_kupferlagen_in_der_reihenfolge_der_platine():
 
 def test_anschlussart_an_kupferflaechen():
     """@relation(RK-035, scope=function)"""
-    from kipy.proto.board import board_types_pb2 as types
 
     def style(value):
         return kicad_board.zone_connection(SimpleNamespace(zone_connection=value))
 
-    assert style(types.ZCS_NONE) == "none"
-    assert style(types.ZCS_THERMAL) == "thermal"
-    assert style(types.ZCS_PTH_THERMAL) == "thermal"
-    assert style(types.ZCS_FULL) == "solid"
-    # Geerbt: Am Pad gilt die Angabe der Fläche.
-    assert style(types.ZCS_INHERITED) is None
+    # Die Zahlen sind die Werte von ZoneConnectionStyle der IPC-API.
+    assert style(2) == "none"
+    assert style(3) == "thermal"
+    assert style(5) == "thermal"
+    assert style(4) == "solid"
+    # Unbekannt und geerbt: Am Pad gilt die Angabe der Fläche.
+    assert style(0) is None and style(1) is None
     assert kicad_board.zone_connection(None) is None
+
+
+def test_werte_der_anschlussart_stimmen_mit_der_ipc_api():
+    """@relation(RK-035, scope=function)"""
+    types = pytest.importorskip("kipy.proto.board.board_types_pb2")
+    names = {"ZCS_NONE": "none", "ZCS_THERMAL": "thermal", "ZCS_FULL": "solid", "ZCS_PTH_THERMAL": "thermal"}
+    assert {getattr(types, name): value for name, value in names.items()} == kicad_board.ZONE_CONNECTIONS
 
 
 def test_fertige_netze_mit_schleifen_ueber_flaechen():

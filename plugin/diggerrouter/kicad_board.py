@@ -205,6 +205,12 @@ def _nm(value: Any) -> int | None:
     return number if number > 0 else None
 
 
+#: Werte von ``ZoneConnectionStyle`` der IPC-API (``ZCS_NONE``, ``ZCS_THERMAL``,
+#: ``ZCS_FULL``, ``ZCS_PTH_THERMAL``). Unbekannt und geerbt fehlen.
+# @relation(RK-035, scope=line)
+ZONE_CONNECTIONS = {2: "none", 3: "thermal", 4: "solid", 5: "thermal"}
+
+
 def zone_connection(settings: Any) -> str | None:
     """Anschlussart an Kupferflächen aus den Einstellungen eines Pads oder einer Fläche (RK-035).
 
@@ -215,15 +221,7 @@ def zone_connection(settings: Any) -> str | None:
 
     @relation(RK-035, scope=function)
     """
-    from kipy.proto.board import board_types_pb2 as types
-
-    style = getattr(settings, "zone_connection", None)
-    return {
-        types.ZCS_NONE: "none",
-        types.ZCS_THERMAL: "thermal",
-        types.ZCS_PTH_THERMAL: "thermal",
-        types.ZCS_FULL: "solid",
-    }.get(style)
+    return ZONE_CONNECTIONS.get(getattr(settings, "zone_connection", None))
 
 
 def netclass_to_model(netclass: Any) -> dict:
