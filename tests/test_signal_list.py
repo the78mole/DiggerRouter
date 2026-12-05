@@ -710,6 +710,7 @@ def test_hinweis_wenn_wxpython_fehlt(monkeypatch, capsys):
 def test_abgetrennte_pads_einer_flaeche_stehen_im_hinweis():
     """@relation(RK-034, scope=function)"""
     assert actions.cut_hint(actions.RouteResult()) == ""
+    assert actions.violation_hint(actions.RouteResult()) == ""
     pads = [{"pad": "p1", "component": "C1", "pin": "2"}, {"pad": "p2", "component": "U3", "pin": "7"}]
     result = actions.RouteResult(
         crossed_zones=["GND"],
@@ -929,3 +930,48 @@ def test_ausgaben_zeigt_kicad_erst_ab_10_0_1():
     assert shows_plugin_output((10, 0, 1))
     assert shows_plugin_output((11, 0, 0))
     assert not shows_plugin_output(None)
+
+
+def test_hinweis_auf_vorhandene_regelverletzungen():
+    """@relation(RK-074, scope=function)"""
+    violation = {
+        "kind": "clearance",
+        "a": {"kind": "pad", "id": "R1.1", "net": "/A{slash}B"},
+        "b": {"kind": "track", "id": "0815", "net": "GND"},
+        "layer": "F.Cu",
+        "clearance": 200_000,
+    }
+    solved = {
+        "tracks": [],
+        "vias": [],
+        "nets": [{"name": "X", "complete": True, "open": []}],
+        "end": "complete",
+        "existing_violations": [violation],
+    }
+    result = actions.route(
+        object(),
+        ["X"],
+        read=lambda board: {},
+        status=lambda model: [{"name": "X", "state": "unrouted", "min_length": 1}],
+        solve=lambda model, todo, options: solved,
+    )
+    assert result.existing_violations == [violation]
+    hint = actions.violation_hint(result, signal_list.display_name)
+    assert "schon vor dem Routen 1 Stelle, an der" in hint
+    assert "Pad R1.1 (/A/B) und Leiterbahn (GND) auf F.Cu, verlangt sind 0,2 mm" in hint
+    # Der Hinweis steht bei den anderen Hinweisen nach dem Routen.
+    assert actions.zone_hint(result, signal_list.display_name) == hint
+    result.crossed_zones = ["GND"]
+    assert actions.zone_hint(result).endswith(actions.violation_hint(result))
+    edge = {"kind": "edge", "a": {"kind": "via", "id": "4711", "net": "GND"}, "b": None, "layer": "F.Cu", "clearance": 500_000}
+    hint = actions.violation_hint(actions.RouteResult(existing_violations=[edge]))
+    assert "Via (GND) und Platinenrand auf F.Cu, verlangt sind 0,5 mm" in hint
+    # Gleiche Zeilen stehen einmal, gezählt wird jede Stelle.
+    same = actions.violation_hint(actions.RouteResult(existing_violations=[violation] * 7))
+    assert "7 Stellen, an denen" in same and same.count("Pad R1.1") == 1 and not same.endswith("…")
+    varied = [{**violation, "layer": f"In{i}.Cu"} for i in range(7)]
+    hint = actions.violation_hint(actions.RouteResult(existing_violations=varied))
+    assert hint.endswith("…") and hint.count("Pad R1.1") == 5
+    # Ohne verlangten Abstand berührt sich das Kupfer: ein Kurzschluss.
+    short = actions.violation_hint(actions.RouteResult(existing_violations=[{**violation, "clearance": 0}]))
+    assert "auf F.Cu, das Kupfer berührt sich" in short

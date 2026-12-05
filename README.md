@@ -180,6 +180,14 @@ soll. In der Signalliste routet "routen" ein Netz oder die markierten Netze.
   Anfang der Reihenfolge, dann zusätzlich ohne Vorzugsrichtungen und mit
   halben Via-Kosten. Es gilt der Lauf, der am wenigsten offen lässt. Das
   Zeitlimit gilt für alle Läufe zusammen.
+- Enthält die Platine schon vor dem Routen Stellen, an denen Kupfer den
+  Abstand zu einem anderen Netz oder zum Platinenrand nicht einhält, nennt
+  die Rückmeldung sie getrennt: Sie sind kein Fehler des Routens, und neues
+  Kupfer hält auch zu diesen Stellen den Abstand. Der Kern rechnet dabei wie
+  der DRC von KiCad (eigener Abstand von Pad und Bauteil, differentielle
+  Paare, Toleranz von 0,5 µm). Eigene Regeln aus `.kicad_dru`, Kupferflächen,
+  Kupfer ohne Netz, Bohrungen und Breiten prüft er nicht, dafür bleibt der
+  DRC von KiCad zuständig.
 - Während des Routens zeigen die Signalliste und der Dialog des Knopfes, an
   welchem Netz der Kern arbeitet. "Routen abbrechen" beendet den Lauf. Danach
   fragt das Plugin, was bleiben soll: alles Verlegte, alles außer dem Netz,
@@ -227,7 +235,9 @@ Sperrflächen und Kupferflächen:
 Pads:
 
 - Aus einem länglichen rechteckigen SMD-Pad (Seitenverhältnis ab 3:2) führt
-  die Leiterbahn über eine der schmalen Seiten heraus.
+  die Leiterbahn über eine der schmalen Seiten heraus. Das gilt auch für
+  gedrehte Pads: Liegt ihre Achse nicht auf einer der acht Richtungen,
+  verlässt die Leiterbahn das Pad in einer der beiden Richtungen daneben.
 - Ist die Leiterbahn breiter als das Pad, beginnt sie am Pad in dessen
   Breite, aber nicht schmaler als die kleinste erlaubte Leiterbahn. Sie wird
   breit, sobald die volle Breite Platz hat.
@@ -250,7 +260,6 @@ Noch offen in dieser Ausbaustufe:
 - Diese Stufe entfernt nie etwas. Ein weiterer Durchgang hilft deshalb nur,
   wenn die Suche vorher an ihrer Grenze geendet hat. Verbindungen, die ein
   früher verlegtes Netz versperrt, löst erst die Stufe "auflösen".
-- Gedrehte längliche Pads behandelt der Kern wie Pads ohne Vorzugsrichtung.
 - Sperrflächen wirken mit ihrem Umriss. Löcher in einer Sperrfläche zählen
   als gesperrt.
 - Der Kostenfaktor für fremde Kupferflächen und das Verdrängen vorhandener
