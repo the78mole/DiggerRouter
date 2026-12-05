@@ -898,7 +898,10 @@ def test_einstellungen_mit_32_lagen(app):
         pump(app)
         _, top = panel.CalcUnscrolledPosition(0, 0)
         assert top + panel.GetClientSize().height >= panel.GetVirtualSize().height - 1
-        assert dialog.GetSize().height < 900
+        # Die Höhe gibt die rechte Spalte vor, nicht die Zahl der Lagen. Mit
+        # der Zeile für die Wiederholungen (RK-059) ist sie je nach Schrift
+        # gut 900 Pixel hoch und passt weiter auf einen Bildschirm mit 1080.
+        assert dialog.GetSize().height < 950
         assert dialog.GetSize().height < small.GetSize().height + 400
     finally:
         dialog.Destroy()
