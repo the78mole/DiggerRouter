@@ -218,8 +218,10 @@ def settings_path_from(ask: Callable[[str], str], identifier: str) -> str | None
     """
     try:
         return ask(identifier)
-    except Exception:  # noqa: BLE001 - zweiter Versuch folgt
-        pass
+    except Exception as error:  # noqa: BLE001 - zweiter Versuch nur bei diesem Fehler
+        # Antwortet KiCad gar nicht, kostete die zweite Frage nur Zeit.
+        if "identifier" not in str(error):
+            return None
     try:
         probe = "diggerrouter"
         path = Path(ask(probe))
@@ -244,11 +246,12 @@ def shows_plugin_output(version: tuple[int, int, int] | None) -> bool:
 
     Ab 10.0.1 stehen die Ausgaben in den Meldungen von KiCad. Davor sieht
     der Nutzer sie nicht, auch nicht mit KiCad 9. Ohne bekannte Version
-    gilt das Neue.
+    gilt das Alte: Ein Fenster zu viel schadet weniger als eine Meldung,
+    die niemand sieht.
 
     @relation(ARCH-007, scope=function)
     """
-    return version is None or version >= (10, 0, 1)
+    return version is not None and version >= (10, 0, 1)
 
 
 def kicad_version() -> tuple[int, int, int] | None:

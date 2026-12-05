@@ -125,6 +125,13 @@ def main() -> int:
 
             wx.MessageBox(text, TITLE, wx.OK | (wx.ICON_ERROR if error else wx.ICON_INFORMATION))
 
+    def quiet(text: str) -> None:
+        """Für die Meldungen von KiCad. Vor 10.0.1 zeigt KiCad sie nicht: Dort erscheint ein Fenster."""
+        if shows_plugin_output(kicad_version()):
+            print(text)
+        else:
+            say(text)
+
     backend = KiCadBackend()
     try:
         selected, nets = backend.selection()
@@ -175,9 +182,11 @@ def main() -> int:
     hint = actions.zone_hint(result, display_name)
     if result.end == "cancelled":
         # Der Nutzer hat abgebrochen und schon entschieden, was bleibt.
-        print(text)
         if hint and result.tracks + result.vias:
+            print(text)
             say(hint)
+        else:
+            quiet(text)
     elif result.incomplete or result.reopened:
         details = actions.open_connections([*result.incomplete, *result.reopened], display_name)
         parts = (text, f"Offene Verbindungen:\n{details}", hint)
@@ -189,13 +198,8 @@ def main() -> int:
         say(text)
     else:
         # Die neuen Leiterbahnen sieht der Nutzer im PCB-Editor. Der Text
-        # steht in den Meldungen von KiCad. Vor 10.0.1 zeigt KiCad sie nicht:
-        # Dort käme der Hinweis zu den Kupferflächen sonst nicht an.
-        message = "\n".join(part for part in (text, hint) if part)
-        if hint and not shows_plugin_output(kicad_version()):
-            say(message)
-        else:
-            print(message)
+        # steht in den Meldungen von KiCad.
+        quiet("\n".join(part for part in (text, hint) if part))
     return 0
 
 

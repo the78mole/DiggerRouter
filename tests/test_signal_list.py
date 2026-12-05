@@ -902,6 +902,15 @@ def test_einstellungsverzeichnis_auch_mit_kicad_9():
     assert settings_path_from(kicad_10, "com.example.plugin") == "/home/u/.config/kicad/10.0/plugins/com.example.plugin"
     assert settings_path_from(kicad_9, "com.example.plugin") == "/home/u/.config/kicad/9.0/plugins/com.example.plugin"
     assert settings_path_from(offline, "com.example.plugin") is None
+    # Antwortet KiCad nicht, fragt das Plugin kein zweites Mal.
+    asked = []
+
+    def silent(identifier):
+        asked.append(identifier)
+        raise TimeoutError("timed out")
+
+    assert settings_path_from(silent, "com.example.plugin") is None
+    assert asked == ["com.example.plugin"]
 
 
 def test_ausgaben_zeigt_kicad_erst_ab_10_0_1():
@@ -913,4 +922,4 @@ def test_ausgaben_zeigt_kicad_erst_ab_10_0_1():
     assert not shows_plugin_output((10, 0, 0))
     assert shows_plugin_output((10, 0, 1))
     assert shows_plugin_output((11, 0, 0))
-    assert shows_plugin_output(None)
+    assert not shows_plugin_output(None)

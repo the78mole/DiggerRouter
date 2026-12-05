@@ -57,9 +57,8 @@ KiCad 10.
 Drei Dinge sind anders:
 
 - KiCad 9 zeigt nicht, was eine Aktion ausgibt. Die Aktion "DiggerRouter"
-  zeigt Versionen und Routing-Stand deshalb in einem Fenster, und "Ausgewähltes
-  Netz routen" meldet einen Hinweis zu Kupferflächen in einem Fenster. Nach
-  einem Lauf ohne Hinweis erscheinen nur die neuen Leiterbahnen.
+  und "Ausgewähltes Netz routen" zeigen ihr Ergebnis deshalb in einem Fenster.
+  Dafür braucht es wxPython.
 - Als nicht verbunden gelten Pads nur über ihr Netz (`unconnected-...`). Die
   Markierung am Pin des Symbols liefert die IPC-API erst ab KiCad 10.0.7.
 - Die IPC-API von KiCad 9 weist die Kennung des Plugins bei der Frage nach
