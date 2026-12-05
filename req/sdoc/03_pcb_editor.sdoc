@@ -72,12 +72,15 @@ MID: 97c4cc54849a46b5990e7d45e4f2dce6
 UID: PCB-005
 STATUS: Abgestimmt
 AUSBAUSTUFE: KiCad 11
-TITLE: Netz aus dem Schaltplan im PCB-Editor markieren
+TITLE: Netz aus dem Schaltplan im PCB-Editor auswählen
 STATEMENT: >>>
-Wählt der Nutzer im Schaltplan ein Netz aus und wechselt in den PCB-Editor, müssen dort die Leiterbahnen und Pads dieses Netzes markiert sein.
+Wählt der Nutzer im Schaltplan ein Netz aus, muss das Plugin die Leiterbahnen und Pads dieses Netzes im PCB-Editor auswählen, solange das Signallisten-Fenster offen ist. Das Hervorheben durch das Cross-Probing von KiCad genügt dafür nicht.
+<<<
+RATIONALE: >>>
+KiCad 9 und 10 heben ein Netz aus dem Schaltplan im PCB-Editor nur hervor, wenn das Cross-Probing eingeschaltet ist. Eine Auswahl entsteht dabei nicht, und ein Plugin kann das hervorgehobene Netz nicht abfragen, siehe [LINK: PCB-002]. Erst mit dem Zugriff auf den Schaltplan-Editor ab KiCad 11 kann das Plugin die Auswahl im Schaltplan lesen und im PCB-Editor setzen.
 <<<
 COMMENT: >>>
-[Claude] Hebt der Nutzer das Netz im Schaltplan hervor, hebt KiCad es schon heute im PCB-Editor hervor, wenn das Cross-Probing eingeschaltet ist. Ein Plugin kann das hervorgehobene Netz in KiCad 10 aber nicht abfragen, siehe [LINK: PCB-002].
+[Claude] Das Plugin läuft nur, solange eines seiner Fenster offen ist. Deshalb ist die Anforderung an das offene Signallisten-Fenster gebunden.
 <<<
 RELATIONS:
 - TYPE: Parent
