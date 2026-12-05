@@ -382,7 +382,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 8451547fde8e4c75aca49ce221546eec
 UID: SIG-029
-STATUS: Vorschlag
+STATUS: Abgestimmt
 AUSBAUSTUFE: Basis
 TITLE: Inhalt des Tooltips mit den Lagen
 STATEMENT: >>>
@@ -390,8 +390,8 @@ Der Tooltip nach [LINK: SIG-028] muss jede Lage mit dem Namen zeigen, den sie in
 
 Für ein Netz ohne Leiterbahnen darf kein Tooltip erscheinen.
 <<<
-COMMENT: >>>
-[Claude] Vorschlag zur Ausgestaltung von [LINK: SIG-028]. Der Wunsch nennt nur die Lagen. Die Länge je Lage ist ergänzt, weil sie die Zahl der Spalte aufschlüsselt. Offen ist, ob der Tooltip auch die Zahl der Vias nennen soll und ob Kupferflächen des Netzes als Lage zählen. Nach dem Wortlaut zählen nur Leiterbahnen.
+RATIONALE: >>>
+Die Länge je Lage schlüsselt die Zahl der Spalte auf. Vias und Kupferflächen des Netzes zählen nicht als Lage.
 <<<
 RELATIONS:
 - TYPE: Parent
