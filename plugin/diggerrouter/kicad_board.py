@@ -180,7 +180,10 @@ def graphic_to_model(shape: Any, layer_name: str) -> dict | None:
 
 
 def _is_no_connect(pad: Any) -> bool:
-    """Ist das Pad im Schaltplan als nicht verbunden markiert (RTE-010)?"""
+    """Ist das Pad im Schaltplan als nicht verbunden markiert (RTE-010)?
+
+    @relation(RTE-010, scope=function)
+    """
     from kipy.proto.common.types import base_types_pb2
 
     try:
@@ -203,7 +206,10 @@ def _nm(value: Any) -> int | None:
 
 
 def netclass_to_model(netclass: Any) -> dict:
-    """Vorgaben einer Netzklasse für das Routen (RTE-005)."""
+    """Vorgaben einer Netzklasse für das Routen (RTE-005).
+
+    @relation(RTE-005, scope=function)
+    """
     return {
         "name": netclass.name,
         "clearance": _nm(netclass.clearance),
@@ -313,6 +319,8 @@ def keepout_to_model(zone: Any, layer_names: dict) -> dict | None:
 
     Sperrflächen, die weder Leiterbahnen noch Vias verbieten, entfallen.
     ``layer_names`` nennt die Kupferlagen. Andere Lagen entfallen.
+
+    @relation(RK-030, scope=function)
     """
     settings = zone.proto.rule_area_settings
     tracks, vias = bool(settings.keepout_tracks), bool(settings.keepout_vias)
@@ -336,7 +344,10 @@ def _locked(item: Any) -> bool:
 
 
 def read_board(board: Any) -> dict:
-    """Liest alles, was der Kern von der Platine braucht."""
+    """Liest alles, was der Kern von der Platine braucht.
+
+    @relation(RK-030, RK-034, scope=function)
+    """
     from kipy.board_types import ArcTrack, BoardLayer
 
     layers = copper_layers(board)

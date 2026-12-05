@@ -8,6 +8,8 @@
 //!   berührt, und Leiterbahnen, deren Ende in ihr liegt (RTE-011). Jede Insel
 //!   einer Kupferfläche zählt für sich. Zwei Flächen desselben Netzes, die
 //!   aneinanderstoßen, sind verbunden.
+//!
+//! @relation(RTE-011, scope=file)
 
 use crate::geom::{flatten_arc, point_near_polyline, polylines_near, segments, BBox, Polygon, Pt};
 use crate::model::{Board, PolygonData};
@@ -63,6 +65,8 @@ impl std::error::Error for ModelError {}
 
 /// Größte Zahl von Kupferlagen (RK-092). So viele kennt KiCad: F.Cu, 30
 /// Innenlagen und B.Cu. Der Kern führt Lagen als Bitmaske in 32 Bit.
+///
+/// @relation(RK-092, scope=function)
 pub const MAX_LAYERS: usize = 32;
 
 pub fn check_layers(board: &Board) -> Result<(), ModelError> {

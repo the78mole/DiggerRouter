@@ -109,14 +109,32 @@ Browser.
     nach. Nenne den Test im Pull Request.
   - Erfüllt eine Änderung eine Anforderung nicht mehr, geht der Status
     zurück auf `Abgestimmt`.
+- **Verknüpfe Code und Tests mit den Anforderungen**, und zwar mit einem
+  `@relation`-Marker von StrictDoc im Kommentar. Eine UID nur im Fließtext
+  eines Kommentars reicht nicht: Erst der Marker lässt die Stelle im Export
+  bei der Anforderung erscheinen (Zeile `RELATIONS (File)`) und umgekehrt.
+  - Funktion, Methode, Test, in Rust auch Struktur, Feld und Variante: im
+    Doc-Kommentar (`///`) oder Docstring
+    `@relation(RK-030, SIG-004, scope=function)`.
+  - Python-Klasse: im Docstring `@relation(SIG-015, scope=class)`.
+  - Ganze Datei: im Kopfkommentar (`//!`) oder im Docstring des Moduls
+    `@relation(RTE-040, scope=file)`.
+  - Einzelne Konstante oder einzelnes Attribut in Python: als letzte
+    Kommentarzeile davor `# @relation(RK-002, scope=line)`. Die Zeile
+    beginnt mit `# `, nicht mit `#:`, sonst erkennt StrictDoc den Marker
+    nicht.
+  - Mehrere UIDs stehen durch Komma und Leerzeichen getrennt in einem Marker.
+    Bereiche wie "RTE-020 bis RTE-023" schreibst du aus.
+  - Ein Test verweist auf die Anforderung, die er nachweist.
 - Verhalten, das keine Anforderung deckt, braucht zuerst eine Anforderung.
   Neue Anforderungen beginnen mit dem Status `Vorschlag`. Bist du unsicher, in
   welches Dokument sie gehört, nimm `06_vorschlaege.sdoc`.
 - Ändere die Aussage einer abgestimmten Anforderung nicht nebenbei. Schlage
   die neue Formulierung im Pull Request vor und begründe sie.
-- Führe nach Änderungen `strictdoc format .` und
-  `strictdoc export . --output-dir output` aus. Der Export bricht bei
-  unbekannten UIDs ab.
+- Führe nach Änderungen an den Anforderungen oder an den Markern
+  `strictdoc format .` und `strictdoc export . --output-dir output` aus. Der
+  Export bricht bei unbekannten UIDs ab, auch bei solchen in einem
+  `@relation`-Marker.
 
 ## Prüfen mit KiCad
 
@@ -150,7 +168,8 @@ sollte der Workflow grün sein:
 - `cargo build --locked` und danach `pytest tests` laufen durch
 - bei Änderungen am Fenster:
   `xvfb-run -a /usr/bin/python3 -m pytest tests/test_signal_window.py`
-- bei Änderungen an den Anforderungen: `strictdoc export . --output-dir output`
+- bei Änderungen an den Anforderungen oder an `@relation`-Markern:
+  `strictdoc export . --output-dir output`
 
 Der Workflow prüft sie noch nicht, erwartet werden sie trotzdem:
 

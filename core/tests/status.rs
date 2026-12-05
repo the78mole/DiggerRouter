@@ -94,6 +94,7 @@ fn beispiele_aus_rte_012() {
     assert_eq!(net(&all, "N")["tracks"], 3);
 }
 
+/// @relation(RTE-014, scope=function)
 #[test]
 fn angefangene_verbindung_zaehlt_eins() {
     // RTE-014: Eine Leiterbahn hängt an einem Pad und endet im Freien.
@@ -203,6 +204,7 @@ fn bogen_verbindet_und_hat_bogenlaenge() {
     );
 }
 
+/// @relation(RTE-011, scope=function)
 #[test]
 fn kupferflaeche_verbindet_pads_und_vias() {
     // RTE-011: Fläche auf B.Cu, zwei Pads auf F.Cu über je ein Via angebunden,
@@ -378,6 +380,7 @@ fn detail_nennt_die_gruppen() {
     );
 }
 
+/// @relation(RK-075, scope=function)
 #[test]
 fn reihenfolge_der_eingabe_aendert_das_ergebnis_nicht() {
     // RK-075: KiCad darf Elemente in anderer Reihenfolge liefern.

@@ -3,6 +3,8 @@
 Die IPC-API liefert das Farbschema nicht. Das Plugin liest es deshalb aus den
 Einstellungen von KiCad: ``pcbnew.json`` nennt das Schema, ``colors/<name>.json``
 enthält die Farben. Fehlt etwas, gelten die Farben des Standardschemas.
+
+@relation(SIG-017, scope=file)
 """
 
 from __future__ import annotations

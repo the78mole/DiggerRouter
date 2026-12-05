@@ -46,6 +46,7 @@ CORE_PLATFORMS = {
 }
 
 #: Älteste KiCad-Version, die das Paket anbietet (ARCH-007).
+# @relation(ARCH-007, scope=line)
 KICAD_VERSION_MIN = "9.0"
 
 #: Der Plugin-Manager lässt nur Zahlen zu: major[.minor[.patch]].

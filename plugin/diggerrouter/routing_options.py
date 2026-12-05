@@ -33,6 +33,7 @@ DIRECTIONS = (
     ("vertical", "senkrecht"),
 )
 #: Winkel der Leiterbahnen (RK-002).
+# @relation(RK-002, scope=line)
 ANGLES = (
     ("45", "45°"),
     ("90", "nur 90°"),
@@ -40,20 +41,24 @@ ANGLES = (
 )
 
 #: Grenzen der Eingabe für die Kosten eines Vias in Millimetern (RK-091).
+# @relation(RK-091, scope=line)
 VIA_COST_MIN = 0.5
 VIA_COST_MAX = 100.0
 VIA_COST_DEFAULT = 5.0
 #: Grenzen des Kostenfaktors für Leiterbahnen in fremden Kupferflächen (RK-033).
+# @relation(RK-033, scope=line)
 ZONE_COST_MIN = 1.0
 ZONE_COST_MAX = 100.0
 ZONE_COST_DEFAULT = 1.0
 #: Statt eines Kostenfaktors: Die Fläche ist ein Hindernis.
 OBSTACLE = "obstacle"
 #: Größte Zahl der Durchgänge der Nachoptimierung (RK-057), 0 schaltet sie ab.
+# @relation(RK-057, scope=line)
 OPTIMIZE_PASSES_MAX = 9
 OPTIMIZE_PASSES_DEFAULT = 1
 #: Eingriffstiefe (RTE-030): was der Kern mit vorhandenem Kupfer anderer
 #: Netze tun darf. Die Vorgabe ist "schieben" (RTE-033).
+# @relation(RTE-030, RTE-033, scope=line)
 LEVELS = (
     ("none", "kein Eingriff"),
     ("shove", "schieben"),
@@ -61,6 +66,7 @@ LEVELS = (
 )
 LEVEL_DEFAULT = "shove"
 #: Wie oft verdrängtes Kupfer weiteres verdrängen darf (RK-054).
+# @relation(RK-054, scope=line)
 SHOVE_DEPTH_MIN = 1
 SHOVE_DEPTH_MAX = 9
 SHOVE_DEPTH_DEFAULT = 3
@@ -80,38 +86,51 @@ class RoutingOptions:
     """Was der Nutzer für das Routen eingestellt hat."""
 
     #: Vorgaben je Lage (RTE-020 bis RTE-023), nach dem Namen der Lage.
+    # @relation(RTE-020, RTE-021, RTE-022, RTE-023, scope=line)
     layers: dict[str, LayerOption] = field(default_factory=dict)
     #: Der Kern darf Vias setzen (RK-024).
+    # @relation(RK-024, scope=line)
     vias_allowed: bool = True
     #: Kosten eines Vias als Länge einer Leiterbahn in Millimetern (RK-022).
+    # @relation(RK-022, scope=line)
     via_cost_mm: float = VIA_COST_DEFAULT
     #: Ein Via darf in einem SMD-Pad des eigenen Netzes sitzen (RK-016).
+    # @relation(RK-016, scope=line)
     via_in_pad: bool = False
     #: Winkel der Leiterbahnen (RK-002), mit Ausnahmen je Netzklasse und je
     #: Netz. Das Netz geht vor der Netzklasse.
+    # @relation(RK-002, scope=line)
     angles: str = "45"
     class_angles: dict[str, str] = field(default_factory=dict)
     net_angles: dict[str, str] = field(default_factory=dict)
     #: Netzklassen, die nicht geroutet werden (RK-043).
+    # @relation(RK-043, scope=line)
     exclude_classes: list[str] = field(default_factory=list)
     #: Netzklassen, deren Netze zuerst geroutet werden (RK-042).
+    # @relation(RK-042, scope=line)
     priority_classes: list[str] = field(default_factory=list)
     #: Netzklassen, deren Leiterbahnen der Kern nicht strafft (RK-056).
+    # @relation(RK-056, scope=line)
     loose_classes: list[str] = field(default_factory=list)
     #: Durchgänge der Nachoptimierung (RK-057), 0 für keine.
+    # @relation(RK-057, scope=line)
     optimize_passes: int = OPTIMIZE_PASSES_DEFAULT
     #: Eingriffstiefe (RTE-030) und Tiefe der Kette beim Schieben (RK-054).
+    # @relation(RTE-030, RK-054, scope=line)
     level: str = LEVEL_DEFAULT
     shove_depth: int = SHOVE_DEPTH_DEFAULT
     #: Netzklassen, deren Kupfer der Kern nicht verschiebt (RK-055).
+    # @relation(RK-055, scope=line)
     fixed_classes: list[str] = field(default_factory=list)
     #: Leiterbahnen durch Kupferflächen fremder Netze (RK-033): Kostenfaktor
     #: oder ``OBSTACLE``. Die Angabe an der Fläche (nach ihrer ID) geht vor
     #: der am Netz der Fläche, die am Netz vor der Vorgabe.
+    # @relation(RK-033, scope=line)
     zone_cost: float | str = ZONE_COST_DEFAULT
     zone_net_costs: dict[str, float | str] = field(default_factory=dict)
     zone_costs: dict[str, float | str] = field(default_factory=dict)
     #: Grenzen des Laufs (RK-070).
+    # @relation(RK-070, scope=line)
     max_passes: int = 4
     stagnation_passes: int = 1
     time_limit_min: float = 10.0
@@ -287,7 +306,10 @@ def _mm(value: float) -> str:
 
 
 def via_cost_hint(cost_mm: float) -> str:
-    """Was die Kosten eines Vias bewirken, im Verhältnis zur Leiterbahnlänge (RK-091)."""
+    """Was die Kosten eines Vias bewirken, im Verhältnis zur Leiterbahnlänge (RK-091).
+
+    @relation(RK-091, scope=function)
+    """
     return (
         f"Ein Via zählt wie {_mm(cost_mm)} mm Leiterbahn. Der Kern wechselt die Lage und wieder zurück, "
         f"wenn der Weg ohne Vias um mehr als {_mm(2 * cost_mm)} mm länger wäre. "
@@ -311,7 +333,10 @@ def angles_hint(value: str) -> str:
 
 
 def level_hint(value: str) -> str:
-    """Was die Eingriffstiefe bewirkt (RTE-030)."""
+    """Was die Eingriffstiefe bewirkt (RTE-030).
+
+    @relation(RTE-030, scope=function)
+    """
     return {
         "none": "Vorhandene Leiterbahnen und Vias bleiben, wie sie sind. "
         "Was nur an ihnen vorbei nicht geht, bleibt offen.",
@@ -330,7 +355,10 @@ def zone_cost_label(value: float | str) -> str:
 
 
 def zone_cost_hint(value: float | str) -> str:
-    """Was die Vorgabe für fremde Kupferflächen bewirkt (RK-033)."""
+    """Was die Vorgabe für fremde Kupferflächen bewirkt (RK-033).
+
+    @relation(RK-033, scope=function)
+    """
     if value == OBSTACLE:
         return (
             "Keine Leiterbahn und kein Via führt durch die Kupferfläche eines fremden Netzes. "

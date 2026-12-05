@@ -5,6 +5,8 @@
 //! diese in Stücke zerfallen, und Pads verlieren den Anschluss an den Rest.
 //! Dieses Modul sagt das voraus: Es rastert die Insel, nimmt das neue Kupfer
 //! samt Abstand heraus und prüft, ob die Pads noch im selben Stück liegen.
+//!
+//! @relation(RK-034, scope=file)
 
 use std::collections::{BTreeMap, BTreeSet};
 

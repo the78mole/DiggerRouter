@@ -2,6 +2,8 @@
 
 Jede Aktion läuft in einem einzigen Commit der IPC-API. KiCad legt dafür genau
 einen Undo-Schritt an (RTE-040).
+
+@relation(RTE-040, scope=file)
 """
 
 from __future__ import annotations
@@ -39,6 +41,8 @@ def collect_routing(board: Any, nets: Iterable[str]) -> NetRouting:
 
     Dazu gehören auch von Hand verlegte und gesperrte Elemente (RTE-004).
     Pads, Kupferflächen und Grafik bleiben unberührt.
+
+    @relation(RTE-003, RTE-004, scope=function)
     """
     wanted = set(nets)
     routing = NetRouting()
@@ -65,6 +69,8 @@ def dissolve(board: Any, routing: NetRouting) -> DissolveResult:
 
     Die Rückfrage vor dem Löschen gesperrter Elemente (RTE-007) stellt der
     Aufrufer, bevor er diese Funktion ruft.
+
+    @relation(RTE-007, scope=function)
     """
     nets = sorted(routing.per_net)
     result = DissolveResult(nets=nets)
@@ -95,40 +101,51 @@ class RouteResult:
     vias: int = 0
     #: Meldungen des Kerns zu den Netzen, die unvollständig geblieben sind
     #: (RTE-006): ``name`` und ``open`` mit den offenen Verbindungen.
+    # @relation(RTE-006, scope=line)
     incomplete: list[dict] = field(default_factory=list)
     #: Netze fremder Kupferflächen, durch die neue Leiterbahnen laufen.
     crossed_zones: list[str] = field(default_factory=list)
     #: Inseln von Kupferflächen, von denen neues Kupfer Pads abtrennt
     #: (RK-034): ``net``, ``zone``, ``layer`` und ``pads``.
+    # @relation(RK-034, scope=line)
     cut_zones: list[dict] = field(default_factory=list)
     #: Warum der Lauf geendet hat (RK-070): ``complete``, ``passes``,
     #: ``stagnation``, ``time_limit`` oder ``cancelled``.
+    # @relation(RK-070, scope=line)
     end: str = "complete"
     #: Zahl der Durchgänge (RK-050). 0, wenn der Kern nicht gelaufen ist.
+    # @relation(RK-050, scope=line)
     passes: int = 0
     #: Was der Nutzer nach einem Abbruch verworfen hat (RTE-042):
     #: Zahl der Leiterbahnen und Vias, die der Kern verlegt hatte.
+    # @relation(RTE-042, scope=line)
     discarded: int = 0
     #: Netze, deren Netzklasse vom Routen ausgeschlossen ist (RK-043).
+    # @relation(RK-043, scope=line)
     excluded: list[str] = field(default_factory=list)
     #: Netze, deren Kupfer für die neuen Verbindungen ausgewichen ist
     #: (RTE-031), und die Zahl der Leiterbahnen und Vias, die der Kern
     #: dafür entfernt und neu verlegt hat.
+    # @relation(RTE-031, scope=line)
     shoved: list[str] = field(default_factory=list)
     moved: int = 0
     #: Die davon, deren Kupfer der Kern aufgelöst hat (RTE-032): Ob er sie
     #: wieder verbinden konnte, steht bei den offenen Verbindungen.
+    # @relation(RTE-032, scope=line)
     dissolved: list[str] = field(default_factory=list)
     #: Meldungen zu Netzen, die nicht gewählt waren, deren Kupfer der Kern
     #: aufgelöst hat und die er nicht wieder vollständig verbinden konnte
     #: (RTE-034): ``name`` und ``open`` wie bei ``incomplete``.
+    # @relation(RTE-034, scope=line)
     reopened: list[dict] = field(default_factory=list)
     #: Zahl der gesperrten Leiterbahnen und Vias, die einer offenen
     #: Verbindung im Weg sind und liegen geblieben sind (RTE-035).
+    # @relation(RTE-035, scope=line)
     locked_in_way: int = 0
 
 
 #: Antworten auf die Rückfrage nach einem Abbruch (RTE-042).
+# @relation(RTE-042, scope=line)
 KEEP = "keep"
 #: Nur was der Lauf für das Netz verlegt hat, an dem er gerade arbeitete.
 DROP_ACTIVE = "drop_active"
@@ -138,7 +155,10 @@ RESTORE = "restore"
 
 @dataclass
 class Cancelled:
-    """Stand eines abgebrochenen Laufs, für die Rückfrage (RTE-042)."""
+    """Stand eines abgebrochenen Laufs, für die Rückfrage (RTE-042).
+
+    @relation(RTE-042, scope=class)
+    """
 
     tracks: int = 0
     vias: int = 0
@@ -167,7 +187,10 @@ def cancelled_state(solved: dict) -> Cancelled:
 
 
 def cancel_question(state: Cancelled, display: Callable[[str], str] = str) -> str:
-    """Text der Rückfrage nach einem Abbruch (RTE-042)."""
+    """Text der Rückfrage nach einem Abbruch (RTE-042).
+
+    @relation(RTE-042, scope=function)
+    """
     laid = _count(state.tracks, "Leiterbahn", "Leiterbahnen")
     if state.vias:
         laid += f" und {_count(state.vias, 'Via', 'Vias')}"
@@ -214,7 +237,10 @@ def apply_choice(solved: dict, choice: str) -> int:
 
 
 def progress_text(event: dict, display: Callable[[str], str] = str) -> str:
-    """Stand eines laufenden Routens in einer Zeile (SIG-006)."""
+    """Stand eines laufenden Routens in einer Zeile (SIG-006).
+
+    @relation(SIG-006, RK-057, scope=function)
+    """
     # Nach dem Routen verbessert der Kern das Ergebnis (RK-057).
     text = f"{'Verbessere' if event.get('optimizing') else 'Route'} {display(event['net'])}"
     if event.get("total", 1) > 1:
@@ -286,7 +312,10 @@ def find_items(board: Any, ids: Iterable[str]) -> list:
 
 
 def locked_question(count: int) -> str:
-    """Text der Rückfrage vor dem Eingriff in gesperrte Elemente (RTE-035)."""
+    """Text der Rückfrage vor dem Eingriff in gesperrte Elemente (RTE-035).
+
+    @relation(RTE-035, scope=function)
+    """
     elements = (
         "Eine gesperrte Leiterbahn oder ein gesperrtes Via ist"
         if count == 1
@@ -350,6 +379,9 @@ def route(
     ``unlock`` mit ihrer Zahl, ob auch sie weichen dürfen (RTE-035). Nach
     einem Ja läuft das Routen noch einmal. ``find`` sucht die Elemente der
     Platine zu den IDs des Kerns.
+
+    @relation(RTE-001, RTE-006, RTE-041, RTE-042, RTE-031, RTE-035, scope=function)
+    @relation(RTE-034, RTE-040, scope=function)
     """
     from . import core, kicad_board
 
@@ -444,7 +476,10 @@ def _pad_name(pad: dict) -> str:
 
 
 def open_connections(incomplete: list[dict], display: Callable[[str], str] = str, limit: int = 8) -> str:
-    """Die offenen Verbindungen als Text, je Zeile ein Netz (RTE-006, RK-072)."""
+    """Die offenen Verbindungen als Text, je Zeile ein Netz (RTE-006, RK-072).
+
+    @relation(RTE-006, RK-072, scope=function)
+    """
     lines = []
     for net in incomplete[:limit]:
         pairs = [f"{_pad_name(c['from'])} – {_pad_name(c['to'])}" for c in net["open"][:4]]
@@ -461,7 +496,10 @@ def open_connections(incomplete: list[dict], display: Callable[[str], str] = str
 
 
 def route_summary(result: RouteResult, display: Callable[[str], str] = str) -> str:
-    """Rückmeldung nach dem Routen in einem Satz (UR-011)."""
+    """Rückmeldung nach dem Routen in einem Satz (UR-011).
+
+    @relation(UR-011, RK-070, RTE-031, scope=function)
+    """
     if not result.nets:
         return "Es gab nichts zu routen."
     nets = [name for name in result.nets if name not in result.excluded]
@@ -520,6 +558,8 @@ def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
 
     Das Plugin füllt die Flächen nicht selbst neu: KiCad legte dafür einen
     zweiten Undo-Schritt an (RTE-040).
+
+    @relation(RTE-040, scope=function)
     """
     cut = cut_hint(result, display)
     if not result.crossed_zones:
@@ -540,6 +580,8 @@ def cut_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
 
     Der Kern weicht solchen Flächen aus, wo es einen anderen Weg gibt. Wo
     nicht, geht die Verbindung vor, und er meldet die Pads.
+
+    @relation(RK-034, scope=function)
     """
     if not result.cut_zones:
         return ""
@@ -562,6 +604,8 @@ def nets_of_selection(items: Iterable[Any]) -> list[str]:
     Pads, Leiterbahnen, Vias und Kupferflächen nennen ihr Netz selbst. Bei
     Bauteilen zählen die Netze ihrer Pads: So kommt eine Auswahl aus dem
     Schaltplan im PCB-Editor an.
+
+    @relation(PCB-002, scope=function)
     """
     names: set[str] = set()
     for item in items:

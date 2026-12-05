@@ -1,4 +1,7 @@
-"""Fenster "Einstellungen" für das Routen (UR-012, RK-022, RK-091)."""
+"""Fenster "Einstellungen" für das Routen (UR-012, RK-022, RK-091).
+
+@relation(UR-012, RK-022, RK-091, scope=file)
+"""
 
 from __future__ import annotations
 
@@ -27,6 +30,7 @@ class SettingsDialog(wx.Dialog):
         classes: list[str],
         zones: list | None = None,
     ):
+        """@relation(RK-092, RK-091, RK-056, RK-055, RK-033, scope=function)"""
         style = wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.STAY_ON_TOP
         super().__init__(parent, title="DiggerRouter: Einstellungen", style=style)
         self._initial = options

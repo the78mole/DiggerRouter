@@ -12,6 +12,7 @@ from typing import Iterable
 
 #: Routing-Stände, wie der Kern sie meldet (RTE-013), und ``single`` für ein
 #: Netz mit nur einem Endpunkt (SIG-011).
+# @relation(RTE-013, SIG-011, scope=line)
 SINGLE, UNROUTED, PARTIAL, ROUTED = "single", "unrouted", "partial", "routed"
 
 STATE_LABELS = {
@@ -24,7 +25,10 @@ STATE_LABELS = {
 
 @dataclass(frozen=True)
 class Row:
-    """Eine Zeile der Signalliste: ein Netz (SIG-010)."""
+    """Eine Zeile der Signalliste: ein Netz (SIG-010).
+
+    @relation(SIG-010, scope=class)
+    """
 
     name: str
     #: ``y``: Zahl der Endpunkte.
@@ -33,8 +37,10 @@ class Row:
     connected: int
     state: str
     #: Länge des minimalen Spannbaums in Nanometern (SIG-019).
+    # @relation(SIG-019, scope=line)
     min_length: int
     #: Summe der Leiterbahnlängen in Nanometern (SIG-020).
+    # @relation(SIG-020, scope=line)
     routed_length: int
     tracks: int = 0
     vias: int = 0
@@ -43,12 +49,18 @@ class Row:
 
     @property
     def progress_label(self) -> str:
-        """Beschriftung des Fortschrittsbalkens: ``x/y``, kein Prozentwert (SIG-016)."""
+        """Beschriftung des Fortschrittsbalkens: ``x/y``, kein Prozentwert (SIG-016).
+
+        @relation(SIG-016, scope=function)
+        """
         return f"{self.connected}/{self.endpoints}"
 
     @property
     def fraction(self) -> float:
-        """Anteil ``x`` von ``y`` zwischen 0 und 1 (SIG-015)."""
+        """Anteil ``x`` von ``y`` zwischen 0 und 1 (SIG-015).
+
+        @relation(SIG-015, scope=function)
+        """
         return self.connected / self.endpoints if self.endpoints else 0.0
 
     @property
@@ -57,12 +69,18 @@ class Row:
 
     @property
     def can_route(self) -> bool:
-        """Gibt es für "routen" etwas zu tun (SIG-021)?"""
+        """Gibt es für "routen" etwas zu tun (SIG-021)?
+
+        @relation(SIG-021, scope=function)
+        """
         return self.state in (UNROUTED, PARTIAL)
 
     @property
     def can_dissolve(self) -> bool:
-        """Gibt es Leiterbahnen oder Vias, die "auflösen" entfernt (SIG-022)?"""
+        """Gibt es Leiterbahnen oder Vias, die "auflösen" entfernt (SIG-022)?
+
+        @relation(SIG-022, scope=function)
+        """
         return self.tracks + self.vias > 0
 
 
@@ -88,7 +106,10 @@ _NUMBER = re.compile(r"(\d+)")
 
 
 def name_key(name: str) -> tuple:
-    """Sortierschlüssel für Netznamen: ``D2`` kommt vor ``D10`` (SIG-030)."""
+    """Sortierschlüssel für Netznamen: ``D2`` kommt vor ``D10`` (SIG-030).
+
+    @relation(SIG-030, scope=function)
+    """
     parts = _NUMBER.split(name.casefold())
     return tuple((0, int(part)) if part.isdigit() else (1, part) for part in parts)
 
@@ -98,6 +119,8 @@ def completeness_key(row: Row) -> tuple:
 
     Netze mit nur einem Endpunkt stehen am Ende: Bei ihnen gibt es nichts zu
     routen.
+
+    @relation(SIG-031, scope=function)
     """
     return (1 if row.is_single else 0, row.fraction, name_key(row.name))
 
@@ -123,7 +146,10 @@ def display_name(name: str) -> str:
 
 
 def matches(row: Row, text: str) -> bool:
-    """Enthält der Name des Netzes den Suchtext (SIG-032)? Groß und klein zählen gleich."""
+    """Enthält der Name des Netzes den Suchtext (SIG-032)? Groß und klein zählen gleich.
+
+    @relation(SIG-032, scope=function)
+    """
     return text.strip().casefold() in display_name(row.name).casefold()
 
 
@@ -151,6 +177,8 @@ def locked_question(rows: Iterable[Row]) -> str | None:
     """Text der Rückfrage vor dem Auflösen gesperrter Elemente (RTE-007).
 
     ``None``, wenn keines der Netze gesperrte Leiterbahnen oder Vias hat.
+
+    @relation(RTE-007, scope=function)
     """
     affected = [row for row in rows if row.locked]
     if not affected:
@@ -182,6 +210,8 @@ class NetTable:
     """Die sichtbaren Zeilen der Liste: gefiltert, sortiert, mit Häkchen (SIG-012).
 
     Die Klasse kennt keine Bedienoberfläche. Das Fenster zeigt ``visible`` an.
+
+    @relation(SIG-012, scope=class)
     """
 
     def __init__(self) -> None:
@@ -257,6 +287,7 @@ class NetTable:
         return name
 
     def _update(self) -> bool:
+        """@relation(SIG-031, scope=function)"""
         rows = [row for row in self._rows if matches(row, self._search)]
         rows.sort(key=self._key, reverse=not self.ascending)
         if self.sort_column == SORT_PROGRESS:

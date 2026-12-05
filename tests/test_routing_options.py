@@ -119,6 +119,7 @@ def test_fehlende_oder_kaputte_datei_ergibt_die_vorgaben(tmp_path):
 
 
 def test_unpassende_werte_bekommen_die_vorgabe():
+    """@relation(RK-056, RK-057, scope=function)"""
     options = RoutingOptions.from_json(
         {
             "layers": {"F.Cu": {"usage": "oben", "direction": "vertical"}, "B.Cu": 3, "In1.Cu": {"usage": ["avoid"]}},
@@ -136,7 +137,6 @@ def test_unpassende_werte_bekommen_die_vorgabe():
     assert options.vias_allowed is True
     assert options.via_cost_mm == routing_options.VIA_COST_MAX
     assert options.exclude_classes == ["Power"]
-    # RK-056, RK-057
     assert options.loose_classes == ["Analog"]
     assert options.optimize_passes == routing_options.OPTIMIZE_PASSES_MAX
     assert RoutingOptions.from_json({"optimize_passes": 0}).optimize_passes == 0
@@ -154,7 +154,7 @@ def test_datei_liegt_neben_dem_projekt(tmp_path):
 
 
 def test_hinweis_nennt_die_wirkung_in_leiterbahnlaenge():
-    # RK-091
+    """@relation(RK-091, scope=function)"""
     hint = routing_options.via_cost_hint(7.5)
     assert "Ein Via zählt wie 7,5 mm Leiterbahn." in hint
     assert "um mehr als 15 mm länger" in hint
@@ -186,7 +186,7 @@ def test_routen_gibt_dem_kern_die_einstellungen_des_projekts(tmp_path):
 
 
 def test_ausgeschlossene_netze_sind_nicht_unvollstaendig():
-    # RK-043
+    """@relation(RK-043, scope=function)"""
     solved = {
         "tracks": [],
         "vias": [],
@@ -265,7 +265,7 @@ def test_verworfener_lauf_nennt_ausgeschlossene_netze():
 
 
 def test_winkel_je_netzklasse_und_netz():
-    # RK-002
+    """@relation(RK-002, scope=function)"""
     options = RoutingOptions.from_json(
         {
             "angles": "any",
@@ -285,6 +285,7 @@ def test_winkel_je_netzklasse_und_netz():
 
 
 def test_kostenfaktor_fuer_fremde_kupferflaechen(tmp_path):
+    """@relation(RK-033, scope=function)"""
     # RK-033: Vorgabe, je Netz der Fläche und je Fläche, als Faktor oder Hindernis.
     options = RoutingOptions(zone_cost=3.0, zone_net_costs={"GND": "obstacle"}, zone_costs={"z-1": 1.0, "z-2": 12.5})
     assert options.to_core()["zones"] == {
@@ -318,7 +319,7 @@ def test_hinweis_zum_kostenfaktor_der_flaechen():
 
 
 def test_eingriffstiefe_fuer_den_kern():
-    # RTE-030, RTE-033, RK-054, RK-055
+    """@relation(RTE-030, RTE-033, RK-054, RK-055, scope=function)"""
     assert RoutingOptions().level == "shove"
     options = RoutingOptions(level="none", shove_depth=5, fixed_classes=["Power", "Alt"])
     core = options.to_core(["F.Cu"], ["Default", "Power"])
@@ -335,12 +336,14 @@ def test_eingriffstiefe_aus_kaputter_datei():
 
 
 def test_ohne_projekt_gelten_die_vorgaben_des_plugins():
+    """@relation(RTE-033, scope=function)"""
     # RTE-033: Auch ohne gespeicherte Einstellungen ist die Stufe "schieben".
     model = {"layers": [{"name": "F.Cu"}], "classes": [{"name": "Default"}]}
     assert actions.core_options(object(), model) == RoutingOptions().to_core(["F.Cu"], ["Default"])
 
 
 def test_stufe_aufloesen():
+    """@relation(RTE-030, scope=function)"""
     # RTE-030: drei Stufen.
     assert [value for value, _ in routing_options.LEVELS] == ["none", "shove", "dissolve"]
     options = RoutingOptions.from_json({"level": "dissolve"})
