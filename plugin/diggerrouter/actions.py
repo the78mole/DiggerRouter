@@ -111,6 +111,14 @@ class RouteResult:
     discarded: int = 0
     #: Netze, deren Netzklasse vom Routen ausgeschlossen ist (RK-043).
     excluded: list[str] = field(default_factory=list)
+    #: Netze, deren Kupfer für die neuen Verbindungen ausgewichen ist
+    #: (RTE-031), und die Zahl der Leiterbahnen und Vias, die der Kern
+    #: dafür entfernt und neu verlegt hat.
+    shoved: list[str] = field(default_factory=list)
+    moved: int = 0
+    #: Zahl der gesperrten Leiterbahnen und Vias, die einer offenen
+    #: Verbindung im Weg sind und liegen geblieben sind (RTE-035).
+    locked_in_way: int = 0
 
 
 #: Antworten auf die Rückfrage nach einem Abbruch (RTE-042).
@@ -138,7 +146,9 @@ class Cancelled:
 
 def cancelled_state(solved: dict) -> Cancelled:
     items = [*solved["tracks"], *solved["vias"]]
-    active = solved.get("active")
+    # Ist Kupfer ausgewichen, hängen die Netze aneinander: Das Verlegte
+    # eines einzelnen ließe sich nicht mehr für sich entfernen.
+    active = None if solved.get("removed_tracks") or solved.get("removed_vias") else solved.get("active")
     active_items = sum(1 for item in items if item["net"] == active) if active else 0
     return Cancelled(
         tracks=len(solved["tracks"]),
@@ -168,9 +178,13 @@ def apply_choice(solved: dict, choice: str) -> int:
     Gibt die Zahl der entfernten Leiterbahnen und Vias zurück.
     """
     before = len(solved["tracks"]) + len(solved["vias"])
+    moved = bool(solved.get("removed_tracks") or solved.get("removed_vias"))
     if choice == RESTORE:
         keep = lambda item: False  # noqa: E731
-    elif choice == DROP_ACTIVE and solved.get("active"):
+        # Auch was ausgewichen ist, bleibt, wo es war.
+        for key in ("removed_tracks", "removed_vias", "shoved"):
+            solved[key] = []
+    elif choice == DROP_ACTIVE and solved.get("active") and not moved:
         keep = lambda item: item["net"] != solved["active"]  # noqa: E731
     else:
         return 0
@@ -254,16 +268,36 @@ def build_items(board: Any, result: dict) -> list:
     return items
 
 
+def find_items(board: Any, ids: Iterable[str]) -> list:
+    """Die Leiterbahnen und Vias der Platine mit diesen IDs."""
+    wanted = set(ids)
+    if not wanted:
+        return []
+    return [item for item in [*board.get_tracks(), *board.get_vias()] if item.id.value in wanted]
+
+
+def locked_question(count: int) -> str:
+    """Text der Rückfrage vor dem Eingriff in gesperrte Elemente (RTE-035)."""
+    elements = (
+        "Eine gesperrte Leiterbahn oder ein gesperrtes Via ist"
+        if count == 1
+        else f"{count} gesperrte Leiterbahnen oder Vias sind"
+    )
+    return (
+        f"{elements} einer offenen Verbindung im Weg.\n\n"
+        "Darf DiggerRouter auch gesperrte Elemente verschieben? Das Routen läuft dann noch einmal. "
+        "Verschobene Elemente verlegt DiggerRouter neu, sie sind danach nicht mehr gesperrt."
+    )
+
+
 def core_options(board: Any, model: dict) -> dict | None:
     """Die Einstellungen des Projekts, wie der Kern sie erwartet.
 
-    ``None`` ohne Projekt: Dann gelten die Vorgaben des Kerns.
+    Ohne Projekt gelten die Vorgaben des Plugins.
     """
     from . import routing_options
 
     path = routing_options.options_path(board)
-    if path is None:
-        return None
     layers = [layer["name"] for layer in model.get("layers", [])]
     classes = [netclass["name"] for netclass in model.get("classes", [])]
     return routing_options.load(path).to_core(layers, classes)
@@ -281,11 +315,15 @@ def route(
     cancel: Any = None,
     decide: Callable[[Cancelled], str] | None = None,
     options: Callable[[Any, dict], dict | None] | None = None,
+    unlock: Callable[[int], bool] | None = None,
+    find: Callable[[Any, Iterable[str]], list] | None = None,
 ) -> RouteResult:
     """Routet die fehlenden Verbindungen der Netze in einem Undo-Schritt.
 
-    Vorhandene Leiterbahnen und Vias bleiben unverändert (RTE-001). Was der
-    Kern verlegen konnte, bleibt auch dann, wenn ein Netz unvollständig ist
+    Vorhandene Leiterbahnen und Vias der gewählten Netze bleiben unverändert
+    (RTE-001). Die anderer Netze bleiben es nur mit der Eingriffstiefe "kein
+    Eingriff": Mit der Vorgabe "schieben" dürfen sie ausweichen, siehe
+    unten. Was der Kern verlegen konnte, bleibt auch dann, wenn ein Netz unvollständig ist
     (RTE-006).
 
     ``progress`` erhält die Meldungen des Kerns zum Stand. ``cancel`` ist ein
@@ -296,6 +334,13 @@ def route(
 
     ``options`` liefert zu Platine und Modell die Einstellungen für den Kern.
     Ohne Angabe gelten die des Projekts (``routing_options``).
+
+    In der Stufe "schieben" weicht Kupfer anderer Netze aus (RTE-031): Der
+    Kern nennt, was er dafür entfernt, und liefert den Ersatz. Beides
+    geschieht im selben Undo-Schritt. Sind gesperrte Elemente im Weg, fragt
+    ``unlock`` mit ihrer Zahl, ob auch sie weichen dürfen (RTE-035). Nach
+    einem Ja läuft das Routen noch einmal. ``find`` sucht die Elemente der
+    Platine zu den IDs des Kerns.
     """
     from . import core, kicad_board
 
@@ -304,6 +349,7 @@ def route(
     solve = solve or core.route
     build = build or build_items
     options = options or core_options
+    find = find or find_items
 
     model = read(board)
     todo = unfinished_nets(status(model), nets)
@@ -320,6 +366,10 @@ def route(
     if chosen is not None:
         extra["options"] = chosen
     solved = solve(model, todo, **extra)
+    locked = solved.get("locked_in_way", [])
+    if locked and unlock is not None and solved.get("end", "complete") != "cancelled" and unlock(len(locked)):
+        extra["options"] = {**(chosen or {}), "level": "shove", "shove_locked": True}
+        solved = solve(model, todo, **extra)
     result.end = solved.get("end", "complete")
     result.passes = solved.get("passes", 1)
     if result.end == "cancelled" and decide is not None and solved["tracks"] + solved["vias"]:
@@ -330,17 +380,30 @@ def route(
     result.vias = len(solved["vias"])
     result.crossed_zones = list(solved.get("crossed_zones", []))
     result.cut_zones = list(solved.get("cut_zones", []))
+    result.locked_in_way = len(solved.get("locked_in_way", []))
     if result.tracks + result.vias == 0:
         return result
+    removed = [*solved.get("removed_tracks", []), *solved.get("removed_vias", [])]
+    result.shoved = list(solved.get("shoved", [])) if removed else []
+    result.moved = len(removed)
     if read(board) != model:
         # Jemand hat die Platine während der Rechnung geändert. Das Ergebnis
         # passt nicht mehr zu ihr, es könnte Abstände verletzen.
         raise BoardChanged(
             "Die Platine hat sich während des Routens geändert. Es wurde nichts verlegt. Bitte noch einmal routen."
         )
+    old = find(board, removed)
+    if len(old) != len(removed):
+        raise BoardChanged(
+            "Die Platine hat sich während des Routens geändert. Es wurde nichts verlegt. Bitte noch einmal routen."
+        )
     items = build(board, solved)
     commit = board.begin_commit()
     try:
+        # Was ausgewichen ist, verschwindet im selben Undo-Schritt, in dem
+        # sein Ersatz entsteht (RTE-040).
+        if old:
+            board.remove_items(old)
         board.create_items(items)
         board.push_commit(commit, commit_message("routen", todo))
     except BaseException:
@@ -403,6 +466,17 @@ def route_summary(result: RouteResult, display: Callable[[str], str] = str) -> s
         return f"{early}Es wurde nichts verlegt, die Platine ist wie vor dem Routen.{skipped}"
     if result.discarded:
         undo = f" {_count(result.discarded, 'Element', 'Elemente')} verworfen.{undo}"
+    if result.moved:
+        names = ", ".join(display(name) for name in result.shoved[:5]) + (" …" if len(result.shoved) > 5 else "")
+        moved = _count(result.moved, "vorhandenes Element", "vorhandene Elemente")
+        undo = f" Dafür {moved} von {names} neu verlegt.{undo}"
+    if result.locked_in_way:
+        one = result.locked_in_way == 1
+        undo += (
+            " 1 gesperrtes Element ist im Weg und blieb liegen."
+            if one
+            else f" {result.locked_in_way} gesperrte Elemente sind im Weg und blieben liegen."
+        )
     undo += skipped
     if not result.incomplete:
         return f"{early}{label} geroutet: {laid} verlegt.{undo}"

@@ -76,7 +76,7 @@ class FakeBackend:
             raise self.error
         return [dict(n) for n in self.nets]
 
-    def route(self, nets, board_name=None, *, progress=None, cancel=None, decide=None):
+    def route(self, nets, board_name=None, *, progress=None, cancel=None, decide=None, unlock=None):
         self.routed.append(list(nets))
         self.route_boards.append(board_name)
         if progress is not None:
@@ -874,3 +874,37 @@ def test_einstellungen_mit_32_lagen(app):
     finally:
         dialog.Destroy()
         small.Destroy()
+
+
+def test_einstellungen_zur_eingriffstiefe(app):
+    # RTE-030, RTE-033, RK-054, RK-055
+    from diggerrouter.routing_options import RoutingOptions
+    from diggerrouter.settings_dialog import SettingsDialog
+
+    dialog = SettingsDialog(None, RoutingOptions(fixed_classes=["Power", "Alt"]), ["F.Cu"], ["Default", "Power"])
+    try:
+        assert dialog.level.GetStringSelection() == "schieben"
+        assert dialog.fixed["Power"].GetValue() and not dialog.fixed["Default"].GetValue()
+        assert dialog.shove_depth.GetValue() == 3 and dialog.shove_depth.IsEnabled()
+        assert "ausweichen" in dialog.level_hint.GetLabel()
+        dialog.fixed["Default"].SetValue(True)
+        dialog.shove_depth.SetValue(5)
+        after = dialog.options()
+        # Was die Platine nicht kennt, bleibt erhalten.
+        assert (after.level, after.shove_depth, after.fixed_classes) == ("shove", 5, ["Alt", "Default", "Power"])
+        dialog.level.SetSelection(0)
+        dialog._enable()
+        assert not dialog.shove_depth.IsEnabled() and not dialog.fixed["Power"].IsEnabled()
+        assert dialog.options().level == "none"
+        dialog.reset()
+        assert dialog.level.GetStringSelection() == "schieben"
+    finally:
+        dialog.Destroy()
+
+
+def test_rueckfrage_bei_gesperrten_elementen(app, window):
+    # RTE-035: Das Fenster fragt und gibt die Antwort an den Lauf zurück.
+    asked, replies = [], []
+    window._ask_unlock = lambda count: asked.append(count) or True
+    window.on_locked_in_way(2, replies.append)
+    assert (asked, replies) == ([2], [True])

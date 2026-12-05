@@ -851,7 +851,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: b3a8e6b43f73417394cc6e4c1352893a
 UID: RK-054
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Begrenzte Tiefe beim Schieben
 STATEMENT: >>>
@@ -867,7 +867,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 199c5a46b32a4d0b84d508a5eaea12ee
 UID: RK-055
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Netzklassen vor dem Schieben schützen
 STATEMENT: >>>
@@ -885,7 +885,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 0faa96f385724555b753d29d1921d271
 UID: RK-056
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Leiterbahnen straffen
 STATEMENT: >>>

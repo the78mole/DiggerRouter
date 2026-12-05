@@ -275,6 +275,18 @@ mitwandern.
   ein- bis zweimal so lange wie das Routen selbst, 0 Durchgänge schalten das
   ab.
   Netze mit eigener Kupferfläche lässt die Nachoptimierung aus.
+- **Eingriffstiefe.** Sie legt fest, was DiggerRouter mit vorhandenen
+  Leiterbahnen und Vias anderer Netze tun darf. Die Vorgabe ist "schieben":
+  Findet eine Verbindung keinen Weg, dürfen Leiterbahnen und Vias anderer
+  Netze ausweichen. Der Kern nimmt heraus, was im Weg ist, legt die neue
+  Verbindung und verbindet die verdrängten Netze sofort wieder, mit allen
+  Abständen. Gelingt das nicht, bleibt alles, wie es war. Verdrängtes Kupfer
+  darf selbst weiteres verdrängen, bis die Kette die eingestellte Tiefe
+  erreicht (Vorgabe 3). Netzklassen mit Haken bei "nicht verschieben" bleiben
+  liegen, ebenso Bögen und alles, was vom Routen ausgeschlossen ist.
+  Gesperrte Leiterbahnen und Vias weichen erst nach einer Rückfrage. Das
+  Entfernen und das neue Verlegen stehen im selben Undo-Schritt. Mit "kein
+  Eingriff" bleibt Vorhandenes unberührt. Die Stufe "auflösen" folgt.
 - **Aufräumen.** Zum Schluss entfernt der Kern Leiterbahnstücke, die er
   verlegt hat und die an einem Ende nirgends anschließen, und Vias, an denen
   nur auf einer Lage Kupfer des Netzes anschließt. Kupfer des Nutzers bleibt.

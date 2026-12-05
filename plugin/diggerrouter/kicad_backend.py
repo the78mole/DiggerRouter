@@ -155,18 +155,19 @@ class KiCadBackend:
         progress: Callable[[dict], None] | None = None,
         cancel: Any = None,
         decide: Callable[[actions.Cancelled], str] | None = None,
+        unlock: Callable[[int], bool] | None = None,
     ) -> RouteResult:
         """Ergänzt die fehlenden Verbindungen der Netze (RTE-001).
 
         ``board_name`` ist die Platine, auf der der Nutzer die Netze gewählt
         hat. Ist inzwischen eine andere offen, routet die Funktion nichts.
-        ``progress``, ``cancel`` und ``decide`` wie bei ``actions.route``.
+        ``progress``, ``cancel``, ``decide`` und ``unlock`` wie bei ``actions.route``.
         """
 
         def run(board: Any) -> RouteResult:
             if board_name is not None and getattr(board, "name", None) != board_name:
                 raise actions.BoardChanged("In KiCad ist inzwischen eine andere Platine offen. Es wurde nichts geroutet.")
-            extra = {"progress": progress, "cancel": cancel, "decide": decide}
+            extra = {"progress": progress, "cancel": cancel, "decide": decide, "unlock": unlock}
             return actions.route(board, nets, **{key: value for key, value in extra.items() if value is not None})
 
         return self._call(run)

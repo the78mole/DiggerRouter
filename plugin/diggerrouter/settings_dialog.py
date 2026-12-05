@@ -106,13 +106,15 @@ class SettingsDialog(wx.Dialog):
         # -- Netzklassen ----------------------------------------------
         class_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Netzklassen")
         box = class_box.GetStaticBox()
-        grid = wx.FlexGridSizer(cols=5, vgap=self.FromDIP(4), hgap=2 * gap)
-        for title in ("Netzklasse", "zuerst routen", "nicht routen", "straffen", "Winkel"):
+        grid = wx.FlexGridSizer(cols=6, vgap=self.FromDIP(4), hgap=2 * gap)
+        for title in ("Netzklasse", "zuerst routen", "nicht routen", "nicht verschieben", "straffen", "Winkel"):
             grid.Add(wx.StaticText(box, label=title))
         self.priority: dict[str, wx.CheckBox] = {}
         self.exclude: dict[str, wx.CheckBox] = {}
         #: Der Kern strafft die Leiterbahnen der Klasse (RK-056).
         self.tighten: dict[str, wx.CheckBox] = {}
+        #: Das Kupfer der Klasse weicht beim Schieben nicht (RK-055).
+        self.fixed: dict[str, wx.CheckBox] = {}
         self.class_angles: dict[str, wx.Choice] = {}
         for name in self._classes:
             grid.Add(wx.StaticText(box, label=name), 0, wx.ALIGN_CENTER_VERTICAL)
@@ -121,6 +123,13 @@ class SettingsDialog(wx.Dialog):
             exclude.SetToolTip("Netze dieser Klasse fasst der Kern nicht an.")
             grid.Add(priority, 0, wx.ALIGN_CENTER_HORIZONTAL)
             grid.Add(exclude, 0, wx.ALIGN_CENTER_HORIZONTAL)
+            fixed = wx.CheckBox(box)
+            fixed.SetToolTip(
+                "Leiterbahnen und Vias dieser Klasse bleiben liegen, "
+                "auch wenn ein anderes Netz in der Stufe \"schieben\" Platz braucht."
+            )
+            grid.Add(fixed, 0, wx.ALIGN_CENTER_HORIZONTAL)
+            self.fixed[name] = fixed
             tighten = wx.CheckBox(box)
             tighten.SetToolTip(
                 "Der Kern entfernt unnötige Knicke aus den Leiterbahnen dieser Klasse. "
@@ -195,6 +204,30 @@ class SettingsDialog(wx.Dialog):
         zone_box.Add(grid, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
         zone_box.Add(self.zone_hint, 0, wx.EXPAND | wx.ALL, gap)
 
+        # -- Eingriffstiefe -------------------------------------------
+        level_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Eingriffstiefe")
+        box = level_box.GetStaticBox()
+        grid = wx.FlexGridSizer(cols=2, vgap=self.FromDIP(4), hgap=gap)
+        self.level = wx.Choice(box, choices=[label for _, label in routing_options.LEVELS])
+        self.level.SetToolTip("Was DiggerRouter mit vorhandenen Leiterbahnen und Vias anderer Netze tun darf.")
+        self.shove_depth = wx.SpinCtrl(
+            box,
+            min=routing_options.SHOVE_DEPTH_MIN,
+            max=routing_options.SHOVE_DEPTH_MAX,
+            initial=routing_options.SHOVE_DEPTH_DEFAULT,
+        )
+        self.shove_depth.SetToolTip(
+            "Kupfer, das ausweicht, darf selbst weiteres verdrängen. Die Zahl nennt, wie lang diese Kette "
+            "höchstens wird. Größere Werte finden mehr Verbindungen und dauern länger."
+        )
+        for label, control in (("Vorhandenes Kupfer:", self.level), ("Tiefe beim Schieben:", self.shove_depth)):
+            grid.Add(wx.StaticText(box, label=label), 0, wx.ALIGN_CENTER_VERTICAL)
+            grid.Add(control)
+        self.level_hint = wx.StaticText(box, label="")
+        level_box.Add(grid, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
+        level_box.Add(self.level_hint, 0, wx.EXPAND | wx.ALL, gap)
+        self.level.Bind(wx.EVT_CHOICE, lambda event: (self._enable(), self._show_hint()))
+
         # -- Grenzen --------------------------------------------------
         limit_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Ende des Routens")
         box = limit_box.GetStaticBox()
@@ -247,6 +280,7 @@ class SettingsDialog(wx.Dialog):
         right = wx.BoxSizer(wx.VERTICAL)
         right.Add(via_box, 0, wx.EXPAND | wx.BOTTOM, gap)
         right.Add(angle_box, 0, wx.EXPAND | wx.BOTTOM, gap)
+        right.Add(level_box, 0, wx.EXPAND | wx.BOTTOM, gap)
         right.Add(limit_box, 0, wx.EXPAND)
         columns.Add(left, 0, wx.EXPAND | wx.RIGHT, gap)
         columns.Add(right, 1, wx.EXPAND)
@@ -285,6 +319,7 @@ class SettingsDialog(wx.Dialog):
             self.priority[name].SetValue(name in options.priority_classes)
             self.exclude[name].SetValue(name in options.exclude_classes)
             self.tighten[name].SetValue(name not in options.loose_classes)
+            self.fixed[name].SetValue(name in options.fixed_classes)
             chosen = options.class_angles.get(name)
             self.class_angles[name].SetSelection(angles.index(chosen) + 1 if chosen in angles else 0)
         self._net_angles = dict(options.net_angles)
@@ -309,18 +344,24 @@ class SettingsDialog(wx.Dialog):
         self.max_passes.SetValue(options.max_passes)
         self.stagnation.SetValue(options.stagnation_passes)
         self.optimize.SetValue(options.optimize_passes)
+        self.level.SetSelection([value for value, _ in routing_options.LEVELS].index(options.level))
+        self.shove_depth.SetValue(options.shove_depth)
         self.time_limit.SetValue(options.time_limit_min)
         self._enable()
         self._show_hint()
 
     def _enable(self) -> None:
         vias = self.vias_allowed.GetValue()
+        shove = routing_options.LEVELS[self.level.GetSelection()][0] == "shove"
         self.via_in_pad.Enable(vias)
         self.via_cost.Enable(vias)
         for name in self._classes:
             # Eine ausgeschlossene Klasse kann keinen Vorrang haben.
             self.priority[name].Enable(not self.exclude[name].GetValue())
             self.tighten[name].Enable(not self.exclude[name].GetValue())
+            # Ohne Schieben weicht nichts, und Ausgeschlossenes liegt ohnehin fest.
+            self.fixed[name].Enable(shove and not self.exclude[name].GetValue())
+        self.shove_depth.Enable(shove)
         for mode, factor in self.zone_rows.values():
             factor.Enable(mode.GetStringSelection() == "Kostenfaktor")
 
@@ -351,6 +392,8 @@ class SettingsDialog(wx.Dialog):
         self.net_angles.Show(bool(text))
         self.zone_hint.SetLabel(routing_options.zone_cost_hint(self._zone_value(("", ""))))
         self.zone_hint.Wrap(self.FromDIP(380))
+        self.level_hint.SetLabel(routing_options.level_hint(routing_options.LEVELS[self.level.GetSelection()][0]))
+        self.level_hint.Wrap(self.FromDIP(380))
         self.Layout()
 
     def options(self) -> RoutingOptions:
@@ -411,6 +454,10 @@ class SettingsDialog(wx.Dialog):
             loose_classes=[name for name in self._initial.loose_classes if name not in self._classes]
             + [name for name in self._classes if not self.tighten[name].GetValue()],
             optimize_passes=self.optimize.GetValue(),
+            level=routing_options.LEVELS[self.level.GetSelection()][0],
+            shove_depth=self.shove_depth.GetValue(),
+            fixed_classes=[name for name in self._initial.fixed_classes if name not in self._classes]
+            + [name for name in self._classes if self.fixed[name].GetValue()],
             max_passes=self.max_passes.GetValue(),
             stagnation_passes=self.stagnation.GetValue(),
             time_limit_min=round(self.time_limit.GetValue(), 1),
