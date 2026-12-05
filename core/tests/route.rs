@@ -2982,4 +2982,10 @@ fn net_with_priority_is_dissolved_last() {
                          "priority_rip_cost": 2_000_000});
     let (result, _) = route_with(&b, &["A"], options, None);
     assert_eq!(result["removed_tracks"], json!(["t1"]));
+    // Etwas teurer als andere Netze, aber billiger als der Umweg mit zwei
+    // Vias: P weicht weiterhin.
+    let options = json!({"level": "dissolve", "shove_depth": 0, "priority_classes": ["Power"],
+                         "priority_rip_cost": 3_000_000});
+    let (result, _) = route_with(&b, &["A"], options, None);
+    assert_eq!(result["removed_tracks"], json!(["t1"]));
 }

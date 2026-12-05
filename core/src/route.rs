@@ -1042,7 +1042,15 @@ impl World {
 
     /// Die verschiebbaren Stücke, die eine Leiterbahn von `a` nach `b` auf
     /// der Lage oder (ohne Lage) ein Via bei `a` verdrängte.
-    fn soft_hits(&self, p: &Params, layer: Option<usize>, a: Pt, b: Pt, out: &mut Vec<u32>) {
+    fn soft_hits(
+        &self,
+        p: &Params,
+        layer: Option<usize>,
+        via_layers: u32,
+        a: Pt,
+        b: Pt,
+        out: &mut Vec<u32>,
+    ) {
         let n = (b.x - a.x).abs().max((b.y - a.y).abs());
         let (dx, dy) = ((b.x - a.x).signum(), (b.y - a.y).signum());
         let rate = [dx, dy, dx + dy, dx - dy];
@@ -1068,8 +1076,9 @@ impl World {
                                 }
                             })
                     }
+                    // Ein Via trifft nur, was auf seinen Lagen liegt.
                     None => {
-                        obstacle.layers != 0
+                        obstacle.layers & via_layers != 0
                             && self
                                 .via_reach(obstacle, p)
                                 .is_some_and(|d| obstacle.oct.inflated(d).contains(c))
@@ -1320,6 +1329,14 @@ impl World {
             }
         }
         best
+    }
+
+    /// Die Lagen, die das Via eines Lagenwechsels belegt.
+    fn via_span(&self, p: &Params, costs: &[u64; 3], at: Pt, from: usize, to: usize) -> u32 {
+        self.via_choice(p, costs, at, from, to).map_or(
+            range_mask(0, self.layer_count.max(1) - 1),
+            |(_, layers, _)| layers,
+        )
     }
 
     /// Ein Via belegt die Lagen von `layers`, ein durchgehendes alle.
@@ -1859,13 +1876,21 @@ fn key(p: Pt, layer: usize, dir: u8) -> Key {
     (p.x, p.y, (layer as u16) << 4 | dir as u16)
 }
 
+/// Das Via, das die Suche für einen Lagenwechsel wählt.
+#[derive(Clone, Copy)]
+struct ViaStep {
+    cost: u64,
+    layers: u32,
+    drill: i64,
+}
+
 #[derive(Clone, Copy)]
 struct Node {
     cost: u64,
     parent: Key,
     closed: bool,
-    /// Das letzte Via auf dem Weg hierher.
-    via: Option<(i64, i64)>,
+    /// Das letzte Via auf dem Weg hierher: Ort und Bohrung.
+    via: Option<(i64, i64, i64)>,
 }
 
 /// Eine Linie, auf der eine Leiterbahn laufen kann.
@@ -1930,7 +1955,7 @@ struct Search<'a> {
     /// Die Startpunkte mit ihren Lagen und Richtungen.
     starts: FxMap<(i64, i64), Vec<(u32, u8)>>,
     goal_list: Vec<Anchor>,
-    via_checked: FxMap<(i64, i64, u8, u8), Option<u64>>,
+    via_checked: FxMap<(i64, i64, u8, u8), Option<ViaStep>>,
     /// Mehr darf der Weg nicht kosten.
     ceiling: u64,
 }
@@ -2084,12 +2109,13 @@ impl<'a> Search<'a> {
 
     /// Beim Schieben: was es kostet, dass die Strecke (oder ohne Lage das
     /// Via) fremdes Kupfer verdrängt.
-    fn ghost_cost(&self, layer: Option<usize>, a: Pt, b: Pt) -> u64 {
+    fn ghost_cost(&self, layer: Option<usize>, via_layers: u32, a: Pt, b: Pt) -> u64 {
         if self.world.ghost.is_none() {
             return 0;
         }
         let mut hits = Vec::new();
-        self.world.soft_hits(&self.params, layer, a, b, &mut hits);
+        self.world
+            .soft_hits(&self.params, layer, via_layers, a, b, &mut hits);
         let Some(ghost) = self.world.ghost else {
             return 0;
         };
@@ -2211,17 +2237,48 @@ impl<'a> Search<'a> {
 
     /// Kosten des günstigsten Vias von der einen Lage auf die andere an
     /// dieser Stelle, `None`, wenn keines passt.
-    fn via_step(&mut self, p: Pt, from: usize, to: usize) -> Option<u64> {
+    fn via_step(&mut self, p: Pt, from: usize, to: usize) -> Option<ViaStep> {
         let key = (p.x, p.y, from.min(to) as u8, from.max(to) as u8);
         if let Some(&known) = self.via_checked.get(&key) {
             return known;
         }
-        let cost = self
+        let step = self
             .world
             .via_choice(&self.params, &self.tune.via_costs, p, from, to)
-            .map(|(_, _, cost)| cost);
-        self.via_checked.insert(key, cost);
-        cost
+            .map(|(spec, layers, cost)| ViaStep {
+                cost,
+                layers,
+                drill: spec.drill,
+            });
+        self.via_checked.insert(key, step);
+        step
+    }
+
+    /// Alle Vias des Wegs halten untereinander den Abstand von Bohrung zu
+    /// Bohrung (RK-023).
+    ///
+    /// @relation(RK-023, scope=function)
+    fn holes_apart(&mut self, path: &[(Pt, usize)]) -> bool {
+        let mut vias: Vec<(Pt, i64)> = Vec::new();
+        for pair in path.windows(2) {
+            let ((a, la), (_, lb)) = (pair[0], pair[1]);
+            if la == lb {
+                continue;
+            }
+            let drill = self
+                .via_step(a, la, lb)
+                .map_or(self.params.via_drill, |via| via.drill);
+            for &(at, other) in &vias {
+                let reach =
+                    (self.world.hole_to_hole + MARGIN + (drill + 1) / 2 + (other + 1) / 2) as i128;
+                let (dx, dy) = ((at.x - a.x) as i128, (at.y - a.y) as i128);
+                if dx * dx + dy * dy < reach * reach {
+                    return false;
+                }
+            }
+            vias.push((a, drill));
+        }
+        true
     }
 
     /// Der günstigste Weg von einem der Startpunkte zu einem Ziel, als Folge
@@ -2291,6 +2348,11 @@ impl<'a> Search<'a> {
                     path.push((Pt::new(at.0, at.1), (at.2 >> 4) as usize));
                 }
                 path.reverse();
+                // Auch weiter zurückliegende Vias des Wegs halten den
+                // Abstand der Bohrungen, sonst gilt diese Ankunft nicht.
+                if !self.holes_apart(&path) {
+                    continue;
+                }
                 return Outcome::Found(path);
             }
             expanded += 1;
@@ -2305,19 +2367,15 @@ impl<'a> Search<'a> {
             // Zwei Vias desselben Wegs halten den Abstand von Bohrung zu
             // Bohrung (RK-023): Die Suche kennt das frühere noch nicht als
             // Hindernis, deshalb merkt sich jeder Knoten das letzte Via.
-            let max_drill = self
-                .params
-                .via_types
-                .iter()
-                .flatten()
-                .map(|via| via.drill)
-                .max()
-                .unwrap_or(0);
-            let reach = (self.world.hole_to_hole + MARGIN + max_drill) as i128;
-            let near_own_via = last_via.is_some_and(|(x, y)| {
-                let (dx, dy) = ((x - p.x) as i128, (y - p.y) as i128);
-                dx * dx + dy * dy < reach * reach
-            });
+            let hole_gap = self.world.hole_to_hole + MARGIN;
+            let near_own_via = |drill: i64| {
+                last_via.is_some_and(|(x, y, other)| {
+                    let reach = (hole_gap + (drill + 1) / 2 + (other + 1) / 2) as i128;
+                    let (dx, dy) = ((x - p.x) as i128, (y - p.y) as i128);
+                    dx * dx + dy * dy < reach * reach
+                })
+            };
+            let step_via = std::cell::Cell::new(last_via);
             let mut relax = |this: &Self, next: Key, q: Pt, l: usize, total: u64| {
                 let better = nodes.get(&next).is_none_or(|n| total < n.cost);
                 if better {
@@ -2327,11 +2385,7 @@ impl<'a> Search<'a> {
                             cost: total,
                             parent: current,
                             closed: false,
-                            via: if next.2 >> 4 == current.2 >> 4 {
-                                last_via
-                            } else {
-                                Some((p.x, p.y))
-                            },
+                            via: step_via.get(),
                         },
                     );
                     heap.push(Reverse((
@@ -2395,7 +2449,7 @@ impl<'a> Search<'a> {
                         + self
                             .world
                             .zone_extra(&self.costly, half, layer, p, to, plain)
-                        + self.ghost_cost(Some(layer), p, to)
+                        + self.ghost_cost(Some(layer), 0, p, to)
                 };
                 // Unterwegs in eine Fläche des Netzes: Dort darf der Weg enden.
                 if let Some(s) = self.entry(p, layer, dx, dy, t) {
@@ -2424,15 +2478,28 @@ impl<'a> Search<'a> {
                 );
             }
             let free = leave == ANY || self.world.via_in_pad;
-            if allow_via && layer_count > 1 && free && !by_via && !near_own_via {
-                let ghost = self.ghost_cost(None, p, p);
+            if allow_via && layer_count > 1 && free && !by_via {
                 for other in 0..layer_count {
                     if other == layer {
                         continue;
                     }
-                    if let Some(via) = self.via_step(p, layer, other) {
-                        relax(self, key(p, other, VIA_DIR), p, other, cost + via + ghost);
+                    let Some(via) = self.via_step(p, layer, other) else {
+                        continue;
+                    };
+                    if near_own_via(via.drill) {
+                        continue;
                     }
+                    // Verdrängt wird nur, was auf den Lagen des Vias liegt.
+                    let ghost = self.ghost_cost(None, via.layers, p, p);
+                    step_via.set(Some((p.x, p.y, via.drill)));
+                    relax(
+                        self,
+                        key(p, other, VIA_DIR),
+                        p,
+                        other,
+                        cost + via.cost + ghost,
+                    );
+                    step_via.set(last_via);
                 }
             }
         }
@@ -3319,7 +3386,13 @@ impl<'a> Router<'a> {
         let window = near.expanded(margin);
         // Sind Vias teurer als üblich, lohnt ein weiterer Umweg ohne Via.
         // Die Suche mit Via sieht deshalb entsprechend weiter (RK-022).
-        let dear = self.tune.via_cost.saturating_sub(VIA_COST) as i64;
+        // Es zählt der billigste Typ, den dieses Netz setzen darf.
+        let cheapest = (0..3)
+            .filter(|&kind| params.via_types[kind].is_some())
+            .map(|kind| self.tune.via_costs[kind])
+            .min()
+            .unwrap_or(self.tune.via_cost);
+        let dear = cheapest.saturating_sub(VIA_COST) as i64;
         let via_window = near.expanded(margin + dear);
         let board_window = self
             .world
@@ -4474,7 +4547,11 @@ impl<'a> Router<'a> {
                         for pair in path.windows(2) {
                             let ((a, la), (b, lb)) = (pair[0], pair[1]);
                             let (layer, b) = if la == lb { (Some(la), b) } else { (None, a) };
-                            self.world.soft_hits(&job.params, layer, a, b, &mut hit);
+                            let span =
+                                self.world
+                                    .via_span(&job.params, &self.tune.via_costs, a, la, lb);
+                            self.world
+                                .soft_hits(&job.params, layer, span, a, b, &mut hit);
                         }
                     }
                     self.world.ghost = None;
@@ -4593,9 +4670,13 @@ impl<'a> Router<'a> {
             for pair in path.windows(2) {
                 let ((a, la), (b, lb)) = (pair[0], pair[1]);
                 let layer = (la == lb).then_some(la);
+                let span = self
+                    .world
+                    .via_span(&job.params, &self.tune.via_costs, a, la, lb);
                 self.world.soft_hits(
                     &job.params,
                     layer,
+                    span,
                     a,
                     if la == lb { b } else { a },
                     &mut hit,
@@ -4782,8 +4863,32 @@ impl<'a> Router<'a> {
             let mark = self.world.busy.len();
             let spared: Vec<u32> = self.world.priority.iter().copied().collect();
             self.world.busy.extend(spared);
+            // Der Umweg gilt nur, solange er nicht mehr kostet als der Weg
+            // durch das Netz mit Vorrang samt dessen Aufschlag.
+            let total = |router: &Router, path: &[(Pt, usize)], hit: &[u32]| {
+                let rip = hit
+                    .iter()
+                    .map(|&unit| {
+                        let net = router.world.units[unit as usize].net;
+                        if router.world.priority.contains(&net) {
+                            ghost.dear
+                        } else {
+                            ghost.cost
+                        }
+                    })
+                    .fold(0, u64::saturating_add);
+                router
+                    .price(job.params, path)
+                    .map(|price| price.saturating_add(rip))
+            };
             if let Some(second) = self.ghost_path(job, source, ghost) {
-                found = Some(second);
+                let first = found
+                    .as_ref()
+                    .and_then(|(path, _, hit)| total(self, path, hit));
+                let other = total(self, &second.0, &second.2);
+                if first.zip(other).is_none_or(|(first, other)| other <= first) {
+                    found = Some(second);
+                }
             }
             self.world.busy.truncate(mark);
         }
@@ -4945,7 +5050,13 @@ impl<'a> Router<'a> {
         for pair in path.windows(2) {
             let ((a, la), (b, lb)) = (pair[0], pair[1]);
             if la != lb {
-                sum += self.tune.via_cost;
+                // Der Typ, den die Suche an dieser Stelle wählt (RK-022).
+                // Liegt die Verbindung schon, passt dort kein weiteres Via:
+                // Dann zählt das durchgehende.
+                sum += self
+                    .world
+                    .via_choice(&params, &self.tune.via_costs, a, la, lb)
+                    .map_or(self.tune.via_costs[0], |(_, _, cost)| cost);
                 before = None;
                 continue;
             }
