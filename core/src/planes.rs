@@ -28,6 +28,7 @@ pub struct Copper {
     pub r: i64,
 }
 
+#[derive(Clone)]
 struct Seat {
     pad: usize,
     /// Zellen unter dem Pad.
@@ -36,6 +37,7 @@ struct Seat {
     home: u32,
 }
 
+#[derive(Clone)]
 struct Raster {
     cell: i64,
     origin: Pt,
@@ -47,6 +49,7 @@ struct Raster {
 
 /// Eine Insel einer gefüllten Kupferfläche mit den Pads ihres Netzes, die an
 /// ihr hängen.
+#[derive(Clone)]
 pub struct Plane {
     /// Index der Fläche in der Platine.
     pub zone: usize,

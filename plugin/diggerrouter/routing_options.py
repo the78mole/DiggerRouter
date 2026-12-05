@@ -52,6 +52,17 @@ OBSTACLE = "obstacle"
 #: Größte Zahl der Durchgänge der Nachoptimierung (RK-057), 0 schaltet sie ab.
 OPTIMIZE_PASSES_MAX = 9
 OPTIMIZE_PASSES_DEFAULT = 1
+#: Eingriffstiefe (RTE-030): was der Kern mit vorhandenem Kupfer anderer
+#: Netze tun darf. Die Vorgabe ist "schieben" (RTE-033).
+LEVELS = (
+    ("none", "kein Eingriff"),
+    ("shove", "schieben"),
+)
+LEVEL_DEFAULT = "shove"
+#: Wie oft verdrängtes Kupfer weiteres verdrängen darf (RK-054).
+SHOVE_DEPTH_MIN = 1
+SHOVE_DEPTH_MAX = 9
+SHOVE_DEPTH_DEFAULT = 3
 #: Grenzen der Eingabe für das Zeitlimit in Minuten.
 TIME_LIMIT_MIN = 0.1
 TIME_LIMIT_MAX = 24 * 60.0
@@ -88,6 +99,11 @@ class RoutingOptions:
     loose_classes: list[str] = field(default_factory=list)
     #: Durchgänge der Nachoptimierung (RK-057), 0 für keine.
     optimize_passes: int = OPTIMIZE_PASSES_DEFAULT
+    #: Eingriffstiefe (RTE-030) und Tiefe der Kette beim Schieben (RK-054).
+    level: str = LEVEL_DEFAULT
+    shove_depth: int = SHOVE_DEPTH_DEFAULT
+    #: Netzklassen, deren Kupfer der Kern nicht verschiebt (RK-055).
+    fixed_classes: list[str] = field(default_factory=list)
     #: Leiterbahnen durch Kupferflächen fremder Netze (RK-033): Kostenfaktor
     #: oder ``OBSTACLE``. Die Angabe an der Fläche (nach ihrer ID) geht vor
     #: der am Netz der Fläche, die am Netz vor der Vorgabe.
@@ -134,6 +150,9 @@ class RoutingOptions:
             "priority_classes": [name for name in self.priority_classes if known(name, classes)],
             "loose_classes": [name for name in self.loose_classes if known(name, classes)],
             "optimize_passes": self.optimize_passes,
+            "level": self.level,
+            "shove_depth": self.shove_depth,
+            "fixed_classes": [name for name in self.fixed_classes if known(name, classes)],
             "zones": {
                 "cost": self.zone_cost,
                 "nets": dict(self.zone_net_costs),
@@ -178,7 +197,9 @@ class RoutingOptions:
                     str(name): value for name, value in entries.items() if isinstance(value, str) and value in angles
                 }
                 setattr(options, key, chosen)
-        for key in ("exclude_classes", "priority_classes", "loose_classes"):
+        if data.get("level") in {value for value, _ in LEVELS}:
+            options.level = data["level"]
+        for key in ("exclude_classes", "priority_classes", "loose_classes", "fixed_classes"):
             names = data.get(key)
             if isinstance(names, list):
                 setattr(options, key, [name for name in names if isinstance(name, str)])
@@ -194,6 +215,7 @@ class RoutingOptions:
             ("max_passes", 1, 99),
             ("stagnation_passes", 1, 99),
             ("optimize_passes", 0, OPTIMIZE_PASSES_MAX),
+            ("shove_depth", SHOVE_DEPTH_MIN, SHOVE_DEPTH_MAX),
         ):
             value = data.get(key)
             if _number(value):
@@ -284,6 +306,17 @@ def angles_hint(value: str) -> str:
         "90": "Leiterbahnen laufen nur waagrecht und senkrecht.",
         "any": "Der Kern sucht in 45°-Schritten und zieht den Weg danach gerade, wo nichts im Weg ist. "
         "Auf Lagen mit Vorzugsrichtung bleibt es bei 45°.",
+    }.get(value, "")
+
+
+def level_hint(value: str) -> str:
+    """Was die Eingriffstiefe bewirkt (RTE-030)."""
+    return {
+        "none": "Vorhandene Leiterbahnen und Vias bleiben, wie sie sind. "
+        "Was nur an ihnen vorbei nicht geht, bleibt offen.",
+        "shove": "Findet eine Verbindung keinen Weg, dürfen Leiterbahnen und Vias anderer Netze ausweichen. "
+        "Der Kern verlegt sie neu, sie bleiben verbunden und halten die Regeln ein. "
+        "Gesperrtes weicht erst nach Rückfrage.",
     }.get(value, "")
 
 

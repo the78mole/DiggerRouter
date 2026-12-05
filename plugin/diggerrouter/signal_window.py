@@ -63,11 +63,13 @@ class Backend(Protocol):
         progress: Callable[[dict], None] | None = None,
         cancel: threading.Event | None = None,
         decide: Callable[[actions.Cancelled], str] | None = None,
+        unlock: Callable[[int], bool] | None = None,
     ) -> RouteResult:
         """Ergänzt die fehlenden Verbindungen der Netze auf der genannten Platine.
 
         ``progress`` erhält vor jedem Netz den Stand, ``cancel`` bricht ab,
         ``decide`` fragt nach einem Abbruch, was mit dem Verlegten geschieht.
+        ``unlock`` fragt, ob gesperrte Elemente weichen dürfen (RTE-035).
         """
 
     def dissolve(self, nets: list[str], allow_locked: int) -> DissolveResult | int:
@@ -187,15 +189,22 @@ class Worker:
 
     def _decide(self, state: actions.Cancelled) -> str:
         """Lässt das Fenster fragen und wartet auf die Antwort (RTE-042)."""
+        # Ist das Fenster zu, kann es nicht mehr fragen: Dann bleibt alles.
+        return self._ask_window(self._window.on_cancel_decision, state, actions.KEEP)
+
+    def _unlock(self, count: int) -> bool:
+        """Fragt, ob gesperrte Elemente weichen dürfen (RTE-035). Ohne Antwort: nein."""
+        return self._ask_window(self._window.on_locked_in_way, count, False)
+
+    def _ask_window(self, ask: Callable, subject: object, default):
         reply: queue.Queue = queue.Queue()
-        self._deliver(self._window.on_cancel_decision, state, reply.put)
+        self._deliver(ask, subject, reply.put)
         while not self._stopped:
             try:
                 return reply.get(timeout=0.2)
             except queue.Empty:
                 continue
-        # Das Fenster ist zu und kann nicht mehr fragen.
-        return actions.KEEP
+        return default
 
     def _route(self, nets: list[str], board: object, cancel: threading.Event | None) -> None:
         try:
@@ -205,6 +214,7 @@ class Worker:
                 progress=lambda event: self._deliver(self._window.on_route_progress, event),
                 cancel=cancel,
                 decide=self._decide,
+                unlock=self._unlock,
             )
         except Exception as error:  # noqa: BLE001
             self._deliver(self._window.on_action_failed, failure_from(error), "Routen")
@@ -933,6 +943,14 @@ class SignalListWindow(wx.Frame):
 
     def on_cancel_decision(self, state: actions.Cancelled, reply: Callable[[str], None]) -> None:
         reply(self._ask_cancel(state))
+
+    def on_locked_in_way(self, count: int, reply: Callable[[bool], None]) -> None:
+        reply(self._ask_unlock(count))
+
+    def _ask_unlock(self, count: int) -> bool:
+        from .route_dialogs import ask_unlock
+
+        return ask_unlock(self, count)
 
     def _ask_cancel(self, state: actions.Cancelled) -> str:
         from .route_dialogs import ask_cancel_choice

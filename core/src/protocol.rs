@@ -20,7 +20,9 @@
 //!  "angles": "45", "class_angles": {"HS": "any"}, "net_angles": {"CLK": "90"},
 //!  "exclude_classes": ["Power"], "priority_classes": ["HS"],
 //!  "zones": {"cost": 1.0, "nets": {"GND": 5.0}, "areas": {"<ID>": "obstacle"}},
-//!  "loose_classes": ["Analog"], "optimize_passes": 1}
+//!  "loose_classes": ["Analog"], "optimize_passes": 1,
+//!  "level": "shove", "shove_depth": 3, "fixed_classes": ["Power"],
+//!  "shove_locked": false}
 //! ```
 //!
 //! `usage` ist `normal`, `prefer`, `avoid` oder `exclude`, `direction` ist
@@ -32,7 +34,19 @@
 //! Fläche geht vor der am Netz der Fläche, die am Netz vor `cost`.
 //! `loose_classes` nennt die Netzklassen, deren Leiterbahnen der Kern nicht
 //! strafft (RK-056). `optimize_passes` ist die größte Zahl der Durchgänge
-//! der Nachoptimierung (RK-057), 0 schaltet sie ab.
+//! der Nachoptimierung (RK-057), 0 schaltet sie ab. `level` ist die
+//! Eingriffstiefe (RTE-030): `none` lässt vorhandenes Kupfer anderer Netze
+//! liegen, mit `shove` darf es ausweichen, wenn eine Verbindung sonst keinen
+//! Weg findet (RTE-031). Der Kern verbindet die verdrängten Netze sofort
+//! wieder. `shove_depth` begrenzt, wie oft verdrängtes Kupfer weiteres
+//! verdrängen darf (RK-054). Das Kupfer der `fixed_classes` weicht nie
+//! (RK-055), gesperrtes nur mit `shove_locked` (RTE-035).
+//!
+//! Das Ergebnis nennt in `removed_tracks` und `removed_vias` die IDs des
+//! Kupfers der Platine, das gewichen ist. Der Ersatz steht bei den neuen
+//! Leiterbahnen und Vias. `shoved` nennt die Netze, die das betrifft, und
+//! `locked_in_way` gesperrte Leiterbahnen und Vias, die einer offenen
+//! Verbindung im Weg sind und mit `shove_locked` weichen könnten.
 //!
 //! Während des Routens meldet der Kern vor der Antwort seinen Stand, je
 //! Meldung eine Zeile:
@@ -59,8 +73,9 @@ use std::sync::atomic::AtomicBool;
 /// Ab 2 liest der Kern genau eine Anfrage und danach Kommandos, statt bis
 /// zum Ende der Standardeingabe zu warten. Ab 3 kennt er die Wahl der
 /// Winkel in den Optionen des Routens, ab 4 die Kosten fremder Kupferflächen,
-/// ab 5 das Straffen je Netzklasse und die Nachoptimierung.
-pub const PROTOCOL: u32 = 5;
+/// ab 5 das Straffen je Netzklasse und die Nachoptimierung, ab 6 die
+/// Eingriffstiefe mit der Stufe "schieben".
+pub const PROTOCOL: u32 = 6;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {

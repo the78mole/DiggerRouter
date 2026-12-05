@@ -29,6 +29,9 @@ def test_vorgaben_entsprechen_dem_kern():
         "priority_classes": [],
         "loose_classes": [],
         "optimize_passes": 1,
+        "level": "shove",
+        "shove_depth": 3,
+        "fixed_classes": [],
         "zones": {"cost": 1.0, "nets": {}, "areas": {}},
     }
 
@@ -70,6 +73,9 @@ def test_einstellungen_fuer_den_kern():
         "priority_classes": ["HS"],
         "loose_classes": ["Analog"],
         "optimize_passes": 3,
+        "level": "shove",
+        "shove_depth": 3,
+        "fixed_classes": [],
         "zones": {"cost": 1.0, "nets": {}, "areas": {}},
     }
 
@@ -192,7 +198,7 @@ def test_ausgeschlossene_netze_sind_nicht_unvollstaendig():
         ["VCC"],
         read=lambda board: {},
         status=lambda model: [{"name": "VCC", "state": "unrouted", "min_length": 1}],
-        solve=lambda model, todo: solved,
+        solve=lambda model, todo, options: solved,
     )
     assert result.excluded == ["VCC"]
     assert result.incomplete == []
@@ -309,3 +315,26 @@ def test_hinweis_zum_kostenfaktor_der_flaechen():
     assert "zählt wie 2,5 mm" in routing_options.zone_cost_hint(2.5)
     assert "kein Via" in routing_options.zone_cost_hint("obstacle")
 
+
+
+def test_eingriffstiefe_fuer_den_kern():
+    # RTE-030, RTE-033, RK-054, RK-055
+    assert RoutingOptions().level == "shove"
+    options = RoutingOptions(level="none", shove_depth=5, fixed_classes=["Power", "Alt"])
+    core = options.to_core(["F.Cu"], ["Default", "Power"])
+    assert (core["level"], core["shove_depth"], core["fixed_classes"]) == ("none", 5, ["Power"])
+    assert RoutingOptions.from_json(options.to_json()) == options
+
+
+def test_eingriffstiefe_aus_kaputter_datei():
+    options = RoutingOptions.from_json({"level": "dissolve?", "shove_depth": 99, "fixed_classes": ["A", 3]})
+    assert (options.level, options.shove_depth, options.fixed_classes) == ("shove", 9, ["A"])
+    assert RoutingOptions.from_json({"shove_depth": 0}).shove_depth == 1
+    for value, _ in routing_options.LEVELS:
+        assert routing_options.level_hint(value)
+
+
+def test_ohne_projekt_gelten_die_vorgaben_des_plugins():
+    # RTE-033: Auch ohne gespeicherte Einstellungen ist die Stufe "schieben".
+    model = {"layers": [{"name": "F.Cu"}], "classes": [{"name": "Default"}]}
+    assert actions.core_options(object(), model) == RoutingOptions().to_core(["F.Cu"], ["Default"])

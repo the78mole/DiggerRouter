@@ -27,11 +27,12 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
 
     Der Dialog nennt das Netz, das gerade geroutet wird, und lässt den Nutzer
     abbrechen (RTE-041). Nach einem Abbruch fragt er, was bleiben soll
-    (RTE-042).
+    (RTE-042). Sind gesperrte Elemente im Weg, fragt er, ob sie weichen
+    dürfen (RTE-035).
     """
     import wx
 
-    from diggerrouter.route_dialogs import ask_cancel_choice
+    from diggerrouter.route_dialogs import ask_cancel_choice, ask_unlock
 
     label = display_name(nets[0]) if len(nets) == 1 else f"{len(nets)} Netze"
     cancel = threading.Event()
@@ -42,6 +43,11 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
         state["question"] = cancelled
         return reply.get()
 
+    def unlock(count: int) -> bool:
+        # Gesperrte Elemente sind im Weg (RTE-035). Ohne Antwort: nein.
+        state["question"] = count
+        return reply.get() is True
+
     def work() -> None:
         try:
             state["result"] = backend.route(
@@ -50,6 +56,7 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
                 progress=lambda event: state.update(text=actions.progress_text(event, display_name)),
                 cancel=cancel,
                 decide=decide,
+                unlock=unlock,
             )
         except Exception as error:  # noqa: BLE001 - der Aufrufer meldet es
             state["error"] = error
@@ -66,7 +73,10 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
         while thread.is_alive():
             if state["question"] is not None:
                 question, state["question"] = state["question"], None
-                reply.put(ask_cancel_choice(dialog, question, display_name))
+                if isinstance(question, int):
+                    reply.put(ask_unlock(dialog, question))
+                else:
+                    reply.put(ask_cancel_choice(dialog, question, display_name))
             text = "Breche das Routen ab …" if cancel.is_set() else state["text"]
             keep_going, _ = dialog.Pulse(text)
             if not keep_going:

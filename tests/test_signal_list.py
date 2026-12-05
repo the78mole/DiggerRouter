@@ -34,8 +34,8 @@ class FakeBoard:
         self.fail_push = False
 
     @staticmethod
-    def item(net, locked=False):
-        return SimpleNamespace(net=SimpleNamespace(name=net), locked=locked)
+    def item(net, locked=False, uid=""):
+        return SimpleNamespace(net=SimpleNamespace(name=net), locked=locked, id=SimpleNamespace(value=uid))
 
     def get_tracks(self):
         return list(self.tracks)
@@ -239,6 +239,7 @@ def route(board, nets, result, calls=None, read=None):
         read=read or (lambda board: {"model": True}),
         status=lambda model: STATUS,
         solve=solve,
+        options=lambda board, model: None,
         build=lambda board, solved: ["item"] * (len(solved["tracks"]) + len(solved["vias"])),
     )
 
@@ -281,6 +282,7 @@ def route_cancelled(choice, result=None, asked=None):
         read=lambda board: {"model": True},
         status=lambda model: STATUS,
         solve=solve,
+        options=lambda board, model: None,
         build=lambda board, solved: [item["net"] for item in [*solved["tracks"], *solved["vias"]]],
         progress=seen.append,
         cancel=signal,
@@ -725,3 +727,100 @@ def test_verworfenes_routing_meldet_keine_flaechen():
     }
     assert actions.apply_choice(solved, actions.RESTORE) == 1
     assert solved["crossed_zones"] == [] and solved["cut_zones"] == []
+
+
+def shoved(**extra):
+    """Ergebnis des Kerns, für das Kupfer von FERTIG ausgewichen ist."""
+    result = solved(tracks=4, vias=0)
+    result.update({"removed_tracks": ["t1"], "removed_vias": ["v1"], "shoved": ["FERTIG"], "locked_in_way": []})
+    result.update(extra)
+    return result
+
+
+def shove_board():
+    return FakeBoard(
+        tracks=[FakeBoard.item("FERTIG", uid="t1"), FakeBoard.item("FERTIG", uid="t2")],
+        vias=[FakeBoard.item("FERTIG", uid="v1")],
+    )
+
+
+def test_schieben_entfernt_und_verlegt_in_einem_undo_schritt():
+    # RTE-031, RTE-040
+    board = shove_board()
+    result = route(board, ["KURZ"], shoved())
+    assert board.log == ["begin", ("remove", 2), ("create", 4), ("push", "commit", "DiggerRouter: KURZ routen")]
+    assert [item.id.value for item in board.tracks] == ["t2"] and board.vias == []
+    assert (result.moved, result.shoved) == (2, ["FERTIG"])
+    assert actions.route_summary(result) == (
+        "KURZ geroutet: 4 Leiterbahnen verlegt. Dafür 2 vorhandene Elemente von FERTIG neu verlegt. "
+        "Rückgängig mit Strg+Z im PCB-Editor."
+    )
+
+
+def test_schieben_ohne_das_element_der_platine_verlegt_nichts():
+    board = shove_board()
+    with pytest.raises(actions.BoardChanged):
+        route(board, ["KURZ"], shoved(removed_tracks=["weg"]))
+    assert board.log == []
+
+
+def route_locked(answer, asked):
+    """Routet mit einem Kern, dem ohne Erlaubnis ein gesperrtes Element im Weg ist."""
+    seen = []
+
+    def solve(model, todo, options):
+        seen.append(options)
+        if options.get("shove_locked"):
+            return shoved(removed_tracks=["t1"], removed_vias=[])
+        result = solved(tracks=1, vias=0, open_nets=["KURZ"])
+        result["nets"] = result["nets"][:1]
+        result["locked_in_way"] = ["t1"]
+        return result
+
+    def unlock(count):
+        asked.append(count)
+        return answer
+
+    board = shove_board()
+    result = actions.route(
+        board,
+        ["KURZ"],
+        read=lambda board: {"model": True},
+        status=lambda model: STATUS,
+        solve=solve,
+        build=lambda board, solved: ["item"] * len(solved["tracks"]),
+        options=lambda board, model: {"level": "shove"},
+        unlock=unlock,
+    )
+    return board, result, seen
+
+
+def test_gesperrtes_weicht_erst_nach_der_rueckfrage():
+    # RTE-035
+    asked = []
+    board, result, seen = route_locked(True, asked)
+    assert asked == [1]
+    assert seen == [{"level": "shove"}, {"level": "shove", "shove_locked": True}]
+    assert ("remove", 1) in board.log
+    assert result.incomplete == [] and result.locked_in_way == 0
+
+
+def test_gesperrtes_bleibt_ohne_zustimmung_liegen():
+    # RTE-035
+    asked = []
+    board, result, seen = route_locked(False, asked)
+    assert asked == [1] and len(seen) == 1
+    assert board.log == ["begin", ("create", 1), ("push", "commit", "DiggerRouter: KURZ routen")]
+    assert result.locked_in_way == 1
+    assert "1 gesperrtes Element ist im Weg und blieb liegen." in actions.route_summary(result)
+    assert "gesperrte" in actions.locked_question(1) and "3 gesperrte" in actions.locked_question(3)
+
+
+def test_abbruch_nach_dem_schieben_kennt_kein_einzelnes_netz():
+    # RTE-042: Ist Kupfer ausgewichen, hängen die Netze aneinander.
+    state = cancelled()
+    state.update({"removed_tracks": ["t1"], "removed_vias": [], "shoved": ["FERTIG"]})
+    assert actions.cancelled_state(state).active is None
+    assert actions.apply_choice(state, actions.DROP_ACTIVE) == 0
+    assert actions.apply_choice(state, actions.RESTORE) == 4
+    assert (state["removed_tracks"], state["shoved"]) == ([], [])

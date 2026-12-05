@@ -9,6 +9,23 @@ import wx
 from . import actions
 
 
+def ask_unlock(parent: wx.Window | None, count: int) -> bool:
+    """Fragt, ob auch gesperrte Leiterbahnen und Vias weichen dürfen (RTE-035)."""
+    dialog = wx.MessageDialog(
+        parent,
+        actions.locked_question(count),
+        "DiggerRouter: Gesperrte Elemente verschieben?",
+        wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING | wx.STAY_ON_TOP,
+    )
+    dialog.SetYesNoLabels("Verschieben", "Liegen lassen")
+    if parent is None:
+        dialog.CentreOnScreen()
+    try:
+        return dialog.ShowModal() == wx.ID_YES
+    finally:
+        dialog.Destroy()
+
+
 def ask_cancel_choice(parent: wx.Window | None, state: actions.Cancelled, display: Callable[[str], str] = str) -> str:
     """Fragt nach einem Abbruch, was mit dem Verlegten geschehen soll (RTE-042).
 
