@@ -352,7 +352,7 @@ class SettingsDialog(wx.Dialog):
 
     def _enable(self) -> None:
         vias = self.vias_allowed.GetValue()
-        shove = routing_options.LEVELS[self.level.GetSelection()][0] == "shove"
+        shove = routing_options.LEVELS[self.level.GetSelection()][0] != "none"
         self.via_in_pad.Enable(vias)
         self.via_cost.Enable(vias)
         for name in self._classes:

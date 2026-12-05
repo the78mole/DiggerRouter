@@ -116,6 +116,10 @@ class RouteResult:
     #: dafür entfernt und neu verlegt hat.
     shoved: list[str] = field(default_factory=list)
     moved: int = 0
+    #: Meldungen zu Netzen, die nicht gewählt waren, deren Kupfer der Kern
+    #: aufgelöst hat und die er nicht wieder vollständig verbinden konnte
+    #: (RTE-034): ``name`` und ``open`` wie bei ``incomplete``.
+    reopened: list[dict] = field(default_factory=list)
     #: Zahl der gesperrten Leiterbahnen und Vias, die einer offenen
     #: Verbindung im Weg sind und liegen geblieben sind (RTE-035).
     locked_in_way: int = 0
@@ -182,8 +186,10 @@ def apply_choice(solved: dict, choice: str) -> int:
     if choice == RESTORE:
         keep = lambda item: False  # noqa: E731
         # Auch was ausgewichen ist, bleibt, wo es war.
-        for key in ("removed_tracks", "removed_vias", "shoved"):
+        for key in ("removed_tracks", "removed_vias", "shoved", "dissolved"):
             solved[key] = []
+        # Was der Kern von sich aus neu routen musste, ist wieder ganz.
+        solved["nets"] = [net for net in solved["nets"] if net["name"] not in solved.get("extra", ())]
     elif choice == DROP_ACTIVE and solved.get("active") and not moved:
         keep = lambda item: item["net"] != solved["active"]  # noqa: E731
     else:
@@ -368,14 +374,24 @@ def route(
     solved = solve(model, todo, **extra)
     locked = solved.get("locked_in_way", [])
     if locked and unlock is not None and solved.get("end", "complete") != "cancelled" and unlock(len(locked)):
-        extra["options"] = {**(chosen or {}), "level": "shove", "shove_locked": True}
+        level = (chosen or {}).get("level")
+        extra["options"] = {
+            **(chosen or {}),
+            "level": level if level in ("shove", "dissolve") else "shove",
+            "shove_locked": True,
+        }
         solved = solve(model, todo, **extra)
     result.end = solved.get("end", "complete")
     result.passes = solved.get("passes", 1)
+    # Netze, die nicht gewählt waren und die der Kern nach dem Auflösen
+    # von sich aus neu geroutet hat (RTE-034).
+    solved["extra"] = [net["name"] for net in solved["nets"] if net["name"] not in todo]
     if result.end == "cancelled" and decide is not None and solved["tracks"] + solved["vias"]:
         result.discarded = apply_choice(solved, decide(cancelled_state(solved)))
-    result.excluded = [net["name"] for net in solved["nets"] if net.get("excluded")]
-    result.incomplete = [net for net in solved["nets"] if not net["complete"] and not net.get("excluded")]
+    asked = [net for net in solved["nets"] if net["name"] not in solved["extra"]]
+    result.excluded = [net["name"] for net in asked if net.get("excluded")]
+    result.incomplete = [net for net in asked if not net["complete"] and not net.get("excluded")]
+    result.reopened = [net for net in solved["nets"] if net["name"] in solved["extra"] and not net["complete"]]
     result.tracks = len(solved["tracks"])
     result.vias = len(solved["vias"])
     result.crossed_zones = list(solved.get("crossed_zones", []))
@@ -470,6 +486,12 @@ def route_summary(result: RouteResult, display: Callable[[str], str] = str) -> s
         names = ", ".join(display(name) for name in result.shoved[:5]) + (" …" if len(result.shoved) > 5 else "")
         moved = _count(result.moved, "vorhandenes Element", "vorhandene Elemente")
         undo = f" Dafür {moved} von {names} neu verlegt.{undo}"
+    if result.reopened:
+        names = ", ".join(display(net["name"]) for net in result.reopened[:5])
+        names += " …" if len(result.reopened) > 5 else ""
+        undo = (
+            f" Aufgelöst und nicht wieder vollständig verbunden: {names}.{undo}"
+        )
     if result.locked_in_way:
         one = result.locked_in_way == 1
         undo += (

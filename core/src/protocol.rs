@@ -38,7 +38,11 @@
 //! Eingriffstiefe (RTE-030): `none` lässt vorhandenes Kupfer anderer Netze
 //! liegen, mit `shove` darf es ausweichen, wenn eine Verbindung sonst keinen
 //! Weg findet (RTE-031). Der Kern verbindet die verdrängten Netze sofort
-//! wieder. `shove_depth` begrenzt, wie oft verdrängtes Kupfer weiteres
+//! wieder. Mit `dissolve` darf es zusätzlich ganz weichen (RTE-032): Der
+//! Kern routet die betroffenen Netze in den folgenden Durchgängen neu
+//! (RTE-034), nur der letzte Durchgang löst nichts mehr auf. Er routet dann
+//! zuerst mit `shove` und nimmt das Ergebnis mit Auflösen nur, wenn damit
+//! weniger Verbindungen offen bleiben. `shove_depth` begrenzt, wie oft verdrängtes Kupfer weiteres
 //! verdrängen darf (RK-054). Das Kupfer der `fixed_classes` weicht nie
 //! (RK-055), gesperrtes nur mit `shove_locked` (RTE-035).
 //!
@@ -47,6 +51,9 @@
 //! Leiterbahnen und Vias. `shoved` nennt die Netze, die das betrifft, und
 //! `locked_in_way` gesperrte Leiterbahnen und Vias, die einer offenen
 //! Verbindung im Weg sind und mit `shove_locked` weichen könnten.
+//! `dissolved` nennt die Netze, deren Kupfer der Platine der Kern aufgelöst
+//! hat. Waren sie nicht gewählt, stehen ihre Meldungen in `nets` hinter
+//! denen der gewählten Netze.
 //!
 //! Während des Routens meldet der Kern vor der Antwort seinen Stand, je
 //! Meldung eine Zeile:
@@ -74,8 +81,8 @@ use std::sync::atomic::AtomicBool;
 /// zum Ende der Standardeingabe zu warten. Ab 3 kennt er die Wahl der
 /// Winkel in den Optionen des Routens, ab 4 die Kosten fremder Kupferflächen,
 /// ab 5 das Straffen je Netzklasse und die Nachoptimierung, ab 6 die
-/// Eingriffstiefe mit der Stufe "schieben".
-pub const PROTOCOL: u32 = 6;
+/// Eingriffstiefe mit der Stufe "schieben", ab 7 die Stufe "auflösen".
+pub const PROTOCOL: u32 = 7;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {

@@ -824,3 +824,52 @@ def test_abbruch_nach_dem_schieben_kennt_kein_einzelnes_netz():
     assert actions.apply_choice(state, actions.DROP_ACTIVE) == 0
     assert actions.apply_choice(state, actions.RESTORE) == 4
     assert (state["removed_tracks"], state["shoved"]) == ([], [])
+
+
+def dissolved():
+    """Ergebnis des Kerns: FERTIG war nicht gewählt, wurde aufgelöst und bleibt offen."""
+    result = shoved(dissolved=["FERTIG"])
+    result["nets"].append({"name": "FERTIG", "complete": False, "open": [connection("U1", "3", "U2", "4")]})
+    return result
+
+
+def test_aufgeloestes_netz_steht_in_der_rueckmeldung():
+    # RTE-032, RTE-034
+    result = route(shove_board(), ["KURZ"], dissolved())
+    assert result.incomplete == []
+    assert [net["name"] for net in result.reopened] == ["FERTIG"]
+    text = actions.route_summary(result)
+    assert text.startswith("KURZ geroutet: 4 Leiterbahnen verlegt.")
+    assert "Aufgelöst und nicht wieder vollständig verbunden: FERTIG." in text
+    assert "U1.3 – U2.4" in actions.open_connections([*result.incomplete, *result.reopened])
+
+
+def test_zustand_vor_dem_routen_nach_dem_aufloesen():
+    # RTE-042: Auch das Aufgelöste bleibt dann, wo es war.
+    state = dissolved()
+    state["extra"] = ["FERTIG"]
+    actions.apply_choice(state, actions.RESTORE)
+    assert state["dissolved"] == [] and [net["name"] for net in state["nets"]] == ["KURZ"]
+
+
+def test_rueckfrage_behaelt_die_stufe_aufloesen():
+    # RTE-035: Nach dem Ja läuft das Routen mit derselben Stufe noch einmal.
+    seen = []
+
+    def solve(model, todo, options):
+        seen.append(options)
+        result = solved(tracks=1, vias=0)
+        result["locked_in_way"] = [] if options.get("shove_locked") else ["t1"]
+        return result
+
+    actions.route(
+        FakeBoard(),
+        ["KURZ"],
+        read=lambda board: {"model": True},
+        status=lambda model: STATUS,
+        solve=solve,
+        build=lambda board, solved: ["item"],
+        options=lambda board, model: {"level": "dissolve"},
+        unlock=lambda count: True,
+    )
+    assert seen[1] == {"level": "dissolve", "shove_locked": True}

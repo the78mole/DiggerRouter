@@ -286,7 +286,18 @@ mitwandern.
   liegen, ebenso Bögen und alles, was vom Routen ausgeschlossen ist.
   Gesperrte Leiterbahnen und Vias weichen erst nach einer Rückfrage. Das
   Entfernen und das neue Verlegen stehen im selben Undo-Schritt. Mit "kein
-  Eingriff" bleibt Vorhandenes unberührt. Die Stufe "auflösen" folgt.
+  Eingriff" bleibt Vorhandenes unberührt.
+  Mit "auflösen" routet DiggerRouter zuerst wie mit "schieben". Bleibt dabei
+  etwas offen, routet es noch einmal und darf nun Leiterbahnen und Vias
+  anderer Netze auch entfernen, ohne sie sofort wieder zu verbinden. Die
+  betroffenen Netze routet es in den folgenden Durchgängen selbst neu, auch
+  wenn sie nicht gewählt waren. Ein Stück zu entfernen kostet von Durchgang
+  zu Durchgang mehr, der letzte Durchgang löst nichts mehr auf, und lösen
+  sich zwei Netze wiederholt gegenseitig auf, darf eines das andere nicht
+  mehr auflösen. Das Ergebnis mit Auflösen gilt nur, wenn damit weniger
+  Verbindungen offen bleiben, sonst bleibt es beim Ergebnis mit Schieben.
+  Kann DiggerRouter ein aufgelöstes Netz nicht wieder ganz verbinden, nennt
+  die Rückmeldung es. Auf engen Platinen dauert diese Stufe deutlich länger.
 - **Aufräumen.** Zum Schluss entfernt der Kern Leiterbahnstücke, die er
   verlegt hat und die an einem Ende nirgends anschließen, und Vias, an denen
   nur auf einer Lage Kupfer des Netzes anschließt. Kupfer des Nutzers bleibt.
