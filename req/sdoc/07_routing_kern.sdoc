@@ -360,7 +360,7 @@ TITLE: Vias
 [REQUIREMENT]
 MID: 2e5abef711134bb0a45169f1eed77e94
 UID: RK-020
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Via-Typen der Netzklasse
 STATEMENT: >>>
@@ -376,7 +376,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 9671dbd3dff54485b0cec20938e1e50d
 UID: RK-021
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Später
 TITLE: Blind Vias, Buried Vias und Microvias
 STATEMENT: >>>
@@ -392,7 +392,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 2c618f7ff9a64859994abc55016994ca
 UID: RK-022
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Kosten eines Vias
 STATEMENT: >>>
@@ -645,7 +645,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 6902f6bc168346a4acc19943d3845867
 UID: RK-042
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Vorrang für Netzklassen
 STATEMENT: >>>

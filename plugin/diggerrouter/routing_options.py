@@ -46,6 +46,17 @@ ANGLES = (
 VIA_COST_MIN = 0.5
 VIA_COST_MAX = 100.0
 VIA_COST_DEFAULT = 5.0
+#: Vias über einen Teil der Lagen und Microvias sind in der Fertigung teurer:
+#: Vorgabe ist das Anderthalbfache eines durchgehenden Vias (RK-020, RK-022).
+# @relation(RK-020, RK-022, scope=line)
+VIA_COST_OTHER_DEFAULT = 7.5
+#: Kosten, ein Stück Kupfer eines Netzes mit Vorrang aufzulösen, in
+#: Millimetern Leiterbahn (RK-042).
+# @relation(RK-042, scope=range_start)
+PRIORITY_RIP_MIN = 1.0
+PRIORITY_RIP_MAX = 1000.0
+PRIORITY_RIP_DEFAULT = 100.0
+# @relation(RK-042, scope=range_end)
 # @relation(RK-091, scope=range_end)
 #: Grenzen des Kostenfaktors für Leiterbahnen in fremden Kupferflächen (RK-033).
 # @relation(RK-033, scope=range_start)
@@ -100,6 +111,13 @@ class RoutingOptions:
     #: Kosten eines Vias als Länge einer Leiterbahn in Millimetern (RK-022).
     # @relation(RK-022, scope=line)
     via_cost_mm: float = VIA_COST_DEFAULT
+    #: Dasselbe für Vias über einen Teil der Lagen und für Microvias. Der
+    #: Kern nimmt je Lagenwechsel den billigsten Typ, den die Platine und
+    #: die Netzklasse erlauben (RK-020, RK-022).
+    # @relation(RK-020, RK-022, scope=range_start)
+    via_cost_blind_mm: float = VIA_COST_OTHER_DEFAULT
+    via_cost_micro_mm: float = VIA_COST_OTHER_DEFAULT
+    # @relation(RK-020, RK-022, scope=range_end)
     #: Ein Via darf in einem SMD-Pad des eigenen Netzes sitzen (RK-016).
     # @relation(RK-016, scope=line)
     via_in_pad: bool = False
@@ -116,6 +134,10 @@ class RoutingOptions:
     #: Netzklassen, deren Netze zuerst geroutet werden (RK-042).
     # @relation(RK-042, scope=line)
     priority_classes: list[str] = field(default_factory=list)
+    #: Was es kostet, ein Stück Kupfer eines Netzes mit Vorrang aufzulösen,
+    #: als Länge einer Leiterbahn in Millimetern (RK-042).
+    # @relation(RK-042, scope=line)
+    priority_rip_cost_mm: float = PRIORITY_RIP_DEFAULT
     #: Netzklassen, deren Leiterbahnen der Kern nicht strafft (RK-056).
     # @relation(RK-056, scope=line)
     loose_classes: list[str] = field(default_factory=list)
@@ -171,6 +193,8 @@ class RoutingOptions:
             "vias": {
                 "allowed": self.vias_allowed,
                 "cost": round(self.via_cost_mm * 1_000_000),
+                "blind_cost": round(self.via_cost_blind_mm * 1_000_000),
+                "micro_cost": round(self.via_cost_micro_mm * 1_000_000),
                 "in_pad": self.via_in_pad,
             },
             "angles": self.angles,
@@ -178,6 +202,7 @@ class RoutingOptions:
             "net_angles": dict(self.net_angles),
             "exclude_classes": [name for name in self.exclude_classes if known(name, classes)],
             "priority_classes": [name for name in self.priority_classes if known(name, classes)],
+            "priority_rip_cost": round(self.priority_rip_cost_mm * 1_000_000),
             "loose_classes": [name for name in self.loose_classes if known(name, classes)],
             "optimize_passes": self.optimize_passes,
             "level": self.level,
@@ -214,9 +239,13 @@ class RoutingOptions:
         for key in ("vias_allowed", "via_in_pad"):
             if isinstance(data.get(key), bool):
                 setattr(options, key, data[key])
-        cost = data.get("via_cost_mm")
+        for key in ("via_cost_mm", "via_cost_blind_mm", "via_cost_micro_mm"):
+            cost = data.get(key)
+            if _number(cost):
+                setattr(options, key, min(max(float(cost), VIA_COST_MIN), VIA_COST_MAX))
+        cost = data.get("priority_rip_cost_mm")
         if _number(cost):
-            options.via_cost_mm = min(max(float(cost), VIA_COST_MIN), VIA_COST_MAX)
+            options.priority_rip_cost_mm = min(max(float(cost), PRIORITY_RIP_MIN), PRIORITY_RIP_MAX)
         angles = {value for value, _ in ANGLES}
         if isinstance(data.get("angles"), str) and data["angles"] in angles:
             options.angles = data["angles"]

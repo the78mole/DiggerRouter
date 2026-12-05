@@ -269,6 +269,15 @@ mitwandern.
   wenn es mehr Umweg spart, als es kostet. Das Fenster nennt zu jedem Wert
   die Wirkung und den sinnvollen Bereich. Pads derselben Lage versucht der
   Kern weiterhin zuerst ohne Via zu verbinden.
+  Erlaubt die Platine in ihren Einstellungen Blind und Buried Vias oder
+  Microvias, setzt der Kern auch sie. Ein Blind oder Buried Via belegt nur
+  die Lagen zwischen Anfang und Ende und hat die Maße des durchgehenden
+  Vias. Ein Microvia verbindet zwei benachbarte Lagen und hat die Maße aus
+  der Netzklasse. Jeder Typ hat eigene Kosten. Je Lagenwechsel gewinnt der
+  billigste Typ, der an der Stelle Platz hat, bei gleichen Kosten das
+  durchgehende Via vor dem über einen Teil der Lagen und dieses vor dem
+  Microvia. Die Vorgabe macht die anderen Typen teurer als das durchgehende
+  Via: Der Kern nimmt sie dann nur, wo ein durchgehendes Via nicht passt.
 - **Winkel der Leiterbahnen.** 45° (Vorgabe), nur 90° oder beliebig. Bei
   "beliebig" sucht der Kern in 45°-Schritten und zieht den Weg danach gerade,
   wo nichts im Weg ist. Längliche Pads verlässt die Leiterbahn weiter über
@@ -279,6 +288,11 @@ mitwandern.
 - **Netzklassen.** Netze einer Klasse mit "zuerst routen" kommen vor allen
   anderen an die Reihe. Netze einer Klasse mit "nicht routen" fasst der Kern
   nicht an, die Rückmeldung nennt sie.
+  In der Stufe "auflösen" ist Kupfer von Netzen mit "zuerst routen"
+  geschützt: Eine Leiterbahn oder ein Via davon zu entfernen kostet so viel
+  wie die eingestellte Länge Leiterbahn (Vorgabe 100 mm, andere Netze 2 mm).
+  Findet der Kern einen Weg, der diese Netze ganz in Ruhe lässt, nimmt er
+  ihn, solange der Umweg kürzer ist.
 - **Straffen.** Der Kern strafft, was er verlegt: Knicke und kleine Versätze,
   die der Weg nicht braucht, fallen weg. Für eine Netzklasse ohne den Haken
   "straffen" bleiben die Leiterbahnen, wie die Suche sie gefunden hat. Das

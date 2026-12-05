@@ -295,7 +295,13 @@ def build_items(board: Any, result: dict) -> list:
         items.append(track)
     for model in result["vias"]:
         via = Via()
-        via.type = ViaType.VT_THROUGH
+        kind = model.get("kind", "through")
+        if kind != "through":
+            # Die Lagen zuerst: Der Typ setzt sie sonst auf alle (RK-020).
+            first, last = model["layers"]
+            via.padstack.drill.start_layer = layers[first]
+            via.padstack.drill.end_layer = layers[last]
+        via.type = {"blind": ViaType.VT_BLIND_BURIED, "micro": ViaType.VT_MICRO}.get(kind, ViaType.VT_THROUGH)
         via.position = Vector2.from_xy(*model["position"])
         via.diameter = model["diameter"]
         via.drill_diameter = model["drill"]

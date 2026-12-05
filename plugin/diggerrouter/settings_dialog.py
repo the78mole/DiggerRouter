@@ -99,9 +99,40 @@ class SettingsDialog(wx.Dialog):
         cost_row.Add(wx.StaticText(box, label="mm Leiterbahn"), 0, wx.ALIGN_CENTER_VERTICAL)
         #: Was der eingegebene Wert bewirkt (RK-091).
         self.via_hint = wx.StaticText(box, label="")
+
+        def other_cost(label: str, tip: str) -> tuple[wx.BoxSizer, wx.SpinCtrlDouble]:
+            """Zeile für die Kosten eines weiteren Via-Typs (RK-022)."""
+            row = wx.BoxSizer(wx.HORIZONTAL)
+            row.Add(wx.StaticText(box, label=label), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, gap)
+            spin = wx.SpinCtrlDouble(
+                box,
+                min=routing_options.VIA_COST_MIN,
+                max=routing_options.VIA_COST_MAX,
+                inc=0.5,
+                initial=routing_options.VIA_COST_OTHER_DEFAULT,
+            )
+            spin.SetDigits(1)
+            spin.SetToolTip(tip)
+            row.Add(spin, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, gap)
+            row.Add(wx.StaticText(box, label="mm Leiterbahn"), 0, wx.ALIGN_CENTER_VERTICAL)
+            return row, spin
+
+        # @relation(RK-020, RK-022, scope=range_start)
+        allowed = "Der Kern nimmt sie nur, wenn die Platine sie in ihren Einstellungen erlaubt. "
+        blind_row, self.via_cost_blind = other_cost(
+            "Via über einen Teil der Lagen:",
+            allowed + "Je Lagenwechsel gewinnt der billigste Typ, bei gleichen Kosten das durchgehende Via.",
+        )
+        micro_row, self.via_cost_micro = other_cost(
+            "Microvia:",
+            allowed + "Ein Microvia verbindet zwei benachbarte Lagen und hat die Maße aus der Netzklasse.",
+        )
+        # @relation(RK-020, RK-022, scope=range_end)
         via_box.Add(self.vias_allowed, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
         via_box.Add(self.via_in_pad, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
         via_box.Add(cost_row, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
+        via_box.Add(blind_row, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
+        via_box.Add(micro_row, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
         via_box.Add(self.via_hint, 0, wx.EXPAND | wx.ALL, gap)
         self.via_cost.Bind(wx.EVT_SPINCTRLDOUBLE, lambda event: self._show_hint())
         self.via_cost.Bind(wx.EVT_TEXT, lambda event: self._show_hint())
@@ -148,6 +179,30 @@ class SettingsDialog(wx.Dialog):
             self.class_angles[name] = angles
             exclude.Bind(wx.EVT_CHECKBOX, lambda event: self._enable())
         class_box.Add(grid, 0, wx.ALL, gap)
+        # @relation(RK-042, scope=range_start)
+        rip_row = wx.BoxSizer(wx.HORIZONTAL)
+        rip_row.Add(
+            wx.StaticText(box, label="Kupfer eines Netzes mit Vorrang auflösen kostet:"),
+            0,
+            wx.ALIGN_CENTER_VERTICAL | wx.RIGHT,
+            gap,
+        )
+        self.priority_rip_cost = wx.SpinCtrlDouble(
+            box,
+            min=routing_options.PRIORITY_RIP_MIN,
+            max=routing_options.PRIORITY_RIP_MAX,
+            inc=10,
+            initial=routing_options.PRIORITY_RIP_DEFAULT,
+        )
+        self.priority_rip_cost.SetDigits(0)
+        self.priority_rip_cost.SetToolTip(
+            "Gilt in der Stufe \"auflösen\", je Leiterbahn oder Via: Erst wenn der Umweg länger würde, "
+            "weicht ein Netz mit Vorrang. Andere Netze kosten 2 mm."
+        )
+        rip_row.Add(self.priority_rip_cost, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, gap)
+        rip_row.Add(wx.StaticText(box, label="mm Leiterbahn"), 0, wx.ALIGN_CENTER_VERTICAL)
+        class_box.Add(rip_row, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, gap)
+        # @relation(RK-042, scope=range_end)
 
         # -- Winkel ---------------------------------------------------
         angle_box = wx.StaticBoxSizer(wx.VERTICAL, self, "Winkel der Leiterbahnen")
@@ -317,6 +372,9 @@ class SettingsDialog(wx.Dialog):
         self.vias_allowed.SetValue(options.vias_allowed)
         self.via_in_pad.SetValue(options.via_in_pad)
         self.via_cost.SetValue(options.via_cost_mm)
+        self.via_cost_blind.SetValue(options.via_cost_blind_mm)
+        self.via_cost_micro.SetValue(options.via_cost_micro_mm)
+        self.priority_rip_cost.SetValue(options.priority_rip_cost_mm)
         angles = [value for value, _ in ANGLES]
         self.angles.SetSelection(angles.index(options.angles))
         for name in self._classes:
@@ -359,6 +417,10 @@ class SettingsDialog(wx.Dialog):
         shove = routing_options.LEVELS[self.level.GetSelection()][0] != "none"
         self.via_in_pad.Enable(vias)
         self.via_cost.Enable(vias)
+        self.via_cost_blind.Enable(vias)
+        self.via_cost_micro.Enable(vias)
+        dissolve = routing_options.LEVELS[self.level.GetSelection()][0] == "dissolve"
+        self.priority_rip_cost.Enable(dissolve)
         for name in self._classes:
             # Eine ausgeschlossene Klasse kann keinen Vorrang haben.
             self.priority[name].Enable(not self.exclude[name].GetValue())
@@ -452,6 +514,9 @@ class SettingsDialog(wx.Dialog):
             net_angles=dict(self._net_angles),
             vias_allowed=self.vias_allowed.GetValue(),
             via_cost_mm=round(self.via_cost.GetValue(), 1),
+            via_cost_blind_mm=round(self.via_cost_blind.GetValue(), 1),
+            via_cost_micro_mm=round(self.via_cost_micro.GetValue(), 1),
+            priority_rip_cost_mm=round(self.priority_rip_cost.GetValue()),
             via_in_pad=self.via_in_pad.GetValue(),
             exclude_classes=classes(self.exclude, self._initial.exclude_classes),
             priority_classes=classes(self.priority, self._initial.priority_classes, skip=self.exclude),

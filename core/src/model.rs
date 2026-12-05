@@ -75,6 +75,15 @@ pub struct Rules {
     pub min_hole_clearance: i64,
     pub min_track_width: i64,
     pub min_via_diameter: i64,
+    /// Die Platine erlaubt Vias, die nicht alle Lagen verbinden (RK-020).
+    ///
+    /// @relation(RK-020, scope=function)
+    pub allow_blind_buried_vias: bool,
+    /// Die Platine erlaubt Microvias zwischen benachbarten Lagen (RK-020).
+    ///
+    /// @relation(RK-020, scope=function)
+    pub allow_microvias: bool,
+    pub min_microvia_diameter: i64,
 }
 
 impl Default for Rules {
@@ -87,6 +96,9 @@ impl Default for Rules {
             min_hole_clearance: 250_000,
             min_track_width: 0,
             min_via_diameter: 0,
+            allow_blind_buried_vias: false,
+            allow_microvias: false,
+            min_microvia_diameter: 0,
         }
     }
 }
@@ -104,6 +116,13 @@ pub struct NetClass {
     pub via_diameter: Option<i64>,
     #[serde(default)]
     pub via_drill: Option<i64>,
+    /// Maße eines Microvias (RK-020).
+    ///
+    /// @relation(RK-020, scope=function)
+    #[serde(default)]
+    pub microvia_diameter: Option<i64>,
+    #[serde(default)]
+    pub microvia_drill: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
