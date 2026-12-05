@@ -495,3 +495,14 @@ def test_fertige_netze_mit_schleifen_ueber_flaechen():
     assert actions.loop_nets(plain, status, None, {"loop_classes": ["Default"]}) == ["GND"]
     # Die Namen dürfen als Iterator kommen.
     assert actions.loop_nets(model, status, iter(["GND"]), options) == ["GND"]
+
+
+def test_eigener_abstand_von_pad_und_bauteil():
+    """@relation(RK-074, scope=function)"""
+    assert kicad_board.pad_clearance(SimpleNamespace(copper_clearance_override=None), None) is None
+    assert kicad_board.pad_clearance(SimpleNamespace(copper_clearance_override=None), 250_000) == 250_000
+    # Die Angabe am Pad geht vor der am Bauteil, auch mit 0.
+    assert kicad_board.pad_clearance(SimpleNamespace(copper_clearance_override=100_000), 250_000) == 100_000
+    assert kicad_board.pad_clearance(SimpleNamespace(copper_clearance_override=0), 250_000) == 0
+    # Ältere Fassungen der IPC-API kennen die Angabe nicht.
+    assert kicad_board.pad_clearance(SimpleNamespace(), None) is None

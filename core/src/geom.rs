@@ -416,6 +416,23 @@ impl Polygon {
                 .any(|(c, d)| segments_near(a, b, c, d, r))
     }
 
+    /// Sind die beiden Polygone höchstens `r` voneinander entfernt?
+    pub fn near(&self, other: &Polygon, r: i64) -> bool {
+        if !self.bbox.expanded(r).intersects(&other.bbox) {
+            return false;
+        }
+        let (small, large) = if self.edges.len() <= other.edges.len() {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        self.intersects(other)
+            || small
+                .edges
+                .iter()
+                .any(|&(a, b)| large.near_segment(a, b, r))
+    }
+
     /// Haben die beiden Polygone einen gemeinsamen Punkt?
     pub fn intersects(&self, other: &Polygon) -> bool {
         if !self.bbox.intersects(&other.bbox) {

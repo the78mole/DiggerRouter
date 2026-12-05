@@ -583,6 +583,12 @@ pub struct RouteResult {
     ///
     /// @relation(RTE-032, RTE-034, scope=function)
     pub dissolved: Vec<String>,
+    /// Abstandsverletzungen, die die Platine schon vor dem Routen enthielt
+    /// (RK-074). Sie sind keine Fehler dieses Laufs, und neues Kupfer hält
+    /// auch zu diesen Stellen den Abstand.
+    ///
+    /// @relation(RK-074, scope=function)
+    pub existing_violations: Vec<crate::violations::Violation>,
 }
 
 /// Eine Insel einer Kupferfläche, die nach dem nächsten Füllen zerfällt.
@@ -2792,6 +2798,83 @@ fn rect_like(outline: &[Pt]) -> Option<BBox> {
     (area.abs() / 2 * 4 >= w as i128 * h as i128 * 3).then_some(b)
 }
 
+/// Ein gedrehtes Rechteck: Mitte, Richtung der langen Seite als
+/// Einheitsvektor und die Maße.
+struct Slanted {
+    center: Pt,
+    axis: (f64, f64),
+    long: i64,
+    short: i64,
+}
+
+/// Das gedrehte Rechteck um das Vieleck, ausgerichtet an dessen längster
+/// Kante, wenn das Vieleck es zu mindestens drei Vierteln ausfüllt (RK-010).
+/// Abgerundete Ecken stören dabei nicht.
+///
+/// @relation(RK-010, scope=function)
+fn slanted_rect(outline: &[Pt]) -> Option<Slanted> {
+    let n = outline.len();
+    let (a, b) = (0..n)
+        .map(|i| (outline[i], outline[(i + 1) % n]))
+        .max_by_key(|&(a, b)| a.dist2(b))?;
+    let length = a.dist(b);
+    if length <= 0.0 {
+        return None;
+    }
+    let u = ((b.x - a.x) as f64 / length, (b.y - a.y) as f64 / length);
+    let v = (-u.1, u.0);
+    let along = |p: Pt, d: (f64, f64)| p.x as f64 * d.0 + p.y as f64 * d.1;
+    let span = |d: (f64, f64)| {
+        outline
+            .iter()
+            .map(|&p| along(p, d))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+                (lo.min(x), hi.max(x))
+            })
+    };
+    let ((u0, u1), (v0, v1)) = (span(u), span(v));
+    let area: i128 = (0..n)
+        .map(|i| {
+            let (p, q) = (outline[i], outline[(i + 1) % n]);
+            p.x as i128 * q.y as i128 - q.x as i128 * p.y as i128
+        })
+        .sum();
+    if (area.abs() / 2) as f64 * 4.0 < (u1 - u0) * (v1 - v0) * 3.0 {
+        return None;
+    }
+    let (mu, mv) = ((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+    let center = Pt::new(
+        (mu * u.0 + mv * v.0).round() as i64,
+        (mu * u.1 + mv * v.1).round() as i64,
+    );
+    // Die längste Kante eines Rechtecks ist seine lange Seite.
+    Some(Slanted {
+        center,
+        axis: u,
+        long: (u1 - u0).round() as i64,
+        short: (v1 - v0).round() as i64,
+    })
+}
+
+/// Die Richtungen, in denen eine Leiterbahn ein gedrehtes Pad an den beiden
+/// Enden seiner Achse verlässt (RK-010): Liegt die Achse auf einer der acht
+/// Richtungen, diese und die beiden daneben. Sonst die beiden Richtungen,
+/// zwischen denen sie liegt.
+///
+/// @relation(RK-010, scope=function)
+fn slanted_dirs(axis: (f64, f64)) -> (u8, u8) {
+    let turns = axis.1.atan2(axis.0) / std::f64::consts::FRAC_PI_4;
+    let nearest = turns.round();
+    let ahead = if (turns - nearest).abs() < 0.02 {
+        exit_dirs(nearest.rem_euclid(8.0) as u8)
+    } else {
+        let low = turns.floor().rem_euclid(8.0) as u8;
+        1 << low | 1 << ((low + 1) % 8)
+    };
+    // Am anderen Ende dieselben Richtungen, um 180° gedreht.
+    (ahead, ahead.rotate_left(4))
+}
+
 /// Ab diesem Verhältnis von langer zu kurzer Seite gilt ein Pad als länglich.
 const ELONGATED: (i64, i64) = (3, 2);
 
@@ -2844,6 +2927,27 @@ fn pad_anchors(
                         (Pt::new(cx, b.min.y + inset), exit_dirs(6)),
                     ]
                 };
+                anchors.extend(ends.into_iter().filter(|&(at, _)| copper(at) && free(at)));
+            }
+        } else if let Some(slanted) = slanted_rect(&polygon.outline) {
+            // Ein gedrehtes Pad: dasselbe entlang seiner eigenen Achse.
+            let Slanted {
+                center,
+                axis,
+                long,
+                short,
+            } = slanted;
+            if short > 0 && long * ELONGATED.1 >= short * ELONGATED.0 {
+                let inset = (params.width / 2).min(short / 4);
+                let reach = (long / 2 - inset) as f64;
+                let end = |sign: f64| {
+                    Pt::new(
+                        center.x + (sign * reach * axis.0).round() as i64,
+                        center.y + (sign * reach * axis.1).round() as i64,
+                    )
+                };
+                let (ahead, back) = slanted_dirs(axis);
+                let ends = [(end(1.0), ahead), (end(-1.0), back)];
                 anchors.extend(ends.into_iter().filter(|&(at, _)| copper(at) && free(at)));
             }
         }
@@ -4267,8 +4371,6 @@ impl<'a> Router<'a> {
         }
     }
 
-    /// Verbindet die Gruppen des Netzes, soweit es in diesem Durchgang geht.
-    /// Endet vorzeitig, wenn der Lauf enden soll.
     /// Zahl der freien Austritte der engsten Gruppe des Netzes (RK-051):
     /// Von jedem Anschlusspunkt aus zählt jede Lage und jede Richtung, in
     /// der eine Leiterbahn des Netzes ein Stück weit frei laufen kann. Wo
@@ -4309,6 +4411,8 @@ impl<'a> Router<'a> {
             .unwrap_or(MAX_EXITS)
     }
 
+    /// Verbindet die Gruppen des Netzes, soweit es in diesem Durchgang geht.
+    /// Endet vorzeitig, wenn der Lauf enden soll.
     fn route_job(&mut self, job: &mut Job) {
         while !job.complete() && self.stop().is_none() {
             let Some(source) = job.next() else {
@@ -5408,7 +5512,10 @@ pub fn route_nets(board: &Board, names: &[String]) -> Result<RouteResult, ModelE
 /// gilt der beste: der insgesamt weniger offen lässt, oder bei den
 /// gewählten Netzen weniger und insgesamt nicht mehr.
 ///
-/// @relation(RTE-001, RTE-002, RK-051, RK-075, RK-050, RK-070, RK-071, RK-059, scope=function)
+/// Abstandsverletzungen, die die Platine schon enthält, meldet das
+/// Ergebnis getrennt (RK-074).
+///
+/// @relation(RTE-001, RTE-002, RK-051, RK-075, RK-050, RK-070, RK-071, RK-059, RK-074, scope=function)
 pub fn route_nets_with(
     board: &Board,
     names: &[String],
@@ -5520,7 +5627,16 @@ pub fn route_nets_with(
             break;
         }
     }
-    Ok(best.expect("mindestens ein Lauf"))
+    let mut best = best.expect("mindestens ein Lauf");
+    // Was schon vor dem Routen gegen die Abstände verstieß (RK-074).
+    let nets = net_params(board);
+    let copper = connectivity::collect(board)?;
+    best.existing_violations = crate::violations::existing(board, &copper, |net| {
+        nets.ids
+            .get(net)
+            .map_or(0, |&id| nets.params[id as usize].clearance)
+    });
+    Ok(best)
 }
 
 /// Eine Ausweichstrategie (RK-059): Was ein Wiederholungslauf anders macht

@@ -11,6 +11,7 @@
 //! - [`planes`]: Kupferflächen, die neues Kupfer zerteilen kann,
 //! - [`status`]: Routing-Stand je Netz,
 //! - [`route`]: Wegsuche ohne Raster für neue Leiterbahnen und Vias,
+//! - [`violations`]: Regelverletzungen, die die Platine schon enthält,
 //! - [`protocol`]: Anfragen und Antworten zwischen Plugin und Kern.
 
 pub mod connectivity;
@@ -20,6 +21,7 @@ pub mod planes;
 pub mod protocol;
 pub mod route;
 pub mod status;
+pub mod violations;
 
 /// Version des Kerns, beim Bauen festgelegt (siehe `build.rs`).
 pub const VERSION: &str = env!("DIGGER_CORE_VERSION");

@@ -1022,6 +1022,153 @@ fn cancel_in_a_repeated_run_keeps_the_best_result() {
     assert_clear(&b, &result);
 }
 
+/// @relation(RK-074, scope=function)
+#[test]
+fn violations_of_the_board_are_reported_and_not_increased() {
+    // RK-074: Die Leiterbahn von B läuft 0,1 mm neben dem Pad R1.1 von A,
+    // verlangt sind 0,2 mm. Zwei Leiterbahnen von B und C kreuzen sich.
+    let mut b = board(
+        &["F.Cu", "B.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "F.Cu"),
+        ],
+        vec![
+            track("t1", "B", "F.Cu", (-3 * MM, 725_000), (3 * MM, 725_000)),
+            track("t2", "B", "B.Cu", (20 * MM, -2 * MM), (20 * MM, 2 * MM)),
+            track("t3", "C", "B.Cu", (18 * MM, 0), (22 * MM, 0)),
+            // Auf verschiedenen Lagen übereinander: kein Verstoß.
+            track("t4", "C", "F.Cu", (20 * MM, 5 * MM), (22 * MM, 5 * MM)),
+            track("t5", "B", "B.Cu", (20 * MM, 5 * MM), (22 * MM, 5 * MM)),
+            // Genau im verlangten Abstand: kein Verstoß.
+            track("t6", "C", "F.Cu", (20 * MM, 8 * MM), (22 * MM, 8 * MM)),
+            track(
+                "t7",
+                "B",
+                "F.Cu",
+                (20 * MM, 8 * MM + 450_000),
+                (22 * MM, 8 * MM + 450_000),
+            ),
+        ],
+    );
+    b["nets"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "C", "class": "Default"}));
+    let result = route(&b, &["A"]);
+    assert_eq!(
+        result["existing_violations"],
+        json!([
+            {"kind": "clearance",
+             "a": {"kind": "pad", "id": "R1.1", "net": "A"},
+             "b": {"kind": "track", "id": "t1", "net": "B"},
+             "layer": "F.Cu", "clearance": CLEARANCE},
+            {"kind": "clearance",
+             "a": {"kind": "track", "id": "t2", "net": "B"},
+             "b": {"kind": "track", "id": "t3", "net": "C"},
+             "layer": "B.Cu", "clearance": CLEARANCE},
+        ])
+    );
+    // Der Platinenrand läuft 0,2 mm neben der Leiterbahn t7 und weit weg
+    // von allem anderen, verlangt sind 0,3 mm.
+    let mut edged = b.clone();
+    let y = 8 * MM + 450_000 + WIDTH / 2 + 200_000;
+    edged["outline"] = json!([{"points": [[-30 * MM, y], [30 * MM, y]], "width": 0}]);
+    let found = route(&edged, &["A"])["existing_violations"].clone();
+    assert_eq!(found.as_array().unwrap().len(), 3);
+    assert_eq!(
+        found[2],
+        json!({"kind": "edge", "a": {"kind": "track", "id": "t7", "net": "B"}, "b": null,
+               "layer": "F.Cu", "clearance": EDGE})
+    );
+    // Das Netz am Pad mit dem Verstoß wird trotzdem verbunden, und das neue
+    // Kupfer hält den Abstand zu allem ein: Es kommt kein Verstoß dazu.
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert_clear(&b, &result);
+    let mut after = b.clone();
+    let tracks = after["tracks"].as_array_mut().unwrap();
+    for (i, t) in result["tracks"].as_array().unwrap().iter().enumerate() {
+        let (a, e) = (&t["start"], &t["end"]);
+        tracks.push(
+            json!({"id": format!("n{i}"), "net": "A", "layer": t["layer"],
+                           "start": a, "end": e, "width": t["width"]}),
+        );
+    }
+    let again = route(&after, &["A"]);
+    assert_eq!(again["existing_violations"], result["existing_violations"]);
+    // Mit einem eigenen Abstand des Pads von 0,05 mm ist die Leiterbahn
+    // von B weit genug weg: Wie in KiCad geht der eigene Abstand vor denen
+    // der Netzklassen.
+    let mut own = b.clone();
+    own["pads"][0]["clearance"] = json!(50_000);
+    let found = route(&own, &["A"])["existing_violations"].clone();
+    assert_eq!(found.as_array().unwrap().len(), 1);
+    assert_eq!(found[0]["a"]["id"], "t2");
+    // Zwei Pads im Abstand von 0,1 mm: Nennt nur eines einen eigenen
+    // Abstand, gilt dieser, nennen beide einen, der größere.
+    let near = |first: Value, second: Value| {
+        let mut b = board(
+            &["F.Cu"],
+            vec![
+                pad("JP1.1", "A", 0, 0, "F.Cu"),
+                pad("JP1.2", "B", 1_100_000, 0, "F.Cu"),
+            ],
+            vec![],
+        );
+        b["pads"][0]["clearance"] = first;
+        b["pads"][1]["clearance"] = second;
+        route(&b, &["A"])["existing_violations"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    assert_eq!(near(Value::Null, Value::Null), 1);
+    assert_eq!(near(json!(100_000), Value::Null), 0);
+    assert_eq!(near(json!(100_000), json!(100_000)), 0);
+    assert_eq!(near(json!(100_000), json!(150_000)), 1);
+    // Wie in KiCad darf bis zu 0,5 µm fehlen.
+    assert_eq!(near(json!(100_400), Value::Null), 0);
+    assert_eq!(near(json!(100_600), Value::Null), 1);
+    // Die Leiterbahnen eines differentiellen Paars dürfen einander und dem
+    // Pad des anderen Netzes näher sein, die Pads einander nicht.
+    let mut pair = board(
+        &["F.Cu"],
+        vec![
+            pad("J1.1", "D+", 0, 0, "F.Cu"),
+            pad("J1.2", "D-", 0, 1_100_000, "F.Cu"),
+        ],
+        vec![
+            track("p", "D+", "F.Cu", (0, 0), (5 * MM, 0)),
+            track("n", "D-", "F.Cu", (0, 350_000), (5 * MM, 350_000)),
+        ],
+    );
+    pair["nets"] = json!([{"name": "D+", "class": "Default", "spec": {"pair": "D-"}},
+                          {"name": "D-", "class": "Default", "spec": {"pair": "D+"}}]);
+    // Ohne die Angabe am Netz zählt der Name: D+ und D- sind ein Paar.
+    let mut named = pair.clone();
+    named["nets"] = json!([{"name": "D+", "class": "Default"}, {"name": "D-", "class": "Default"}]);
+    assert_eq!(
+        route(&named, &[])["existing_violations"],
+        route(&pair, &[])["existing_violations"]
+    );
+    let found = route(&pair, &[])["existing_violations"].clone();
+    let kinds: Vec<(&str, &str)> = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| {
+            (
+                v["a"]["kind"].as_str().unwrap(),
+                v["b"]["kind"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(kinds, [("pad", "pad")]);
+    // Eine Platine ohne Verstoß meldet keinen.
+    let clean = board(&["F.Cu"], vec![pad("R1.1", "A", 0, 0, "F.Cu")], vec![]);
+    assert_eq!(route(&clean, &["A"])["existing_violations"], json!([]));
+}
+
 /// @relation(RK-075, scope=function)
 #[test]
 fn input_order_does_not_change_the_result() {
@@ -1580,6 +1727,61 @@ fn crosses(result: &Value, c: P, d: P) -> bool {
         .unwrap()
         .iter()
         .any(|t| crossing(point(&t["start"]), point(&t["end"]), c, d))
+}
+
+/// Ein Pad von 0,6 mm x 2 mm um den Ursprung, um `degrees` gedreht: das Pad
+/// und seine beiden langen Seiten, an den Enden um 1 % gekürzt.
+fn turned_pad(id: &str, net: &str, degrees: f64) -> (Value, [(P, P); 2]) {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (w, h) = (0.3 * MM as f64, MM as f64);
+    let turn = |x: f64, y: f64| (x * cos - y * sin, x * sin + y * cos);
+    let corners: Vec<Value> = [(-w, -h), (w, -h), (w, h), (-w, h)]
+        .iter()
+        .map(|&(x, y)| {
+            let (x, y) = turn(x, y);
+            json!([x.round() as i64, y.round() as i64])
+        })
+        .collect();
+    let (component, number) = id.split_once('.').unwrap();
+    let pad = json!({
+        "id": id, "net": net, "component": component, "number": number, "position": [0, 0],
+        "shapes": [{"layer": "F.Cu", "polygons": [{"outline": corners}]}]
+    });
+    let sides = [
+        (turn(w, -0.99 * h), turn(w, 0.99 * h)),
+        (turn(-w, -0.99 * h), turn(-w, 0.99 * h)),
+    ];
+    (pad, sides)
+}
+
+/// @relation(RK-010, scope=function)
+#[test]
+fn track_leaves_a_turned_long_pad_through_a_short_side() {
+    // RK-010: Das Pad ist um 45°, 30° und 110° gedreht. Das Ziel liegt
+    // jeweils quer zu seiner Achse, der kürzeste Weg ginge über eine lange
+    // Seite.
+    for degrees in [45.0_f64, 30.0, 110.0, -20.0] {
+        let (turned, sides) = turned_pad("U1.1", "A", degrees);
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        for sign in [1.0, -1.0] {
+            let target = (
+                (sign * 8.0 * MM as f64 * cos).round() as i64,
+                (sign * 8.0 * MM as f64 * sin).round() as i64,
+            );
+            let b = board(
+                &["F.Cu"],
+                vec![turned.clone(), pad("R2.1", "A", target.0, target.1, "F.Cu")],
+                vec![],
+            );
+            let result = route(&b, &["A"]);
+            assert_eq!(result["nets"][0]["complete"], true, "{degrees}°");
+            for (c, d) in sides {
+                assert!(!crosses(&result, c, d), "{degrees}° {}", result["tracks"]);
+            }
+            assert_eq!(connected_after(&b, &result, "A"), (2, 2), "{degrees}°");
+            assert_clear(&b, &result);
+        }
+    }
 }
 
 /// @relation(RK-010, scope=function)

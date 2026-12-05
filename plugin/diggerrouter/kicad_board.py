@@ -211,6 +211,18 @@ def _nm(value: Any) -> int | None:
 ZONE_CONNECTIONS = {2: "none", 3: "thermal", 4: "solid", 5: "thermal"}
 
 
+def pad_clearance(pad: Any, footprint: int | None) -> int | None:
+    """Der eigene Abstand eines Pads zu fremdem Kupfer in Nanometern (RK-074).
+
+    Die Angabe am Pad geht vor der am Bauteil. Ohne beide gilt der Abstand
+    der Netzklasse: ``None``.
+
+    @relation(RK-074, scope=function)
+    """
+    own = getattr(pad, "copper_clearance_override", None)
+    return own if own is not None else footprint
+
+
 def zone_connection(settings: Any) -> str | None:
     """Anschlussart an Kupferflächen aus den Einstellungen eines Pads oder einer Fläche (RK-035).
 
@@ -410,6 +422,8 @@ def read_board(board: Any) -> dict:
     layer_names = dict(layers)
 
     references: dict[str, str] = {}
+    # Eigener Abstand des Bauteils, je Pad (RK-074).
+    footprint_clearance: dict[str, int | None] = {}
     components = []
     footprints = list(board.get_footprints())
     for footprint in footprints:
@@ -417,6 +431,9 @@ def read_board(board: Any) -> dict:
         components.append({"reference": reference, "role": None, "target": None})
         for pad in footprint.definition.pads:
             references[pad.id.value] = reference
+            footprint_clearance[pad.id.value] = getattr(
+                getattr(footprint, "overrides", None), "copper_clearance", None
+            )
 
     nets = [net for net in board.get_nets() if net.name]
     classes = board.get_netclass_for_nets(nets) if nets else {}
@@ -462,6 +479,7 @@ def read_board(board: Any) -> dict:
                 "shapes": shapes[pad.id.value],
                 "drill": _xy(drill) if drill.x > 0 and drill.y > 0 else None,
                 "zone_connection": zone_connection(getattr(pad.padstack, "zone_settings", None)),
+                "clearance": pad_clearance(pad, footprint_clearance.get(pad.id.value)),
             }
         )
 

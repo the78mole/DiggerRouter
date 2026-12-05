@@ -223,6 +223,12 @@ pub struct Pad {
     /// @relation(RK-035, scope=function)
     #[serde(default)]
     pub zone_connection: Option<ZoneConnection>,
+    /// Eigener Abstand des Pads oder seines Bauteils zu fremdem Kupfer. Er
+    /// gilt für das Pad anstelle des Abstands seiner Netzklasse (RK-074).
+    ///
+    /// @relation(RK-074, scope=function)
+    #[serde(default)]
+    pub clearance: Option<i64>,
 }
 
 /// Wie ein Pad an eine Kupferfläche seines Netzes anschließt (RK-035).

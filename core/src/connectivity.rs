@@ -137,6 +137,74 @@ impl Item {
             .any(|part| part.layers.0 <= layer && layer <= part.layers.1 && hits(p, part))
     }
 
+    /// Die erste gemeinsame Lage, auf der das Kupfer der beiden Elemente
+    /// näher als `gap` beieinander liegt (RK-074).
+    ///
+    /// @relation(RK-074, scope=function)
+    pub fn closer_than(&self, other: &Item, gap: i64) -> Option<usize> {
+        if gap <= 0 || !self.bbox.expanded(gap).intersects(&other.bbox) {
+            return None;
+        }
+        let reach = gap - 1;
+        for a in &self.parts {
+            for b in &other.parts {
+                if a.layers.0 > b.layers.1 || b.layers.0 > a.layers.1 {
+                    continue;
+                }
+                if !a.bbox.expanded(gap).intersects(&b.bbox) {
+                    continue;
+                }
+                let near = match (&a.shape, &b.shape) {
+                    (Shape::Polygons(pa), Shape::Polygons(pb)) => {
+                        pa.iter().any(|x| pb.iter().any(|y| x.near(y, reach)))
+                    }
+                    (
+                        Shape::Stroke {
+                            points: pa,
+                            radius: ra,
+                        },
+                        Shape::Stroke {
+                            points: pb,
+                            radius: rb,
+                        },
+                    ) => polylines_near(pa, pb, ra + rb + reach),
+                    (Shape::Stroke { points, radius }, Shape::Polygons(polygons))
+                    | (Shape::Polygons(polygons), Shape::Stroke { points, radius }) => {
+                        polygons.iter().any(|polygon| {
+                            segments(points)
+                                .any(|(p, q)| polygon.near_segment(p, q, radius + reach))
+                        })
+                    }
+                };
+                if near {
+                    return Some(a.layers.0.max(b.layers.0));
+                }
+            }
+        }
+        None
+    }
+
+    /// Die erste Lage, auf der das Kupfer des Elements näher als `gap` an
+    /// der Strecke `a`-`b` liegt (RK-074).
+    ///
+    /// @relation(RK-074, scope=function)
+    pub fn closer_to_line(&self, a: Pt, b: Pt, gap: i64) -> Option<usize> {
+        let line = BBox::of_points([a, b])?;
+        if gap <= 0 || !self.bbox.expanded(gap).intersects(&line) {
+            return None;
+        }
+        let reach = gap - 1;
+        self.parts
+            .iter()
+            .find(|part| match &part.shape {
+                Shape::Stroke { points, radius } => polylines_near(points, &[a, b], radius + reach),
+                Shape::Polygons(polygons) => polygons
+                    .iter()
+                    .any(|polygon| polygon.near_segment(a, b, reach)),
+            })
+            .map(|part| part.layers.0)
+    }
+
     /// Lage und Umriss, wenn das Element die Insel einer Kupferfläche ist.
     pub fn island(&self) -> Option<(usize, &Polygon)> {
         match (self.source, self.parts.first()) {

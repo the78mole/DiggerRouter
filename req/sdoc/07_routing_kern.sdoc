@@ -178,7 +178,7 @@ TITLE: Pads und Pins
 [REQUIREMENT]
 MID: 319cbdda7b41433a959b92837cdd23c3
 UID: RK-010
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Austrittsrichtung an länglichen Pads
 STATEMENT: >>>
@@ -1337,7 +1337,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: aea46d7fddc24b70b3fe4b5ea0a09a84
 UID: RK-074
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Vorhandene Regelverletzungen
 STATEMENT: >>>
@@ -1345,6 +1345,9 @@ Enthält die Platine schon vor dem Routen Regelverletzungen, muss der Routing-Ke
 <<<
 HERKUNFT: >>>
 Freerouting: ``drc/ClearanceBaseline.java``, ``board/optimize/ViaNudger.java``.
+<<<
+COMMENT: >>>
+[Claude] Umgesetzt für die Abstandsregeln, wie in Freerouting: Abstand zwischen Kupfer verschiedener Netze und Abstand zum Platinenrand. Bohrungen, Breiten, Kupferflächen und eigene Regeln aus ``.kicad_dru`` prüft der DRC von KiCad.
 <<<
 RELATIONS:
 - TYPE: Parent
