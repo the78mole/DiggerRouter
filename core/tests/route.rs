@@ -1139,7 +1139,7 @@ fn violations_of_the_board_are_reported_and_not_increased() {
         ],
         vec![
             track("p", "D+", "F.Cu", (0, 0), (5 * MM, 0)),
-            track("n", "D-", "F.Cu", (0, 350_000), (5 * MM, 350_000)),
+            track("n", "D-", "F.Cu", (700_000, 350_000), (5 * MM, 350_000)),
         ],
     );
     pair["nets"] = json!([{"name": "D+", "class": "Default", "spec": {"pair": "D-"}},
@@ -1164,6 +1164,100 @@ fn violations_of_the_board_are_reported_and_not_increased() {
         })
         .collect();
     assert_eq!(kinds, [("pad", "pad")]);
+    // Kreuzen sich die Leiterbahnen des Paars, ist das ein Kurzschluss:
+    // Er wird gemeldet, verlangt ist dort kein Abstand.
+    let mut shorted = pair.clone();
+    shorted["tracks"].as_array_mut().unwrap().push(track(
+        "x",
+        "D-",
+        "F.Cu",
+        (3 * MM, -MM),
+        (3 * MM, 350_000),
+    ));
+    let found = route(&shorted, &[])["existing_violations"].clone();
+    assert_eq!(found.as_array().unwrap().len(), 2);
+    assert_eq!(
+        found[1],
+        json!({"kind": "clearance", "a": {"kind": "track", "id": "p", "net": "D+"},
+               "b": {"kind": "track", "id": "x", "net": "D-"},
+               "layer": "F.Cu", "clearance": 0})
+    );
+    // Ein Via ist ein einzelner Punkt mit Radius: Auch sein Abstand zu
+    // Leiterbahn, Pad und anderem Via wird geprüft.
+    let mut vias = board(
+        &["F.Cu", "B.Cu"],
+        vec![pad("R1.1", "A", 0, 3 * MM, "B.Cu")],
+        vec![track("t", "A", "F.Cu", (-2 * MM, 0), (2 * MM, 0))],
+    );
+    let via = |id: &str, x: i64, y: i64| {
+        json!({"id": id, "net": "B", "position": [x, y], "diameter": VIA, "drill": 300_000,
+               "layers": ["F.Cu", "B.Cu"]})
+    };
+    let reach = VIA / 2 + CLEARANCE - 50_000;
+    vias["vias"] = json!([
+        via("v1", 0, WIDTH / 2 + reach),
+        via("v2", 0, 3 * MM - MM / 2 - reach),
+        via("v3", 10 * MM, 0),
+        via("v4", 10 * MM + VIA + CLEARANCE, 0),
+    ]);
+    vias["vias"][3]["net"] = json!("A");
+    let found = route(&vias, &[])["existing_violations"].clone();
+    let ids: Vec<(&str, &str)> = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| {
+            (
+                v["a"]["id"].as_str().unwrap(),
+                v["b"]["id"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(ids, [("R1.1", "v2"), ("t", "v1")]);
+    vias["vias"][3]["position"] = json!([10 * MM + VIA + CLEARANCE - 50_000, 0]);
+    let found = route(&vias, &[])["existing_violations"].clone();
+    assert_eq!(found.as_array().unwrap().len(), 3);
+    assert_eq!(found[2]["a"]["id"], "v4");
+    assert_eq!(found[2]["b"]["id"], "v3");
+    // Verlangt ein Pad keinen Abstand, bleibt Kupfer, das es überlappt,
+    // ein Kurzschluss und wird gemeldet.
+    let mut zero = board(
+        &["F.Cu"],
+        vec![
+            pad("JP1.1", "A", 0, 0, "F.Cu"),
+            pad("JP1.2", "B", 900_000, 0, "F.Cu"),
+        ],
+        vec![],
+    );
+    zero["pads"][0]["clearance"] = json!(0);
+    let found = route(&zero, &[])["existing_violations"].clone();
+    assert_eq!(found.as_array().unwrap().len(), 1);
+    assert_eq!(found[0]["clearance"], 0);
+    zero["pads"][1]["position"] = json!([1_100_000, 0]);
+    zero["pads"][1]["shapes"][0]["polygons"] = json!([rect(1_100_000, 0, MM, MM)]);
+    assert_eq!(route(&zero, &[])["existing_violations"], json!([]));
+    // Neues Kupfer hält auch den eigenen Abstand eines fremden Pads ein,
+    // wenn er größer ist als der der Netzklassen.
+    let mut wide = board(
+        &["F.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "F.Cu"),
+            pad("TP1.1", "B", 5 * MM, MM, "F.Cu"),
+        ],
+        vec![],
+    );
+    wide["pads"][2]["clearance"] = json!(MM);
+    let result = route(&wide, &["A"]);
+    assert_eq!(result["nets"][0]["complete"], true);
+    let tracks = wide["tracks"].as_array_mut().unwrap();
+    for (i, t) in result["tracks"].as_array().unwrap().iter().enumerate() {
+        tracks.push(
+            json!({"id": format!("n{i}"), "net": "A", "layer": t["layer"],
+                   "start": t["start"], "end": t["end"], "width": t["width"]}),
+        );
+    }
+    assert_eq!(route(&wide, &["A"])["existing_violations"], json!([]));
     // Eine Platine ohne Verstoß meldet keinen.
     let clean = board(&["F.Cu"], vec![pad("R1.1", "A", 0, 0, "F.Cu")], vec![]);
     assert_eq!(route(&clean, &["A"])["existing_violations"], json!([]));

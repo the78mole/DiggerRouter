@@ -681,9 +681,12 @@ def violation_hint(result: RouteResult, display: Callable[[str], str] = str) -> 
     def other(violation: dict) -> str:
         return name(violation["b"]) if violation.get("b") else "Platinenrand"
 
-    texts = dict.fromkeys(
-        f"{name(v['a'])} und {other(v)} auf {v['layer']}, verlangt sind {_mm(v['clearance'])} mm" for v in found
-    )
+    # Ohne verlangten Abstand (im differentiellen Paar) ist es ein Kurzschluss.
+    def need(violation: dict) -> str:
+        gap = violation["clearance"]
+        return f"verlangt sind {_mm(gap)} mm" if gap > 0 else "das Kupfer berührt sich"
+
+    texts = dict.fromkeys(f"{name(v['a'])} und {other(v)} auf {v['layer']}, {need(v)}" for v in found)
     lines = list(texts)[:5]
     if len(texts) > 5:
         lines.append("…")

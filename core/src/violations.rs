@@ -8,7 +8,8 @@
 //! der kleinste Abstand der Platine. Nennt ein Pad oder sein Bauteil einen
 //! eigenen Abstand, gilt statt der Netzklassen der größte eigene Abstand
 //! der beiden Stücke. Leiterbahnen und Vias eines differentiellen Paars dürfen
-//! dem Kupfer des anderen Netzes näher sein: Ihren Abstand gibt das Paar vor. Kupferflächen
+//! dem Kupfer des anderen Netzes näher sein: Ihren Abstand gibt das Paar vor,
+//! gemeldet wird dort nur Kupfer, das sich berührt. Kupferflächen
 //! zählen nicht mit: Ihre Füllung berechnet KiCad neu.
 //!
 //! Der Kern meldet diese Stellen, damit sie nicht als Fehler des Routens
@@ -48,7 +49,8 @@ pub struct Violation {
     /// Das zweite Stück Kupfer. Fehlt beim Platinenrand.
     pub b: Option<CopperRef>,
     pub layer: String,
-    /// Der Abstand, den die beiden halten müssten, in Nanometern.
+    /// Der Abstand, den die beiden halten müssten, in Nanometern. 0 im
+    /// differentiellen Paar: Dort berührt sich das Kupfer.
     pub clearance: i64,
 }
 
@@ -149,7 +151,8 @@ pub fn existing(
     let mut found: Vec<((usize, usize), Violation)> = Vec::new();
     for (n, &i) in by_left.iter().enumerate() {
         let (net_a, class_a, a, own_a) = items[i];
-        let right = a.bbox().max.x + widest.max(board.rules.min_clearance);
+        let reach = widest.max(board.rules.min_clearance);
+        let right = a.bbox().max.x + reach;
         for &j in &by_left[n + 1..] {
             let (net_b, class_b, b, own_b) = items[j];
             if b.bbox().min.x > right {
@@ -158,15 +161,20 @@ pub fn existing(
             if net_a == net_b {
                 continue;
             }
-            if (routed(a) || routed(b)) && coupled(net_a, net_b) {
+            if !a.bbox().expanded(reach).intersects(&b.bbox()) {
                 continue;
             }
-            // Ein eigener Abstand geht vor denen der Netzklassen.
-            let gap = match (own_a, own_b) {
-                (None, None) => class_a.max(class_b),
-                (a, b) => a.unwrap_or(0).max(b.unwrap_or(0)),
-            }
-            .max(board.rules.min_clearance);
+            // Ein eigener Abstand geht vor denen der Netzklassen. Im Paar
+            // gilt der Abstand des Paars: Hier zählt nur, was sich berührt.
+            let gap = if (routed(a) || routed(b)) && coupled(net_a, net_b) {
+                0
+            } else {
+                match (own_a, own_b) {
+                    (None, None) => class_a.max(class_b),
+                    (a, b) => a.unwrap_or(0).max(b.unwrap_or(0)),
+                }
+                .max(board.rules.min_clearance)
+            };
             let Some(layer) = a.closer_than(b, gap - TOLERANCE) else {
                 continue;
             };

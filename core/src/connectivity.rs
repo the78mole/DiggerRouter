@@ -138,11 +138,13 @@ impl Item {
     }
 
     /// Die erste gemeinsame Lage, auf der das Kupfer der beiden Elemente
-    /// näher als `gap` beieinander liegt (RK-074).
+    /// näher als `gap` beieinander liegt (RK-074). Mit einem `gap` von
+    /// höchstens 0 zählt nur Kupfer, das sich berührt oder überlappt.
     ///
     /// @relation(RK-074, scope=function)
     pub fn closer_than(&self, other: &Item, gap: i64) -> Option<usize> {
-        if gap <= 0 || !self.bbox.expanded(gap).intersects(&other.bbox) {
+        let gap = gap.max(1);
+        if !self.bbox.expanded(gap).intersects(&other.bbox) {
             return None;
         }
         let reach = gap - 1;

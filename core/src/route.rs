@@ -776,6 +776,8 @@ struct Obstacle {
     /// Lagen als Bitmaske.
     layers: u32,
     net: u32,
+    /// Eigener Abstand des Pads oder seines Bauteils (RK-074), 0 ohne.
+    own: i64,
     kind: Kind,
 }
 
@@ -1202,7 +1204,13 @@ impl World {
         } else {
             self.clearance[obstacle.net as usize]
         };
-        p.clearance.max(other).max(self.min_clearance) + MARGIN
+        // Der eigene Abstand eines Pads gilt in KiCad statt dem der
+        // Netzklassen. Der größte der drei ist für beide Fälle genug.
+        p.clearance
+            .max(other)
+            .max(obstacle.own)
+            .max(self.min_clearance)
+            + MARGIN
     }
 
     /// Abstand, den die Mittellinie einer Leiterbahn vom Hindernis halten muss.
@@ -1693,7 +1701,15 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
         .max(rules.min_copper_edge_clearance)
         .max(rules.min_hole_clearance)
         .max(rules.min_hole_to_hole)
-        .max(rules.min_clearance);
+        .max(rules.min_clearance)
+        .max(
+            board
+                .pads
+                .iter()
+                .filter_map(|p| p.clearance)
+                .max()
+                .unwrap_or(0),
+        );
     let radius = nets
         .params
         .iter()
@@ -1763,6 +1779,7 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
                         oct,
                         layers: 1 << layer,
                         net,
+                        own: pad.clearance.unwrap_or(0),
                         kind,
                     });
                 }
@@ -1773,6 +1790,7 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
                 oct: Oct::capsule(pad.position, pad.position, drill.x.max(drill.y) / 2),
                 layers: all,
                 net,
+                own: 0,
                 kind: Kind::Hole,
             });
         }
@@ -1802,6 +1820,7 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
                 oct,
                 layers: 1 << layer,
                 net: net_id(&track.net),
+                own: 0,
                 kind: Kind::Copper,
             });
         }
@@ -1822,12 +1841,14 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
             ),
             layers: range_mask(a, b),
             net,
+            own: 0,
             kind: Kind::Copper,
         });
         world.add(Obstacle {
             oct: Oct::capsule(via.position, via.position, via.drill / 2 + via.drill % 2),
             layers: range_mask(a, b),
             net,
+            own: 0,
             kind: Kind::Hole,
         });
         world.end_unit();
@@ -1854,6 +1875,7 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
                 oct,
                 layers: 1 << layer,
                 net,
+                own: 0,
                 kind: Kind::Copper,
             });
         }
@@ -1882,6 +1904,7 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
                 oct,
                 layers: mask,
                 net: NO_NET,
+                own: 0,
                 kind: Kind::Keepout {
                     tracks: keepout.tracks,
                     vias: keepout.vias,
@@ -1901,6 +1924,7 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
             oct,
             layers: all,
             net: NO_NET,
+            own: 0,
             kind: Kind::Edge,
         });
     }
@@ -4008,6 +4032,7 @@ impl<'a> Router<'a> {
                     oct,
                     layers,
                     net: NO_NET,
+                    own: 0,
                     kind: Kind::Keepout {
                         tracks: true,
                         vias: false,
@@ -4166,12 +4191,14 @@ impl<'a> Router<'a> {
                     oct: Oct::capsule(a, a, spec.diameter / 2 + spec.diameter % 2),
                     layers: span,
                     net: params.net,
+                    own: 0,
                     kind: Kind::Copper,
                 });
                 self.world.add(Obstacle {
                     oct: Oct::capsule(a, a, spec.drill / 2 + spec.drill % 2),
                     layers: span,
                     net: params.net,
+                    own: 0,
                     kind: Kind::Hole,
                 });
                 continue;
@@ -4213,6 +4240,7 @@ impl<'a> Router<'a> {
                     oct,
                     layers: 1 << layer,
                     net: params.net,
+                    own: 0,
                     kind: Kind::Copper,
                 };
                 if i % LINE_EVERY == 0 || i == last {
@@ -5796,6 +5824,7 @@ fn route_once(
                         oct,
                         layers: 1 << plane.layer,
                         net,
+                        own: 0,
                         kind: Kind::Plane,
                     });
                 }

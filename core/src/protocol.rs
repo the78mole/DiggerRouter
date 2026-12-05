@@ -72,8 +72,9 @@
 //! ```
 //!
 //! Das Kupfer ist `pad`, `track`, `via` oder `graphic`. Kupferflächen und
-//! Kupfer ohne Netz zählen nicht mit. Diese Stellen sind keine Fehler des
-//! Laufs.
+//! Kupfer ohne Netz zählen nicht mit. `clearance` ist der verlangte Abstand,
+//! 0 bei Kupfer eines differentiellen Paars, das sich berührt. Diese Stellen
+//! sind keine Fehler des Laufs.
 //!
 //! Während des Routens meldet der Kern vor der Antwort seinen Stand, je
 //! Meldung eine Zeile:

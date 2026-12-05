@@ -972,3 +972,6 @@ def test_hinweis_auf_vorhandene_regelverletzungen():
     varied = [{**violation, "layer": f"In{i}.Cu"} for i in range(7)]
     hint = actions.violation_hint(actions.RouteResult(existing_violations=varied))
     assert hint.endswith("…") and hint.count("Pad R1.1") == 5
+    # Ohne verlangten Abstand berührt sich das Kupfer: ein Kurzschluss.
+    short = actions.violation_hint(actions.RouteResult(existing_violations=[{**violation, "clearance": 0}]))
+    assert "auf F.Cu, das Kupfer berührt sich" in short
