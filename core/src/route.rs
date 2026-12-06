@@ -94,6 +94,9 @@ const EXIT_BASE: u64 = 4;
 const MAX_EXITS: u32 = 8;
 
 const NO_NET: u32 = u32::MAX;
+
+/// So viele Kupferlagen kennt der Kern höchstens (RK-092).
+const MAX_LAYERS: usize = 32;
 const NO_DIR: u8 = 8;
 /// Wie `NO_DIR`, aber der Punkt ist über ein Via erreicht: Von hier geht
 /// kein zweites Via an derselben Stelle weiter.
@@ -871,7 +874,10 @@ impl Tune {
 struct Params {
     net: u32,
     clearance: i64,
-    width: i64,
+    /// Breite der Leiterbahn je Lage (RK-040).
+    ///
+    /// @relation(RK-040, scope=function)
+    widths: [i64; MAX_LAYERS],
     via_diameter: i64,
     via_drill: i64,
     /// Die Via-Typen des Netzes in der Reihenfolge, in der der Kern sie
@@ -889,6 +895,30 @@ struct Params {
     ///
     /// @relation(RK-036, scope=function)
     plane_loops: bool,
+}
+
+impl Params {
+    /// Breite der Leiterbahn auf der Lage (RK-040).
+    ///
+    /// @relation(RK-040, scope=function)
+    fn width(&self, layer: usize) -> i64 {
+        self.widths[layer.min(MAX_LAYERS - 1)]
+    }
+
+    /// Halbe Breite der Leiterbahn auf der Lage, aufgerundet.
+    fn half(&self, layer: usize) -> i64 {
+        let width = self.width(layer);
+        width / 2 + width % 2
+    }
+
+    /// Die größte Breite auf den Lagen der Maske.
+    fn widest(&self, layers: u32) -> i64 {
+        (0..MAX_LAYERS)
+            .filter(|&l| layers & 1 << l != 0)
+            .map(|l| self.widths[l])
+            .max()
+            .unwrap_or(self.widths[0])
+    }
 }
 
 #[derive(Default)]
@@ -1122,7 +1152,7 @@ impl World {
                 let hit = match layer {
                     Some(layer) => {
                         obstacle.layers & 1 << layer != 0
-                            && self.track_reach(obstacle, p).is_some_and(|d| {
+                            && self.track_reach(obstacle, p, layer).is_some_and(|d| {
                                 let oct = obstacle.oct.inflated(d);
                                 if straight {
                                     oct.hit_by(c, rate, n)
@@ -1214,8 +1244,8 @@ impl World {
     }
 
     /// Abstand, den die Mittellinie einer Leiterbahn vom Hindernis halten muss.
-    fn track_reach(&self, obstacle: &Obstacle, p: &Params) -> Option<i64> {
-        let half = p.width / 2 + p.width % 2;
+    fn track_reach(&self, obstacle: &Obstacle, p: &Params, layer: usize) -> Option<i64> {
+        let half = p.half(layer);
         match obstacle.kind {
             Kind::Copper | Kind::SmdPad => {
                 (obstacle.net != p.net).then(|| self.clearance_to(obstacle, p) + half)
@@ -1275,7 +1305,7 @@ impl World {
                 if self.ghost.is_some() && self.soft(self.unit_of[id as usize], p) {
                     continue;
                 }
-                if let Some(d) = self.track_reach(obstacle, p) {
+                if let Some(d) = self.track_reach(obstacle, p, layer) {
                     if obstacle.oct.inflated(d).hit_by(c, rate, n) {
                         return true;
                     }
@@ -1341,7 +1371,7 @@ impl World {
                 if self.ghost.is_some() && self.soft(self.unit_of[id as usize], p) {
                     continue;
                 }
-                if let Some(d) = self.track_reach(obstacle, p) {
+                if let Some(d) = self.track_reach(obstacle, p, layer) {
                     if obstacle.oct.inflated(d).crossed_by(a, b) {
                         return true;
                     }
@@ -1655,7 +1685,23 @@ fn net_params(board: &Board) -> Nets {
         Params {
             net: NO_NET,
             clearance: pick(|c| c.clearance, DEFAULT_CLEARANCE).max(rules.min_clearance),
-            width: pick(|c| c.track_width, DEFAULT_TRACK_WIDTH).max(rules.min_track_width),
+            widths: std::array::from_fn(|l| {
+                // Die Breite der Lage aus der eigenen Klasse, dann die Breite
+                // der Klasse, dann dasselbe aus `Default` (RK-040).
+                let on_layer = |c: &crate::model::NetClass| {
+                    board
+                        .layers
+                        .get(l)
+                        .and_then(|layer| c.layer_widths.get(&layer.name).copied())
+                        .filter(|&w| w > 0)
+                };
+                let class_width =
+                    |c: &crate::model::NetClass| on_layer(c).or(c.track_width.filter(|&w| w > 0));
+                own.and_then(class_width)
+                    .or_else(|| default.and_then(class_width))
+                    .unwrap_or(DEFAULT_TRACK_WIDTH)
+                    .max(rules.min_track_width)
+            }),
             via_diameter,
             via_drill,
             via_types: [Some(through), blind, micro],
@@ -1713,7 +1759,7 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
     let radius = nets
         .params
         .iter()
-        .map(|p| p.width.max(p.via_diameter) / 2 + 1)
+        .map(|p| p.widest(u32::MAX).max(p.via_diameter) / 2 + 1)
         .max()
         .unwrap_or(DEFAULT_VIA_DIAMETER);
     let layer_count = board.layers.len();
@@ -2091,10 +2137,16 @@ impl<'a> Search<'a> {
             } else {
                 None
             };
-            for d in [world.track_reach(obstacle, &params), via]
-                .into_iter()
-                .flatten()
-            {
+            // Je Breite der Leiterbahn auf den Lagen des Hindernisses eigene
+            // Linien (RK-040).
+            let mut reaches: Vec<i64> = (0..MAX_LAYERS)
+                .filter(|&l| obstacle.layers & 1 << l != 0)
+                .filter_map(|l| world.track_reach(obstacle, &params, l))
+                .chain(via)
+                .collect();
+            reaches.sort_unstable();
+            reaches.dedup();
+            for d in reaches {
                 let oct = obstacle.oct.inflated(d);
                 if !oct.bbox().intersects(&window) {
                     continue;
@@ -2120,7 +2172,7 @@ impl<'a> Search<'a> {
             .filter(|zone| zone.net != params.net && zone.polygon.bbox().intersects(&window))
             .collect();
         for zone in &costly {
-            let half = params.width / 2 + params.width % 2;
+            let half = params.half(zone.layer);
             if let Some(oct) = polygon_oct(&zone.polygon.outline()) {
                 let oct = oct.inflated(MARGIN + half);
                 let active = oct.bbox().expanded(local);
@@ -2139,7 +2191,7 @@ impl<'a> Search<'a> {
                 .find(|&k| anchor.dirs != ANY && anchor.dirs == exit_dirs(k))
                 .map(|k| {
                     let (dx, dy) = DIRS[k as usize];
-                    let t = 2 * params.width;
+                    let t = 2 * params.widest(anchor.layers);
                     Pt::new(anchor.at.x + dx * t, anchor.at.y + dy * t)
                 });
             for at in std::iter::once(anchor.at).chain(turn) {
@@ -2228,7 +2280,7 @@ impl<'a> Search<'a> {
     /// Der erste Schritt vor `t`, nach dem der Weg von `p` in Richtung
     /// `(dx, dy)` ganz in einer Fläche des Netzes liegt.
     fn entry(&self, p: Pt, layer: usize, dx: i64, dy: i64, t: i64) -> Option<i64> {
-        let r = self.params.width / 2;
+        let r = self.params.width(layer) / 2;
         let inset = r + 2 * MARGIN;
         self.areas
             .iter()
@@ -2256,7 +2308,7 @@ impl<'a> Search<'a> {
                 return true;
             }
         }
-        let r = self.params.width / 2;
+        let r = self.params.width(layer) / 2;
         self.areas.iter().any(|a| a.layer == layer && a.holds(p, r))
     }
 
@@ -2522,7 +2574,7 @@ impl<'a> Search<'a> {
                 let length = |steps: i64| {
                     let plain = steps as u64 * per / 10_000;
                     let to = Pt::new(p.x + dx * steps, p.y + dy * steps);
-                    let half = self.params.width / 2 + self.params.width % 2;
+                    let half = self.params.half(layer);
                     plain
                         + self
                             .world
@@ -2938,7 +2990,7 @@ fn pad_anchors(
             let (w, h) = (b.max.x - b.min.x, b.max.y - b.min.y);
             let (short, long) = (w.min(h), w.max(h));
             if short > 0 && long * ELONGATED.1 >= short * ELONGATED.0 {
-                let inset = (params.width / 2).min(short / 4);
+                let inset = (params.width(layer) / 2).min(short / 4);
                 let (cx, cy) = ((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2);
                 let ends = if w > h {
                     [
@@ -2962,7 +3014,7 @@ fn pad_anchors(
                 short,
             } = slanted;
             if short > 0 && long * ELONGATED.1 >= short * ELONGATED.0 {
-                let inset = (params.width / 2).min(short / 4);
+                let inset = (params.width(layer) / 2).min(short / 4);
                 let reach = (long / 2 - inset) as f64;
                 let end = |sign: f64| {
                     Pt::new(
@@ -3304,7 +3356,6 @@ struct Laid {
 /// wenn dann Kupfer ohne jeden Endpunkt übrig bliebe.
 fn regroup(job: &Job, without: usize) -> Option<Vec<Component>> {
     let base = job.base.len();
-    let r = job.params.width / 2;
     let alive: Vec<usize> = (0..job.laid.len())
         .filter(|&j| j != without && !job.laid[j].dead)
         .collect();
@@ -3325,7 +3376,10 @@ fn regroup(job: &Job, without: usize) -> Option<Vec<Component>> {
                 .base
                 .iter()
                 .position(|c| {
-                    on(&c.anchors) || c.areas.iter().any(|a| a.layer == layer && a.holds(at, r))
+                    on(&c.anchors)
+                        || c.areas
+                            .iter()
+                            .any(|a| a.layer == layer && a.holds(at, job.params.width(layer) / 2))
                 })
                 .or_else(|| {
                     alive
@@ -3712,7 +3766,7 @@ impl<'a> Router<'a> {
                                 .any(|a| a.at == end && a.layers & 1 << layer != 0)
                         })
                         .or_else(|| {
-                            let r = params.width / 2;
+                            let r = params.width(layer) / 2;
                             (0..parts.len()).filter(other).find(|&i| {
                                 parts[i]
                                     .areas
@@ -3760,7 +3814,6 @@ impl<'a> Router<'a> {
         };
         let last = path.len() - 1;
         let (keep_start, keep_end) = (fixed(sources, path[0]), fixed(goals, path[last]));
-        let half = params.width / 2 + params.width % 2;
         let costly: Vec<&Costly> = self
             .world
             .costly
@@ -3787,7 +3840,7 @@ impl<'a> Router<'a> {
                 let extra = |a: Pt, b: Pt| {
                     let steps = ((a.x - b.x) as f64).hypot((a.y - b.y) as f64);
                     self.world
-                        .zone_extra(&costly, half, layer, a, b, steps as u64)
+                        .zone_extra(&costly, params.half(layer), layer, a, b, steps as u64)
                 };
                 // Aufschlag des gefundenen Wegs bis zu jedem Punkt.
                 let mut paid = vec![0u64; path.len()];
@@ -3846,7 +3899,6 @@ impl<'a> Router<'a> {
         };
         let last = path.len() - 1;
         let (keep_start, keep_end) = (fixed(sources, path[0]), fixed(goals, path[last]));
-        let half = params.width / 2 + params.width % 2;
         let costly: Vec<&Costly> = self
             .world
             .costly
@@ -3879,7 +3931,9 @@ impl<'a> Router<'a> {
                     }
                     let steps = (b.x - a.x).abs().max((b.y - a.y).abs()) as u64;
                     let plain = steps * per / 10_000;
-                    let extra = self.world.zone_extra(&costly, half, layer, a, b, plain);
+                    let extra =
+                        self.world
+                            .zone_extra(&costly, params.half(layer), layer, a, b, plain);
                     Some((k, plain + extra))
                 };
                 let bend = |from: u8, to: u8| {
@@ -3981,7 +4035,7 @@ impl<'a> Router<'a> {
                     Copper {
                         a,
                         b,
-                        r: params.width / 2 + clearance,
+                        r: params.width(la) / 2 + clearance,
                     }
                 } else {
                     return None;
@@ -4052,8 +4106,8 @@ impl<'a> Router<'a> {
     /// gelegtes Kupfer diese Stelle vom Rest der Insel trennt: Lage und
     /// umschließendes Rechteck.
     fn choked(&mut self, params: Params, path: &[(Pt, usize)]) -> Option<(usize, BBox)> {
-        let r = params.width / 2;
         for &(at, layer) in path.first().into_iter().chain(path.last()) {
+            let r = params.width(layer) / 2;
             for i in 0..self.planes.len() {
                 let plane = &mut self.planes[i];
                 if self.plane_rules[i].0 == params.net
@@ -4099,8 +4153,8 @@ impl<'a> Router<'a> {
     ///
     /// @relation(RK-034, scope=function)
     fn attach_planes(&mut self, params: Params, path: &[(Pt, usize)], pads: &[usize]) {
-        let r = params.width / 2;
         for &(at, layer) in path.first().into_iter().chain(path.last()) {
+            let r = params.width(layer) / 2;
             for i in 0..self.planes.len() {
                 let plane = &mut self.planes[i];
                 if self.plane_rules[i].0 == params.net
@@ -4228,10 +4282,10 @@ impl<'a> Router<'a> {
                 layer: self.board.layers[layer].name.clone(),
                 start,
                 end,
-                width: params.width,
+                width: params.width(layer),
             });
             let mut octs = Vec::new();
-            capsules(start, end, params.width / 2 + params.width % 2, &mut octs);
+            capsules(start, end, params.half(layer), &mut octs);
             // Von den Stücken einer schrägen Leiterbahn bildet nur etwa
             // jedes Millimeter eines Linien, und die beiden Enden.
             let last = octs.len() - 1;
@@ -4289,9 +4343,10 @@ impl<'a> Router<'a> {
                     continue;
                 }
                 let wide = job.params;
-                let neck = Some(lone.short().max(min_width)).filter(|&w| w < wide.width);
+                let full = wide.width(lone.layer);
+                let neck = Some(lone.short().max(min_width)).filter(|&w| w < full);
                 let narrow = Params {
-                    width: neck.unwrap_or(wide.width),
+                    widths: [neck.unwrap_or(full); MAX_LAYERS],
                     ..wide
                 };
                 let others: Vec<Pt> = job
@@ -4323,7 +4378,7 @@ impl<'a> Router<'a> {
                         let out = lone.exit(a, dx, dy);
                         let end = match neck {
                             Some(_) => {
-                                let first = out + wide.width / 2 + MARGIN;
+                                let first = out + full / 2 + MARGIN;
                                 (0..)
                                     .map(|n| first + n * NECK_STEP)
                                     .take_while(|&t| {
@@ -4334,7 +4389,7 @@ impl<'a> Router<'a> {
                                     .find(|&q| !self.world.track_blocked(&wide, layer, q, q))
                             }
                             None => {
-                                let q = at(out + wide.clearance + wide.width);
+                                let q = at(out + wide.clearance + full);
                                 (!self.world.track_blocked(&wide, layer, a, q)).then_some(q)
                             }
                         };
@@ -4410,7 +4465,7 @@ impl<'a> Router<'a> {
     /// @relation(RK-051, scope=function)
     fn exits(&self, job: &Job) -> u32 {
         let p = job.params;
-        let reach = EXIT_REACH * (p.width + p.clearance);
+        let reach = |layers: u32| EXIT_REACH * (p.widest(layers) + p.clearance);
         let open = self.tune.open();
         job.parts
             .iter()
@@ -4420,6 +4475,7 @@ impl<'a> Router<'a> {
                 for anchor in &part.anchors {
                     let layers = anchor.layers & open;
                     for layer in (0..32).filter(|l| layers >> l & 1 != 0) {
+                        let reach = reach(1 << layer);
                         for (k, &(dx, dy)) in DIRS.iter().enumerate() {
                             let to = Pt::new(anchor.at.x + dx * reach, anchor.at.y + dy * reach);
                             if anchor.dirs >> k & 1 != 0
@@ -5271,7 +5327,6 @@ impl<'a> Router<'a> {
     /// Aufschläge der Einstellungen. `None`, wenn die Suche sie so nicht
     /// ginge, etwa über eine Lage, die zu meiden ist.
     fn price(&self, params: Params, path: &[(Pt, usize)]) -> Option<u64> {
-        let half = params.width / 2 + params.width % 2;
         let costly: Vec<&Costly> = self
             .world
             .costly
@@ -5308,7 +5363,10 @@ impl<'a> Router<'a> {
                 }
                 a.dist(b) as u64 * per / 10_000
             };
-            sum += plain + self.world.zone_extra(&costly, half, la, a, b, plain);
+            sum += plain
+                + self
+                    .world
+                    .zone_extra(&costly, params.half(la), la, a, b, plain);
             if let Some((d, layer)) = before.filter(|&(d, _)| d != k) {
                 let diff = (k + 8 - d) % 8;
                 sum += if layer == la && diff.min(8 - diff) == 1 {

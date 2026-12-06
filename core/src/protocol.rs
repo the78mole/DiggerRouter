@@ -22,6 +22,14 @@
 //!  "layers": [{"name": "F.Cu", "length": 10000000}, {"name": "B.Cu", "length": 2400000}]}
 //! ```
 //!
+//! Eine Netzklasse der Platine kann für einzelne Lagen eine eigene Breite
+//! der Leiterbahn nennen (RK-040), in Nanometern nach dem Namen der Lage. Auf
+//! den anderen Lagen gilt `track_width`:
+//!
+//! ```json
+//! {"name": "HS", "track_width": 250000, "layer_widths": {"In1.Cu": 150000}}
+//! ```
+//!
 //! Weitere Einstellungen des Laufs, alle mit Vorgabe:
 //!
 //! ```json
@@ -122,8 +130,9 @@ use std::sync::atomic::AtomicBool;
 /// ab 9 die Anschlussart der Pads an Kupferflächen und Schleifen über
 /// Kupferflächen je Netzklasse, ab 10 die Ausweichstrategien, ab
 /// 11 die Regelverletzungen, die die Platine schon enthält, ab 12 nennt
-/// `status` je Netz die Endpunkte (`pads`) und die Länge je Lage (`layers`).
-pub const PROTOCOL: u32 = 12;
+/// `status` je Netz die Endpunkte (`pads`) und die Länge je Lage (`layers`),
+/// ab 13 die Breite der Leiterbahn je Netzklasse und Lage (`layer_widths`).
+pub const PROTOCOL: u32 = 13;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {

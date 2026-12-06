@@ -169,6 +169,25 @@ soll. In der Signalliste routet "routen" ein Netz oder die markierten Netze.
 - Ohne Raster, in 45°-Schritten, auf Wunsch nur in 90°-Schritten oder in
   beliebigen Winkeln. Abstände, Leiterbahnbreite und Via-Größe
   kommen aus den Netzklassen und den Vorgaben der Platine.
+- Eine andere Leiterbahnbreite auf einzelnen Lagen übernimmt das Plugin aus
+  den eigenen Regeln von KiCad (Platineneinstellungen, Eigene Regeln, Datei
+  `<Projekt>.kicad_dru`), zum Beispiel:
+
+  ```
+  (rule "Innenlagen schmal"
+    (layer inner)
+    (condition "A.NetClass == 'HS'")
+    (constraint track_width (min 0.1mm) (opt 0.15mm) (max 0.2mm)))
+  ```
+
+  Verlegt wird die empfohlene Breite (`opt`), ohne sie die Breite der
+  Netzklasse in den Grenzen `min` und `max`. Treffen mehrere Regeln zu, gilt
+  wie in KiCad die letzte der Datei. Ausgewertet werden Regeln, die höchstens
+  nach Lage (`outer`, `inner`, Name oder Muster) und Netzklasse
+  (`A.NetClass == '…'`, `!=`, `A.hasNetclass('…')`, verbunden mit `&&` und
+  `||`) unterscheiden. Andere Regeln zur Leiterbahnbreite nennt das Plugin
+  nach dem Routen und wendet sie nicht an. Die Datei liest es bei jedem
+  Routen neu: Regeln müssen in KiCad gespeichert sein.
 - Jedes Routen ist ein Undo-Schritt in KiCad.
 - Findet der Kern für eine Verbindung keinen Weg, bleibt das Verlegte stehen,
   und die Aktion nennt die offenen Verbindungen mit Bauteil und Pin.
