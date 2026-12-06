@@ -998,7 +998,8 @@ def test_tooltip_mit_den_bauteilen_des_netzes():
     (twice,) = signal_list.rows_from_status([{**status, "pads": [["SW1", "2"], ["SW1", "2"], ["SW1", "1"]]}])
     assert signal_list.component_tooltip(twice) == "SW1 (1, 2)"
     # SIG-026: von mehr als 20 Bauteilen die ersten 20 und die Zahl der übrigen.
-    many = [[f"C{i}", "1"] for i in range(1, 78)]
+    # Die Platine liefert sie in anderer Reihenfolge: Erst wird sortiert, dann gekürzt.
+    many = [[f"C{i}", "1"] for i in range(77, 0, -1)]
     (big,) = signal_list.rows_from_status([{**status, "pads": many}])
     lines = signal_list.component_tooltip(big).split("\n")
     assert lines[:2] == ["C1 (1)", "C2 (1)"] and lines[19] == "C20 (1)"

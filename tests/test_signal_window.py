@@ -966,7 +966,7 @@ def cell(win, name, col):
     return wx.Point(rect.x + rect.width // 2, rect.y + rect.height // 2)
 
 
-def test_tooltips_ueber_name_und_gerouteter_laenge(app, window):
+def test_tooltips_ueber_name_und_gerouteter_laenge(app, window, monkeypatch):
     """@relation(SIG-023, SIG-024, SIG-027, SIG-028, scope=function)"""
     window.Show()
     pump(app)
@@ -981,13 +981,30 @@ def test_tooltips_ueber_name_und_gerouteter_laenge(app, window):
         assert window.tooltip_at(cell(window, "GND", col)) == ""
     # Unter den Zeilen ist nichts.
     assert window.tooltip_at(wx.Point(60, window.list.GetSize().height - 5)) == ""
-    # Die Liste zeigt den Text an der Stelle des Mauszeigers.
-    window._update_tooltip(cell(window, "GND", NAME))
-    wait_for(app, lambda: window.list.GetToolTip() is not None)
-    assert window.list.GetToolTipText() == "R10 (1)\nU1 (3, 7)"
-    window._update_tooltip(cell(window, "GND", PROGRESS))
-    assert window.list.GetToolTip() is None
-    # SIG-027: Nach einer Änderung der Platine zeigt der Tooltip den neuen Stand.
+    # Die Liste zeigt den Text an der Stelle des Mauszeigers, sobald er sich bewegt.
+    pointer = {"at": cell(window, "GND", NAME)}
+    monkeypatch.setattr(wx, "GetMousePosition", lambda: window.list.ClientToScreen(pointer["at"]))
+
+    def move(name, col):
+        pointer["at"] = cell(window, name, col)
+        window.list.GetEventHandler().ProcessEvent(wx.MouseEvent(wx.wxEVT_MOTION))
+        pump(app)
+
+    def shown():
+        return window.list.GetToolTipText() if window.list.GetToolTip() else ""
+
+    move("GND", NAME)
+    wait_for(app, lambda: shown() == "R10 (1)\nU1 (3, 7)")
+    move("GND", PROGRESS)
+    assert shown() == ""
+    move("GND", ROUTED_LENGTH)
+    wait_for(app, lambda: shown() == "F.Cu: 2,00 mm")
+    # SIG-027: Nach einer Änderung der Platine zeigt der Tooltip den neuen
+    # Stand, auch wenn der Mauszeiger ruht.
     window.backend.nets[0] = {**window.backend.nets[0], "layers": [{"name": "B.Cu", "length": 2_000_000}]}
     window._worker.refresh()
-    wait_for(app, lambda: window.tooltip_at(cell(window, "GND", ROUTED_LENGTH)) == "B.Cu: 2,00 mm")
+    wait_for(app, lambda: shown() == "B.Cu: 2,00 mm")
+    assert window.tooltip_at(cell(window, "GND", ROUTED_LENGTH)) == "B.Cu: 2,00 mm"
+    # Verlässt der Mauszeiger die Liste, verschwindet der Tooltip.
+    window.list.GetEventHandler().ProcessEvent(wx.MouseEvent(wx.wxEVT_LEAVE_WINDOW))
+    assert shown() == ""
