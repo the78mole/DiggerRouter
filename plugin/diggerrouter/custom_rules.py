@@ -84,6 +84,12 @@ def _text(token) -> str | None:
     return token if isinstance(token, str) else None
 
 
+#: Die größte Breite, die das Plugin aus einer Regel übernimmt: 100 mm.
+MAX_WIDTH = 100_000_000
+
+#: Die Breite, mit der der Kern rechnet, wenn keine Netzklasse eine nennt.
+CORE_TRACK_WIDTH = 200_000
+
 _UNITS = {"mm": 1_000_000, "um": 1_000, "mil": 25_400, "in": 25_400_000}
 _LENGTH = re.compile(r"^([0-9]*\.?[0-9]+)\s*(mm|um|mil|in)$")
 
@@ -91,7 +97,11 @@ _LENGTH = re.compile(r"^([0-9]*\.?[0-9]+)\s*(mm|um|mil|in)$")
 def length(token) -> int | None:
     """Eine Länge wie ``0.15mm`` oder ``6mil`` in Nanometern."""
     match = _LENGTH.match((_text(token) or "").strip())
-    return round(float(match.group(1)) * _UNITS[match.group(2)]) if match else None
+    if not match:
+        return None
+    value = round(float(match.group(1)) * _UNITS[match.group(2)])
+    # Mehr ist keine Leiterbahn und brächte die Rechnung des Kerns durcheinander.
+    return value if value <= MAX_WIDTH else None
 
 
 @dataclass
@@ -133,14 +143,12 @@ class WidthRule:
 
         return any(all(holds(test) for test in group) for group in self.classes)
 
-    def width(self, class_width: int | None) -> int | None:
+    def width(self, class_width: int | None) -> int:
         """Die Breite, mit der der Kern unter dieser Regel verlegt: die
         empfohlene, sonst die der Netzklasse in den Grenzen der Regel."""
         if self.optimum is not None:
             return self.optimum
-        if class_width is None:
-            return self.minimum if self.minimum is not None else self.maximum
-        width = class_width
+        width = class_width if class_width else CORE_TRACK_WIDTH
         if self.minimum is not None:
             width = max(width, self.minimum)
         if self.maximum is not None:

@@ -89,6 +89,18 @@ def test_unbekannte_einheit_wird_genannt():
     """@relation(RK-040, scope=function)"""
     rules = custom_rules.read('(rule "Zoll" (constraint track_width (opt 5parsec)))')
     assert rules.widths == [] and rules.skipped == ["Zoll"]
+    # Eine Breite über 100 mm ist keine Leiterbahn.
+    huge = custom_rules.read('(rule "Riesig" (constraint track_width (opt 5000000mm)))')
+    assert huge.widths == [] and huge.skipped == ["Riesig"]
+
+
+def test_ohne_breite_der_klasse_gilt_die_des_kerns_in_den_grenzen():
+    """@relation(RK-040, scope=function)"""
+    rules = custom_rules.read(
+        '(rule a (layer "F.Cu") (constraint track_width (min 0.1mm)))'
+        '(rule b (layer "B.Cu") (constraint track_width (max 0.15mm)))'
+    )
+    assert custom_rules.layer_widths(rules, "Default", None, ["F.Cu", "B.Cu"]) == {"F.Cu": 200_000, "B.Cu": 150_000}
 
 
 class FakeProject:
