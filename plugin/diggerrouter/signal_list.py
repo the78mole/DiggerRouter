@@ -47,6 +47,13 @@ class Row:
     # @relation(SIG-020, scope=range_end)
     #: Zahl der gesperrten Leiterbahnen und Vias.
     locked: int = 0
+    #: Die Endpunkte als Paare aus Bauteil und Nummer des Pads (SIG-025).
+    # @relation(SIG-025, scope=line)
+    pads: tuple[tuple[str, str], ...] = ()
+    #: Lagen mit Leiterbahnen des Netzes und deren Länge in Nanometern, in
+    #: der Reihenfolge des Lagenaufbaus (SIG-029).
+    # @relation(SIG-029, scope=line)
+    layers: tuple[tuple[str, int], ...] = ()
 
     @property
     def progress_label(self) -> str:
@@ -98,6 +105,8 @@ def rows_from_status(nets: Iterable[dict]) -> list[Row]:
             tracks=net.get("tracks", 0),
             vias=net.get("vias", 0),
             locked=net.get("locked", 0),
+            pads=tuple((pad[0], pad[1]) for pad in net.get("pads", ())),
+            layers=tuple((layer["name"], layer["length"]) for layer in net.get("layers", ())),
         )
         for net in nets
     ]
@@ -157,6 +166,47 @@ def matches(row: Row, text: str) -> bool:
 def format_length(nanometers: int) -> str:
     """Länge in Millimetern mit zwei Nachkommastellen, zum Beispiel ``12,35``."""
     return f"{nanometers / 1_000_000:.2f}".replace(".", ",")
+
+
+#: So viele Bauteile nennt der Tooltip höchstens (SIG-026).
+# @relation(SIG-026, scope=line)
+TOOLTIP_COMPONENTS = 20
+
+
+def component_tooltip(row: Row) -> str:
+    """Die Bauteile des Netzes mit den Nummern ihrer Pads, eines je Zeile (SIG-025).
+
+    Jedes Bauteil steht einmal da, zum Beispiel ``U1 (3, 7)``, und jede
+    Nummer je Bauteil einmal, auch wenn mehrere Pads sie tragen. Bauteile und
+    Pads sind nach ihrem Namen sortiert, Zahlen darin nach ihrem Wert. Von
+    mehr als 20 Bauteilen stehen die ersten 20 da und darunter die Zahl der
+    übrigen (SIG-026). Ohne Endpunkt ist der Text leer.
+
+    @relation(SIG-023, SIG-025, SIG-026, scope=function)
+    """
+    parts: dict[str, list[str]] = {}
+    for component, number in row.pads:
+        parts.setdefault(component, []).append(number)
+    lines = [
+        f"{component or '?'} ({', '.join(sorted(set(parts[component]), key=name_key))})"
+        for component in sorted(parts, key=name_key)
+    ]
+    rest = len(lines) - TOOLTIP_COMPONENTS
+    if rest > 0:
+        lines = [*lines[:TOOLTIP_COMPONENTS], f"… und {rest} weitere"]
+    return "\n".join(lines)
+
+
+def layer_tooltip(row: Row) -> str:
+    """Die Lagen mit Leiterbahnen des Netzes und deren Länge, eine je Zeile (SIG-029).
+
+    Zum Beispiel ``F.Cu: 12,40 mm``, in der Reihenfolge des Lagenaufbaus. Die
+    Längen ergeben zusammen die geroutete Länge der Zeile. Ohne Leiterbahn
+    ist der Text leer: Dann erscheint kein Tooltip.
+
+    @relation(SIG-028, SIG-029, scope=function)
+    """
+    return "\n".join(f"{name}: {format_length(length)} mm" for name, length in row.layers)
 
 
 def summary(rows: Iterable[Row]) -> str:

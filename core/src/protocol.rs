@@ -12,6 +12,16 @@
 //! {"schema": 1, "ok": false, "error": {"code": "...", "message": "..."}}
 //! ```
 //!
+//! `status` nennt je Netz neben dem Routing-Stand die Endpunkte als Paare
+//! aus Bauteil und Nummer des Pads und die Länge der Leiterbahnen je Lage
+//! in Nanometern, in der Reihenfolge des Lagenaufbaus:
+//!
+//! ```json
+//! {"name": "GND", "endpoints": 3, "connected": 2, "routed_length": 12400000,
+//!  "pads": [["R1", "2"], ["U1", "3"], ["U1", "7"]],
+//!  "layers": [{"name": "F.Cu", "length": 10000000}, {"name": "B.Cu", "length": 2400000}]}
+//! ```
+//!
 //! Weitere Einstellungen des Laufs, alle mit Vorgabe:
 //!
 //! ```json
@@ -111,8 +121,9 @@ use std::sync::atomic::AtomicBool;
 /// eigenen Kosten und die Kosten für das Auflösen von Netzen mit Vorrang,
 /// ab 9 die Anschlussart der Pads an Kupferflächen und Schleifen über
 /// Kupferflächen je Netzklasse, ab 10 die Ausweichstrategien, ab
-/// 11 die Regelverletzungen, die die Platine schon enthält.
-pub const PROTOCOL: u32 = 11;
+/// 11 die Regelverletzungen, die die Platine schon enthält, ab 12 nennt
+/// `status` je Netz die Endpunkte (`pads`) und die Länge je Lage (`layers`).
+pub const PROTOCOL: u32 = 12;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {
