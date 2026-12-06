@@ -1,4 +1,6 @@
-//! Routing-Stand je Netz (RTE-010 bis RTE-014, SIG-019, SIG-020).
+//! Routing-Stand je Netz (RTE-010 bis RTE-014, SIG-019, SIG-020), dazu die
+//! Endpunkte und die Länge je Lage für die Tooltips der Signalliste
+//! (SIG-025, SIG-029).
 //!
 //! @relation(RTE-010, RTE-011, RTE-012, RTE-013, RTE-014, SIG-019, SIG-020, scope=file)
 
@@ -42,10 +44,28 @@ pub struct NetStatus {
     pub vias: usize,
     /// Gesperrte Leiterbahnen und Vias, für die Rückfrage vor dem Auflösen.
     pub locked: usize,
+    /// Die Endpunkte des Netzes als Paare aus Bauteil und Nummer des Pads,
+    /// sortiert (SIG-025).
+    ///
+    /// @relation(SIG-025, scope=function)
+    pub pads: Vec<(String, String)>,
+    /// Die Länge der Leiterbahnen je Lage in Nanometern, in der Reihenfolge
+    /// des Lagenaufbaus. Lagen ohne Leiterbahn des Netzes fehlen. Die Summe
+    /// ist `routed_length` (SIG-029).
+    ///
+    /// @relation(SIG-029, scope=function)
+    pub layers: Vec<LayerLength>,
     /// Die Gruppen verbundener Endpunkte als IDs der Pads. Nur auf Wunsch
     /// (`detail`) und nur für Netze, die nicht vollständig geroutet sind.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub islands: Option<Vec<Vec<String>>>,
+}
+
+/// Die Länge der Leiterbahnen eines Netzes auf einer Lage.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct LayerLength {
+    pub name: String,
+    pub length: i64,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -86,7 +106,9 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
     let mut endpoint_positions = Vec::new();
     let mut groups_with_track: BTreeSet<usize> = BTreeSet::new();
     let (mut tracks, mut vias, mut locked) = (0, 0, 0);
-    let mut routed_length = 0.0;
+    let mut pads = Vec::new();
+    // Länge je Lage, nach der Stelle der Lage im Lagenaufbau.
+    let mut layer_lengths: BTreeMap<(usize, &str), f64> = BTreeMap::new();
 
     for (item, &group) in copper.items.iter().zip(&copper.group) {
         match item.source {
@@ -98,11 +120,18 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
                         .or_default()
                         .push(pad.id.clone());
                     endpoint_positions.push(pad.position);
+                    pads.push((pad.component.clone(), pad.number.clone()));
                 }
             }
             Source::Track(i) => {
                 tracks += 1;
-                routed_length += item.length;
+                let name = board.tracks[i].layer.as_str();
+                let place = board
+                    .layers
+                    .iter()
+                    .position(|l| l.name == name)
+                    .unwrap_or(usize::MAX);
+                *layer_lengths.entry((place, name)).or_default() += item.length;
                 locked += board.tracks[i].locked as usize;
                 groups_with_track.insert(group);
             }
@@ -149,6 +178,17 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
         islands.sort();
         islands
     });
+    // Die Reihenfolge der Platine darf das Ergebnis nicht ändern (RK-075).
+    pads.sort();
+    // Gerundet wird je Lage: So ergeben die Lagen zusammen genau die
+    // geroutete Länge.
+    let layers: Vec<LayerLength> = layer_lengths
+        .into_iter()
+        .map(|((_, name), length)| LayerLength {
+            name: name.to_string(),
+            length: length.round() as i64,
+        })
+        .collect();
     Some(NetStatus {
         name: name.to_string(),
         endpoints,
@@ -156,10 +196,12 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
         groups,
         state,
         min_length: spanning_tree_length(&endpoint_positions).round() as i64,
-        routed_length: routed_length.round() as i64,
+        routed_length: layers.iter().map(|l| l.length).sum(),
         tracks,
         vias,
         locked,
+        pads,
+        layers,
         islands,
     })
 }

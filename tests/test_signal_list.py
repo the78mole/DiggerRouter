@@ -975,3 +975,61 @@ def test_hinweis_auf_vorhandene_regelverletzungen():
     # Ohne verlangten Abstand berührt sich das Kupfer: ein Kurzschluss.
     short = actions.violation_hint(actions.RouteResult(existing_violations=[{**violation, "clearance": 0}]))
     assert "auf F.Cu, das Kupfer berührt sich" in short
+
+
+def test_tooltip_mit_den_bauteilen_des_netzes():
+    """@relation(SIG-023, SIG-025, SIG-026, scope=function)"""
+    status = {
+        "name": "GND",
+        "endpoints": 5,
+        "connected": 0,
+        "state": "unrouted",
+        "min_length": 1,
+        "routed_length": 0,
+        "pads": [["U1", "7"], ["R10", "1"], ["U1", "10"], ["R2", "2"], ["U1", "3"]],
+    }
+    (row,) = signal_list.rows_from_status([status])
+    # SIG-025: jedes Bauteil einmal, mit den Nummern seiner Pads, Zahlen nach ihrem Wert.
+    assert signal_list.component_tooltip(row) == "R2 (2)\nR10 (1)\nU1 (3, 7, 10)"
+    # Pads mit Buchstaben (BGA) und ein Pad ohne Bauteil.
+    (bga,) = signal_list.rows_from_status([{**status, "pads": [["U2", "B10"], ["U2", "A2"], ["U2", "B2"], ["", "1"]]}])
+    assert signal_list.component_tooltip(bga) == "? (1)\nU2 (A2, B2, B10)"
+    # Tragen zwei Pads eines Bauteils dieselbe Nummer, steht sie einmal da.
+    (twice,) = signal_list.rows_from_status([{**status, "pads": [["SW1", "2"], ["SW1", "2"], ["SW1", "1"]]}])
+    assert signal_list.component_tooltip(twice) == "SW1 (1, 2)"
+    # SIG-026: von mehr als 20 Bauteilen die ersten 20 und die Zahl der übrigen.
+    # Die Platine liefert sie in anderer Reihenfolge: Erst wird sortiert, dann gekürzt.
+    many = [[f"C{i}", "1"] for i in range(77, 0, -1)]
+    (big,) = signal_list.rows_from_status([{**status, "pads": many}])
+    lines = signal_list.component_tooltip(big).split("\n")
+    assert lines[:2] == ["C1 (1)", "C2 (1)"] and lines[19] == "C20 (1)"
+    assert lines[20:] == ["… und 57 weitere"]
+    (exact,) = signal_list.rows_from_status([{**status, "pads": many[:20]}])
+    assert len(signal_list.component_tooltip(exact).split("\n")) == 20
+    # Ein älterer Stand ohne die Angabe ergibt keinen Tooltip.
+    (old,) = signal_list.rows_from_status([{k: v for k, v in status.items() if k != "pads"}])
+    assert signal_list.component_tooltip(old) == ""
+
+
+def test_tooltip_mit_den_lagen_des_netzes():
+    """@relation(SIG-028, SIG-029, scope=function)"""
+    status = {
+        "name": "GND",
+        "endpoints": 2,
+        "connected": 2,
+        "state": "routed",
+        "min_length": 1,
+        "routed_length": 16_150_000,
+        "layers": [
+            {"name": "F.Cu", "length": 12_400_000},
+            {"name": "In2.Cu", "length": 3_050_000},
+            {"name": "B.Cu", "length": 700_000},
+        ],
+    }
+    (row,) = signal_list.rows_from_status([status])
+    # SIG-029: Name der Lage und Länge, in der Reihenfolge des Lagenaufbaus.
+    assert signal_list.layer_tooltip(row) == "F.Cu: 12,40 mm\nIn2.Cu: 3,05 mm\nB.Cu: 0,70 mm"
+    assert sum(length for _, length in row.layers) == row.routed_length
+    # Ohne Leiterbahn gibt es keinen Tooltip.
+    (empty,) = signal_list.rows_from_status([{**status, "layers": [], "routed_length": 0}])
+    assert signal_list.layer_tooltip(empty) == ""

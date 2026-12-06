@@ -219,7 +219,7 @@ Der Nutzer kennt dieses Verhalten vom DRC-Fenster in KiCad.
 [REQUIREMENT]
 MID: 7afbcac3625d43ddbea77a9ce8b4a538
 UID: UR-021
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Bauteile eines Netzes sehen
 STATEMENT: >>>
@@ -232,7 +232,7 @@ Der Name eines Netzes sagt oft nicht, wohin es führt. Mit den Bauteilen erkennt
 [REQUIREMENT]
 MID: 8f18a333fe004bfeb9a9a9a88539e1d4
 UID: UR-022
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Lagen eines Netzes sehen
 STATEMENT: >>>

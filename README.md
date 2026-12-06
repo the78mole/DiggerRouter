@@ -122,6 +122,13 @@ und fragt die Platine laufend neu ab.
   minimale Länge (minimaler Spannbaum) und geroutete Länge.
 - Sortieren über die Spaltenköpfe nach Name oder Vollständigkeit, Suchfeld
   für den Namen. Netze mit nur einem Endpunkt sind ausgegraut.
+- Steht der Mauszeiger über dem Namen eines Netzes, nennt ein Tooltip seine
+  Bauteile mit den Nummern der Pads, zum Beispiel `U1 (3, 7)`, bei mehr als
+  20 Bauteilen die ersten 20 und die Zahl der übrigen. Über der gerouteten
+  Länge nennt er die Lagen mit Leiterbahnen des Netzes und die Länge je Lage,
+  von oben nach unten. Die Bauteile liest das Plugin von der Platine.
+
+  ![Tooltips der Signalliste](docs/signalliste-tooltips.png)
 - "auflösen" löscht alle Leiterbahnen und Vias eines Netzes oder der
   markierten Netze. Vor gesperrten Elementen fragt das Fenster nach. Jedes
   Auflösen ist ein Undo-Schritt in KiCad.

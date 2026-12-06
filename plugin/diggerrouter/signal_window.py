@@ -558,6 +558,9 @@ class SignalListWindow(wx.Frame):
         self._add_columns()
         self.list.Bind(dv.EVT_DATAVIEW_COLUMN_HEADER_CLICK, self._on_header_click)
         self.list.Bind(dv.EVT_DATAVIEW_ITEM_CONTEXT_MENU, self._on_context_menu)
+        self.list.Bind(wx.EVT_MOTION, self._on_list_motion)
+        self.list.Bind(wx.EVT_LEAVE_WINDOW, self._on_list_motion)
+        self._tooltip = ""
         self._show_sort()
 
         self.select_all = wx.Button(panel, label="alle auswählen")
@@ -690,6 +693,58 @@ class SignalListWindow(wx.Frame):
     def _refresh_list(self) -> None:
         self.model.refresh()
         self._update_buttons()
+        self._update_tooltip()
+
+    # -- Tooltips -------------------------------------------------------
+
+    def tooltip_at(self, point: wx.Point) -> str:
+        """Der Text des Tooltips an einer Stelle der Liste, leer ohne Tooltip.
+
+        Über dem Namen des Netzes stehen seine Bauteile (SIG-023), über der
+        gerouteten Länge die Lagen seiner Leiterbahnen (SIG-028). Über den
+        anderen Spalten gibt es keinen Tooltip (SIG-024). Der Text stammt aus
+        derselben Zeile, die die Liste zeigt (SIG-027).
+
+        @relation(SIG-023, SIG-024, SIG-027, SIG-028, scope=function)
+        """
+        item, column = self.list.HitTest(point)
+        if column is None or not item.IsOk():
+            return ""
+        row = self.model.row(self.model.GetRow(item))
+        if row is None:
+            return ""
+        col = column.GetModelColumn()
+        if col == NAME:
+            return signal_list.component_tooltip(row)
+        if col == ROUTED_LENGTH:
+            return signal_list.layer_tooltip(row)
+        return ""
+
+    def _on_list_motion(self, event: wx.MouseEvent) -> None:
+        event.Skip()
+        self._update_tooltip(leaving=event.Leaving())
+
+    def _update_tooltip(self, point: wx.Point | None = None, leaving: bool = False) -> None:
+        """Zeigt den Tooltip zur Stelle des Mauszeigers.
+
+        Die Stelle kommt vom Bildschirm und nicht aus dem Ereignis: Dessen
+        Koordinaten zählen je nach Plattform mit oder ohne Spaltenkopf.
+        """
+        if point is None:
+            point = self.list.ScreenToClient(wx.GetMousePosition())
+        text = "" if leaving else self.tooltip_at(point)
+        if text == self._tooltip:
+            return
+        self._tooltip = text
+        # Erst weg, im nächsten Durchlauf neu: Sonst bliebe der Tooltip einer
+        # anderen Zeile mit neuem Text an seiner alten Stelle stehen.
+        self.list.UnsetToolTip()
+        if text:
+            wx.CallAfter(self._arm_tooltip, text)
+
+    def _arm_tooltip(self, text: str) -> None:
+        if self and text == self._tooltip:
+            self.list.SetToolTip(text)
 
     def _on_search(self, event: wx.CommandEvent) -> None:
         if self.table.set_search(self.search.GetValue()):
@@ -730,6 +785,7 @@ class SignalListWindow(wx.Frame):
             self.table.clear_checked()
         self.table.set_rows(rows)
         self.model.refresh()
+        self._update_tooltip()
         self.status.SetLabel(signal_list.summary(rows))
         self._update_buttons()
         self._timer.StartOnce(max(MIN_POLL_MS, round(duration * 1000 * POLL_FACTOR)))

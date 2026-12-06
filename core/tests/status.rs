@@ -468,3 +468,40 @@ fn anschlussart_des_pads_an_die_kupferflaeche() {
     // Die Angabe am Pad geht vor.
     assert_eq!(connected(json!("thermal"), json!("none")), (3, 3));
 }
+
+/// @relation(SIG-025, SIG-029, scope=function)
+#[test]
+fn endpunkte_und_laenge_je_lage() {
+    // SIG-025: Endpunkte mit Bauteil und Nummer, ohne Pads mit No-Connect.
+    // SIG-029: Länge je Lage in der Reihenfolge des Lagenaufbaus, Lagen ohne
+    // Leiterbahn fehlen, die Summe ist die geroutete Länge.
+    let part = |id: &str, component: &str, number: &str, x: i64| {
+        let mut p = pad(id, "N", x, 0, "F.Cu");
+        p["component"] = json!(component);
+        p["number"] = json!(number);
+        p
+    };
+    let mut unused = part("p4", "U1", "9", 40 * MM);
+    unused["no_connect"] = json!(true);
+    let board = json!({
+        "layers": [{"name": "F.Cu"}, {"name": "In1.Cu"}, {"name": "B.Cu"}],
+        "pads": [part("p1", "U1", "7", 0), part("p2", "R10", "1", 10 * MM),
+                 part("p3", "U1", "3", 20 * MM), unused],
+        "tracks": [
+            track("t1", "N", "B.Cu", (0, 0), (3 * MM, 4 * MM)),
+            track("t2", "N", "F.Cu", (0, 0), (10 * MM, 0)),
+            track("t3", "N", "F.Cu", (10 * MM, 0), (10 * MM, 1_500_000)),
+        ],
+    });
+    let result = status(board);
+    let n = net(&result, "N");
+    assert_eq!(n["pads"], json!([["R10", "1"], ["U1", "3"], ["U1", "7"]]));
+    assert_eq!(
+        n["layers"],
+        json!([{"name": "F.Cu", "length": 11_500_000}, {"name": "B.Cu", "length": 5 * MM}])
+    );
+    assert_eq!(n["routed_length"], 16_500_000);
+    // Ohne Leiterbahn gibt es keine Lage.
+    let none = status(json!({"pads": four_pads()}));
+    assert_eq!(net(&none, "N")["layers"], json!([]));
+}

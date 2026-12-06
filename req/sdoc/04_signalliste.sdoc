@@ -293,7 +293,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: a1a2848042604e1da499d472533f5b2b
 UID: SIG-023
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Tooltip mit den Bauteilen des Netzes
 STATEMENT: >>>
@@ -306,7 +306,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 1ad87dab9ea54f819d3c96c9dea8758a
 UID: SIG-024
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Tooltip nur über dem Namen
 STATEMENT: >>>
@@ -319,7 +319,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: a0cbd28c6f454a489039663e9f1c3c3d
 UID: SIG-025
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Inhalt des Tooltips
 STATEMENT: >>>
@@ -338,7 +338,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: da26229a70d84b5982e224155dbffdd5
 UID: SIG-026
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Tooltip bei vielen Bauteilen
 STATEMENT: >>>
@@ -354,7 +354,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: ff1c7c503eb5451db732c842a6b99d12
 UID: SIG-027
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Tooltip folgt der Platine
 STATEMENT: >>>
@@ -369,7 +369,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: bd3ee80b557d46acb2b2d11a48780bca
 UID: SIG-028
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Tooltip mit den Lagen des Netzes
 STATEMENT: >>>
@@ -382,7 +382,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 8451547fde8e4c75aca49ce221546eec
 UID: SIG-029
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Inhalt des Tooltips mit den Lagen
 STATEMENT: >>>
