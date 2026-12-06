@@ -109,6 +109,12 @@ class RouteResult:
     #: (RK-034): ``net``, ``zone``, ``layer`` und ``pads``.
     # @relation(RK-034, scope=line)
     cut_zones: list[dict] = field(default_factory=list)
+    #: Abstandsverletzungen, die die Platine schon vor dem Routen enthielt
+    #: (RK-074): ``kind`` (``clearance`` oder ``edge``), ``a`` und ``b`` mit
+    #: ``kind``, ``id`` und ``net``, dazu ``layer`` und ``clearance``. Beim
+    #: Platinenrand fehlt ``b``.
+    # @relation(RK-074, scope=line)
+    existing_violations: list[dict] = field(default_factory=list)
     #: Warum der Lauf geendet hat (RK-070): ``complete``, ``passes``,
     #: ``stagnation``, ``time_limit`` oder ``cancelled``.
     # @relation(RK-070, scope=line)
@@ -477,6 +483,7 @@ def route(
     result.vias = len(solved["vias"])
     result.crossed_zones = list(solved.get("crossed_zones", []))
     result.cut_zones = list(solved.get("cut_zones", []))
+    result.existing_violations = list(solved.get("existing_violations", []))
     result.locked_in_way = len(solved.get("locked_in_way", []))
     if result.tracks + result.vias == 0:
         return result
@@ -607,7 +614,7 @@ def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
 
     @relation(RTE-040, scope=function)
     """
-    cut = cut_hint(result, display)
+    cut = "\n\n".join(part for part in (cut_hint(result, display), violation_hint(result, display)) if part)
     if not result.crossed_zones:
         return cut
     names = ", ".join(display(name) for name in result.crossed_zones[:5])
@@ -641,6 +648,55 @@ def cut_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
     return (
         "Achtung: Nach dem Füllen zerfällt eine Kupferfläche. "
         "Diese Pads hängen dann nicht mehr am Hauptteil ihrer Fläche, bitte prüfen:\n" + "\n".join(lines)
+    )
+
+
+def _mm(nm: int) -> str:
+    return f"{nm / 1_000_000:g}".replace(".", ",")
+
+
+_COPPER_KINDS = {"pad": "Pad", "track": "Leiterbahn", "via": "Via", "graphic": "Grafik"}
+
+
+def violation_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
+    """Hinweis auf Abstandsverletzungen, die schon vor dem Routen da waren (RK-074).
+
+    Sie sind kein Fehler des Routens: Neues Kupfer hält auch zu diesen
+    Stellen den Abstand.
+
+    @relation(RK-074, scope=function)
+    """
+    found = result.existing_violations
+    if not found:
+        return ""
+
+    def name(copper: dict) -> str:
+        kind = _COPPER_KINDS.get(copper.get("kind", ""), "Kupfer")
+        # Nur ein Pad hat einen Namen, den der Nutzer kennt.
+        own = f" {copper['id']}" if copper.get("kind") == "pad" else ""
+        return f"{kind}{own} ({display(copper.get('net', ''))})"
+
+    # Mehrere Stücke einer Leiterbahn am selben Pad lesen sich gleich: Jede
+    # Zeile steht einmal.
+    def other(violation: dict) -> str:
+        return name(violation["b"]) if violation.get("b") else "Platinenrand"
+
+    # Ohne verlangten Abstand (im differentiellen Paar) ist es ein Kurzschluss.
+    def need(violation: dict) -> str:
+        gap = violation["clearance"]
+        return f"verlangt sind {_mm(gap)} mm" if gap > 0 else "das Kupfer berührt sich"
+
+    texts = dict.fromkeys(f"{name(v['a'])} und {other(v)} auf {v['layer']}, {need(v)}" for v in found)
+    lines = list(texts)[:5]
+    if len(texts) > 5:
+        lines.append("…")
+    count = (
+        "1 Stelle, an der" if len(found) == 1 else f"{len(found)} Stellen, an denen"
+    )
+    return (
+        f"Die Platine enthielt schon vor dem Routen {count} Kupfer den Abstand "
+        "zu einem anderen Netz oder zum Platinenrand nicht einhält. "
+        "Das Routen hat daran nichts geändert und keine weitere hinzugefügt:\n" + "\n".join(lines)
     )
 
 

@@ -61,6 +61,21 @@
 //! hat. Waren sie nicht gewählt, stehen ihre Meldungen in `nets` hinter
 //! denen der gewählten Netze.
 //!
+//! `existing_violations` nennt die Stellen, an denen Kupfer schon vor dem
+//! Routen den Abstand zu einem anderen Netz (`clearance`) oder zum
+//! Platinenrand (`edge`, ohne `b`) nicht einhielt (RK-074):
+//!
+//! ```json
+//! {"kind": "clearance", "a": {"kind": "pad", "id": "R1.1", "net": "A"},
+//!  "b": {"kind": "track", "id": "<ID>", "net": "B"},
+//!  "layer": "F.Cu", "clearance": 200000}
+//! ```
+//!
+//! Das Kupfer ist `pad`, `track`, `via` oder `graphic`. Kupferflächen und
+//! Kupfer ohne Netz zählen nicht mit. `clearance` ist der verlangte Abstand,
+//! 0 bei Kupfer eines differentiellen Paars, das sich berührt. Diese Stellen
+//! sind keine Fehler des Laufs.
+//!
 //! Während des Routens meldet der Kern vor der Antwort seinen Stand, je
 //! Meldung eine Zeile:
 //!
@@ -78,7 +93,7 @@
 //! Routen ab (RTE-041). Der Kern antwortet dann mit dem erreichten Stand.
 //!
 //! @relation(RK-033, RK-056, RK-057, RTE-030, RTE-031, RTE-032, RTE-034, scope=file)
-//! @relation(RK-054, RK-055, RTE-035, RTE-041, RK-059, scope=file)
+//! @relation(RK-054, RK-055, RTE-035, RTE-041, RK-059, RK-074, scope=file)
 
 use crate::model::{Board, SCHEMA};
 use crate::route;
@@ -95,8 +110,9 @@ use std::sync::atomic::AtomicBool;
 /// Eingriffstiefe mit der Stufe "schieben", ab 7 die Stufe "auflösen", ab 8 die Via-Typen mit
 /// eigenen Kosten und die Kosten für das Auflösen von Netzen mit Vorrang,
 /// ab 9 die Anschlussart der Pads an Kupferflächen und Schleifen über
-/// Kupferflächen je Netzklasse, ab 10 die Ausweichstrategien.
-pub const PROTOCOL: u32 = 10;
+/// Kupferflächen je Netzklasse, ab 10 die Ausweichstrategien, ab
+/// 11 die Regelverletzungen, die die Platine schon enthält.
+pub const PROTOCOL: u32 = 11;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {
