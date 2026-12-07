@@ -817,17 +817,20 @@ const ACROSS: u64 = 200;
 const SLANTED: u64 = 150;
 
 /// Ein Anteil an den Kosten der Wegsuche (ARCH-012). Die Anteile wirken
-/// als Faktoren in Prozent: 100 ändert nichts, 0 sperrt. Ein neuer Anteil
+/// als Faktoren in Prozent: 100 ändert nichts. Ein neuer Anteil
 /// kommt in die Liste von `cost_terms`, ohne dass sich die anderen ändern.
 ///
 /// @relation(ARCH-012, ARCH-009, scope=function)
 trait CostTerm {
-    /// Faktor für einen Schritt auf der Lage in Richtung `(dx, dy)`.
+    /// Faktor für einen Schritt auf der Lage in Richtung `(dx, dy)`. 0
+    /// sperrt die Lage für Leiterbahnen.
     fn track(&self, _layer: usize, _dir: (i64, i64)) -> u64 {
         100
     }
 
-    /// Faktor für ein Via des Typs, in der Reihenfolge von `ViaKind`.
+    /// Faktor für ein Via des Typs, in der Reihenfolge von `ViaKind`. Ein
+    /// Faktor sperrt keinen Typ: Welche Typen erlaubt sind, legen die
+    /// Einstellungen fest (RK-021).
     fn via(&self, _kind: usize) -> u64 {
         100
     }
@@ -6186,7 +6189,12 @@ fn route_once<'a>(
     // Reihenfolge der Liste.
     let mut order: Vec<&dyn Stage> = stages.iter().map(|stage| stage.as_ref()).collect();
     order.sort_by_key(|stage| stage.phase());
+    let mut prepared = false;
     for stage in order {
+        if !prepared && stage.phase() > Phase::Prepare {
+            run.snapshot();
+            prepared = true;
+        }
         stage.run(&mut run)?;
     }
     Ok(run.router.result)
@@ -6212,6 +6220,20 @@ struct Run<'a> {
     /// Warum die Wegsuche geendet hat, solange nicht alles verbunden ist.
     end: Option<End>,
     progress: &'a mut dyn FnMut(&Progress),
+}
+
+impl Run<'_> {
+    /// Hält nach der Vorbereitung fest, womit die Wegsuche beginnt: den
+    /// Stand jedes Netzes und die Zahl der Netze. Erst nach allen Stufen
+    /// der Vorbereitung, damit auch eine neue Stufe dort noch etwas ändern
+    /// kann.
+    fn snapshot(&mut self) {
+        for job in &mut self.jobs {
+            job.base = job.parts.clone();
+        }
+        self.total = self.jobs.iter().filter(|job| !job.excluded).count();
+        self.asked = self.jobs.len();
+    }
 }
 
 /// Abschnitt des Ablaufs, zu dem eine Stufe gehört (ARCH-012). Die Stufen
@@ -6256,8 +6278,7 @@ fn default_stages() -> Vec<Box<dyn Stage>> {
     ]
 }
 
-/// Vorbereitung: Stummel vor den Pads, die sie brauchen (RK-011, RK-012),
-/// und der Stand jedes Netzes vor dem Lauf.
+/// Vorbereitung: Stummel vor den Pads, die sie brauchen (RK-011, RK-012).
 struct Stubs;
 
 impl Stage for Stubs {
@@ -6267,19 +6288,8 @@ impl Stage for Stubs {
 
     fn run(&self, run: &mut Run) -> Result<(), ModelError> {
         let board = run.board;
-        let Run {
-            router,
-            jobs,
-            total,
-            asked,
-            ..
-        } = run;
+        let Run { router, jobs, .. } = run;
         router.stubs(jobs, board.rules.min_track_width);
-        for job in jobs.iter_mut() {
-            job.base = job.parts.clone();
-        }
-        *total = jobs.iter().filter(|job| !job.excluded).count();
-        *asked = jobs.len();
         Ok(())
     }
 }
