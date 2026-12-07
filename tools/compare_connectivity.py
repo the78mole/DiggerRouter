@@ -15,6 +15,8 @@ Kopie verwenden und danach nicht speichern.
 
 Für die laufende Plattform muss ein Kern vorhanden sein, zum Beispiel über
 ``DIGGERROUTER_CORE=target/release/digger-core``.
+
+@relation(RTE-011, RTE-012, scope=file)
 """
 
 from __future__ import annotations

@@ -273,7 +273,10 @@ def progress_text(event: dict, display: Callable[[str], str] = str) -> str:
 
 
 class BoardChanged(Exception):
-    """Die Platine ist nicht mehr die, für die die Aktion gedacht war."""
+    """Die Platine ist nicht mehr die, für die die Aktion gedacht war.
+
+    @relation(RTE-043, scope=class)
+    """
 
 
 #: Routing-Stände, bei denen es für "routen" etwas zu tun gibt.

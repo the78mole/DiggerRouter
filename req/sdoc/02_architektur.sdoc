@@ -218,6 +218,119 @@ RELATIONS:
   VALUE: UR-019
 
 [REQUIREMENT]
+MID: f83df438f05a4428a7fabb3dd56f297a
+UID: ARCH-014
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Routing-Kern als eigenständiges Programm
+STATEMENT: >>>
+Der Routing-Kern muss ein eigenständiges Programm sein, das KiCad nicht kennt. Das Plugin muss ihm die Platine und die Aufgabe als JSON übergeben und das Ergebnis als JSON zurückbekommen.
+<<<
+RATIONALE: >>>
+Der Kern lässt sich so ohne KiCad bauen und testen. Der Plugin-Manager von KiCad kennt nur das Betriebssystem und keine Prozessorarchitektur, deshalb ist der Kern kein Python-Modul, das zur Python-Version passen müsste.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+
+[REQUIREMENT]
+MID: 57413eb7fd6a400fac76b6445066664c
+UID: ARCH-015
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Routing-Kern für die laufende Plattform
+STATEMENT: >>>
+Das Plugin muss den Routing-Kern für Linux (x86_64 und aarch64), Windows (x86_64) und macOS (Intel und Apple Silicon) enthalten und beim Start den Kern der laufenden Plattform wählen. Fehlt dieser Kern, muss das Plugin melden, für welche Plattform es keinen gefunden hat.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-032
+- TYPE: Parent
+  VALUE: UR-011
+
+[REQUIREMENT]
+MID: 0a395af13b4d4600984ab66ec81b48c1
+UID: ARCH-016
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Plugin und Routing-Kern passen zusammen
+STATEMENT: >>>
+Das Plugin muss vor dem Routen prüfen, ob der Routing-Kern den Stand des Ablaufs kennt, den das Plugin braucht. Einen älteren Kern muss es mit einer Meldung ablehnen, die zur neuen Installation des Plugins auffordert.
+<<<
+RATIONALE: >>>
+Ein älterer Kern würde neuere Einstellungen stillschweigend übergehen.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-011
+
+[REQUIREMENT]
+MID: b7c9b87a484a47b78c98bfcab6365fe0
+UID: ARCH-017
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Fenster mit wxPython
+STATEMENT: >>>
+Die Fenster des Plugins müssen wxPython verwenden.
+<<<
+RATIONALE: >>>
+Die Fenster sehen damit aus wie die von KiCad.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 ergänzt. Die Entscheidung für wxPython statt PySide6 stammt vom 03.12.2026.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+
+[REQUIREMENT]
+MID: 6aa27daeb95c4a3eac380a2be0e263fa
+UID: ARCH-018
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Hinweis bei fehlendem wxPython
+STATEMENT: >>>
+Lässt sich wxPython nicht laden, muss das Plugin statt eines Fensters melden, welches Python es verwendet, welcher Fehler aufgetreten ist und wie der Nutzer ihn behebt. Unter Linux muss die Meldung das wxPython der Distribution nennen.
+<<<
+RATIONALE: >>>
+Für Linux gibt es wxPython nicht als fertiges Paket auf PyPI. Das Plugin nutzt dort das wxPython der Distribution, das nur sichtbar ist, wenn KiCad das Python der Distribution verwendet.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-011
+
+[REQUIREMENT]
+MID: 016d76511c874b3aaef2b3fe40f969b6
+UID: ARCH-019
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Kupfer der Platine vollständig übergeben
+STATEMENT: >>>
+Das Plugin muss dem Routing-Kern alles Kupfer der Platine nennen: Pads, Leiterbahnen, Vias, Kupferflächen mit ihren Aussparungen sowie Grafik und Text auf Kupferlagen. Bögen muss es durch Sehnen annähern, die höchstens 1 µm vom Bogen abweichen.
+<<<
+RATIONALE: >>>
+Kupfer, das der Kern nicht kennt, kann er weder als Hindernis beachten noch als Verbindung zählen.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-009
+
+[REQUIREMENT]
 MID: 9bb5ca2a17b840b5a94489fe2202c550
 UID: ARCH-013
 STATUS: Vorschlag

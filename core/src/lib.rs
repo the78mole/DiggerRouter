@@ -13,6 +13,8 @@
 //! - [`route`]: Wegsuche ohne Raster für neue Leiterbahnen und Vias,
 //! - [`violations`]: Regelverletzungen, die die Platine schon enthält,
 //! - [`protocol`]: Anfragen und Antworten zwischen Plugin und Kern.
+//!
+//! @relation(ARCH-003, ARCH-014, scope=file)
 
 pub mod connectivity;
 pub mod geom;

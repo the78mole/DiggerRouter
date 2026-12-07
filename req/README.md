@@ -13,6 +13,7 @@ in `req/sdoc`.
 | `06_vorschlaege.sdoc` | Vorschläge ohne Themendokument, noch nicht bestätigt (derzeit leer) | `VOR-` |
 | `07_routing_kern.sdoc` | Verhalten des Routing-Kerns im Detail, abgeleitet aus Freerouting | `RK-` |
 | `08_platzierung.sdoc` | Bauteile platzieren (Auto-Placer), erster Entwurf | `PLA-` |
+| `09_bereitstellung.sdoc` | Paket und Repository für den Plugin-Manager, Projektseite auf GitHub Pages | `BER-` |
 | `grammar.sgra` | Gemeinsame Grammatik aller Dokumente | |
 
 Jede Systemanforderung verweist mit einer `Parent`-Relation auf die

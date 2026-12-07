@@ -5,6 +5,8 @@
 //! - `digger-core run` beantwortet eine Anfrage von der Standardeingabe
 //!   (siehe `digger_core::protocol`). Eine Zeile `cancel` danach bricht ein
 //!   laufendes Routen ab.
+//!
+//! @relation(ARCH-003, ARCH-014, scope=file)
 
 use digger_core::{protocol, VERSION};
 use std::io::{BufRead, BufReader, Write};
@@ -12,6 +14,9 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+/// Version, Stand des Ablaufs und Plattform des Kerns (ARCH-016).
+///
+/// @relation(ARCH-016, scope=function)
 fn version_json() -> String {
     format!(
         "{{\"name\":\"digger-core\",\"version\":\"{}\",\"protocol\":{},\"os\":\"{}\",\"arch\":\"{}\"}}",
@@ -28,6 +33,9 @@ fn write_line(text: &str) -> std::io::Result<()> {
     stdout.flush()
 }
 
+/// Beantwortet eine Anfrage und bricht auf die Zeile `cancel` hin ab (RTE-041).
+///
+/// @relation(ARCH-014, RTE-041, scope=function)
 fn run() -> ExitCode {
     // Genau eine Anfrage lesen. Was danach kommt, sind Kommandos an den
     // laufenden Kern.

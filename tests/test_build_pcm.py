@@ -35,6 +35,7 @@ def build(tmp_path: Path, core_dir: Path, version: str) -> Path:
 
 
 def test_paket_hat_die_struktur_des_plugin_managers(tmp_path, core_dir):
+    """@relation(BER-001, BER-002, BER-003, scope=function)"""
     out = build(tmp_path, core_dir, "1.2.3")
     with zipfile.ZipFile(out / "DiggerRouter-1.2.3-pcm.zip") as archive:
         names = set(archive.namelist())
@@ -62,6 +63,7 @@ def test_paket_hat_die_struktur_des_plugin_managers(tmp_path, core_dir):
 
 
 def test_versionsbeschreibung_passt_zum_archiv(tmp_path, core_dir):
+    """@relation(BER-004, scope=function)"""
     out = build(tmp_path, core_dir, "1.2.3")
     archive = (out / "DiggerRouter-1.2.3-pcm.zip").read_bytes()
     fragment = json.loads((out / "pcm-version.json").read_text())
@@ -73,6 +75,7 @@ def test_versionsbeschreibung_passt_zum_archiv(tmp_path, core_dir):
 
 
 def test_paket_ist_reproduzierbar(tmp_path, core_dir):
+    """@relation(BER-005, scope=function)"""
     first = build(tmp_path, core_dir, "1.2.3")
     digest = hashlib.sha256((first / "DiggerRouter-1.2.3-pcm.zip").read_bytes()).hexdigest()
     second = build(tmp_path, core_dir, "1.2.3")
@@ -80,6 +83,7 @@ def test_paket_ist_reproduzierbar(tmp_path, core_dir):
 
 
 def test_fehlende_plattform_bricht_ab(tmp_path, core_dir):
+    """@relation(BER-002, scope=function)"""
     (core_dir / "macos-universal" / "digger-core").unlink()
     with pytest.raises(SystemExit, match="macos-universal"):
         build(tmp_path, core_dir, "1.2.3")
@@ -87,11 +91,13 @@ def test_fehlende_plattform_bricht_ab(tmp_path, core_dir):
 
 @pytest.mark.parametrize("version", ["1.2.3-rc1", "v1.2.3", "1.2.3.4", ""])
 def test_version_muss_zum_pcm_schema_passen(tmp_path, core_dir, version):
+    """@relation(BER-003, scope=function)"""
     with pytest.raises(SystemExit):
         build(tmp_path, core_dir, version)
 
 
 def test_repository_listet_alle_versionen_neueste_zuerst(tmp_path, core_dir):
+    """@relation(BER-010, scope=function)"""
     fragments = tmp_path / "fragments"
     for version in ["0.9.0", "0.10.0", "0.2.5"]:
         out = build(tmp_path, core_dir, version)
@@ -150,6 +156,7 @@ def change_fragment(directory: Path, **changes) -> None:
 
 
 def test_repository_nimmt_geprueftes_release_an(tmp_path, core_dir):
+    """@relation(BER-011, scope=function)"""
     release_dir(tmp_path, core_dir, "1.2.3")
     build_repository(tmp_path)
     (package,) = json.loads((tmp_path / "pcm" / "packages.json").read_text())["packages"]
@@ -166,18 +173,21 @@ def test_repository_nimmt_geprueftes_release_an(tmp_path, core_dir):
     ],
 )
 def test_repository_lehnt_veraenderte_versionsbeschreibung_ab(tmp_path, core_dir, changes, message):
+    """@relation(BER-011, scope=function)"""
     change_fragment(release_dir(tmp_path, core_dir, "1.2.3"), **changes)
     with pytest.raises(SystemExit, match=message):
         build_repository(tmp_path)
 
 
 def test_repository_lehnt_version_unter_fremdem_tag_ab(tmp_path, core_dir):
+    """@relation(BER-011, scope=function)"""
     release_dir(tmp_path, core_dir, "1.2.3", tag="v9.9.9")
     with pytest.raises(SystemExit, match="passt nicht zum Tag"):
         build_repository(tmp_path)
 
 
 def test_repository_verlangt_das_paket_neben_der_beschreibung(tmp_path, core_dir):
+    """@relation(BER-011, scope=function)"""
     directory = release_dir(tmp_path, core_dir, "1.2.3")
     (directory / "DiggerRouter-1.2.3-pcm.zip").unlink()
     with pytest.raises(SystemExit, match="fehlt"):
@@ -185,6 +195,7 @@ def test_repository_verlangt_das_paket_neben_der_beschreibung(tmp_path, core_dir
 
 
 def test_plugin_json_und_metadata_nennen_dasselbe_plugin():
+    """@relation(BER-001, scope=function)"""
     plugin = json.loads((ROOT / "plugin" / "plugin.json").read_text())
     metadata = json.loads((ROOT / "pcm" / "metadata.json").read_text())
     assert plugin["identifier"] == metadata["identifier"]
@@ -206,12 +217,14 @@ def test_plugin_json_und_metadata_nennen_dasselbe_plugin():
     ],
 )
 def test_plattform_wird_auf_ein_paketverzeichnis_abgebildet(system, machine, expected):
+    """@relation(ARCH-015, scope=function)"""
     tag = core.platform_tag(system, machine)
     assert tag == expected
     assert tag in build_pcm.CORE_PLATFORMS
 
 
 def test_kern_wird_gefunden_und_ausfuehrbar_gemacht(tmp_path, monkeypatch):
+    """@relation(ARCH-015, scope=function)"""
     monkeypatch.delenv(core.ENV_OVERRIDE, raising=False)
     path = tmp_path / core.platform_tag() / core.executable_name()
     path.parent.mkdir(parents=True)
@@ -224,6 +237,7 @@ def test_kern_wird_gefunden_und_ausfuehrbar_gemacht(tmp_path, monkeypatch):
 
 
 def test_fehlender_kern_nennt_die_plattform(tmp_path, monkeypatch):
+    """@relation(ARCH-015, scope=function)"""
     monkeypatch.delenv(core.ENV_OVERRIDE, raising=False)
     with pytest.raises(core.CoreNotFoundError, match=core.platform_tag()):
         core.find_core(tmp_path)

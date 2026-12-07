@@ -35,6 +35,7 @@ einem Dokument je Themengebiet:
 - [LINK: DR-SYS-RTE]
 - [LINK: DR-SYS-RK]
 - [LINK: DR-SYS-PLA]
+- [LINK: DR-SYS-BER]
 - [LINK: DR-SYS-VOR]
 
 Jede Systemanforderung verweist auf die Nutzeranforderung, aus der sie folgt.
@@ -356,6 +357,54 @@ Der Nutzer muss bei gleicher Platine und gleichen Einstellungen ein Routing verg
 <<<
 RATIONALE: >>>
 Nur so kann der Nutzer die Wirkung einer geänderten Einstellung beurteilen. Dasselbe Routing ist nicht gefordert, damit Verfahren mit Zufallsanteil möglich bleiben, etwa Simulated Annealing oder evolutionäre Algorithmen. Manche Routing-Aufgaben lassen sich nur so in vertretbarer Zeit lösen, ohne in lokalen Optima stecken zu bleiben.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 5917acbb29f74007b26c957337ed8d61
+TITLE: Installation, Einstellungen und Stand des Projekts
+
+[REQUIREMENT]
+MID: 2e6cf7ea155a4338a5b33a6f35e9dcec
+UID: UR-032
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Installation über den Plugin-Manager
+STATEMENT: >>>
+Der Nutzer muss das Plugin über den Plugin- und Content-Manager von KiCad installieren und aktualisieren können, ohne Dateien von Hand zu kopieren.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+
+[REQUIREMENT]
+MID: 0b248d7454b44873947e308d0de02a00
+UID: UR-033
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Einstellungen bleiben beim Projekt
+STATEMENT: >>>
+Der Nutzer muss seine Einstellungen für das Routen nur einmal je Projekt vornehmen. Öffnet er das Projekt erneut, müssen sie wieder gelten.
+<<<
+RATIONALE: >>>
+Welche Lage für die Versorgung reserviert ist, hängt an der Platine und nicht am Rechner.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+
+[REQUIREMENT]
+MID: 6c3c09ba6079452ca66eea51ff9da22c
+UID: UR-034
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Stand des Projekts einsehen
+STATEMENT: >>>
+Der Nutzer muss auf einer Seite im Netz sehen können, wie weit die Anforderungen umgesetzt sind und was die automatischen Tests ergeben.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem Wunsch vom 05.12.2026 nach einer Übersichtsseite mit Kennzahlen abgeleitet, damit ``tools/build_site.py`` auf eine Anforderung verweisen kann.
 <<<
 
 [[/SECTION]]

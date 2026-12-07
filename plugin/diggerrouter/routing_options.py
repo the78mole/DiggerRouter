@@ -7,6 +7,8 @@ Versorgung reserviert ist, hängt an der Platine, nicht am Rechner.
 
 Dieses Modul kennt weder KiCad noch wx, damit es sich ohne beides testen
 lässt.
+
+@relation(RTE-050, scope=file)
 """
 
 from __future__ import annotations
@@ -187,6 +189,8 @@ class RoutingOptions:
         ``layers`` und ``classes`` nennen, was die Platine kennt. Einträge
         für anderes bleiben weg: Eine Lage, die es nicht mehr gibt, soll das
         Routen nicht verhindern.
+
+        @relation(RTE-051, scope=function)
         """
 
         def known(name: str, names: list[str] | None) -> bool:
@@ -233,7 +237,10 @@ class RoutingOptions:
 
     @classmethod
     def from_json(cls, data: Any) -> RoutingOptions:
-        """Liest gespeicherte Einstellungen. Was fehlt oder nicht passt, bekommt die Vorgabe."""
+        """Liest gespeicherte Einstellungen. Was fehlt oder nicht passt, bekommt die Vorgabe.
+
+        @relation(RTE-051, scope=function)
+        """
         options = cls()
         if not isinstance(data, dict):
             return options
@@ -324,6 +331,10 @@ def options_path(board: Any) -> Path | None:
 
 
 def load(path: Path | None) -> RoutingOptions:
+    """Liest die Einstellungen. Ohne lesbare Datei gelten die Vorgaben (RTE-051).
+
+    @relation(RTE-051, scope=function)
+    """
     if path is None:
         return RoutingOptions()
     try:
@@ -339,6 +350,8 @@ def save(path: Path, options: RoutingOptions) -> None:
     Leser sieht so nie eine halbe Datei, und ein Abbruch lässt die alte
     stehen. Ist das Ziel ein Verweis auf eine andere Datei, ersetzt das
     Speichern den Verweis und nicht die Datei, auf die er zeigt.
+
+    @relation(RTE-052, scope=function)
     """
     text = json.dumps(options.to_json(), indent=2, ensure_ascii=False) + "\n"
     handle, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)

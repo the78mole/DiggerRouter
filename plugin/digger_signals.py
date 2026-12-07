@@ -3,6 +3,8 @@
 Das Fenster läuft als eigener Prozess neben KiCad und bleibt offen, bis der
 Nutzer es schließt oder KiCad beendet wird. Ein zweiter Klick auf den Knopf
 holt das offene Fenster nach vorn, statt ein zweites zu öffnen.
+
+@relation(PCB-003, SIG-002, SIG-007, ARCH-005, scope=file)
 """
 
 from __future__ import annotations
@@ -72,6 +74,10 @@ def serve(listener: Listener, on_raise) -> None:
 
 
 def main() -> int:
+    """Öffnet das Fenster oder holt das offene nach vorn (SIG-007, ARCH-018).
+
+    @relation(SIG-007, ARCH-018, scope=function)
+    """
     problem = wx_problem()
     if problem:
         explain_missing_wx(problem)

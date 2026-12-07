@@ -1,4 +1,7 @@
-"""Zugriff des Plugins auf die offene Platine über die IPC-API von KiCad."""
+"""Zugriff des Plugins auf die offene Platine über die IPC-API von KiCad.
+
+@relation(ARCH-001, ARCH-006, scope=file)
+"""
 
 from __future__ import annotations
 
@@ -168,7 +171,7 @@ class KiCadBackend:
         hat. Ist inzwischen eine andere offen, routet die Funktion nichts.
         ``progress``, ``cancel``, ``decide`` und ``unlock`` wie bei ``actions.route``.
 
-        @relation(RTE-001, scope=function)
+        @relation(RTE-001, ARCH-004, scope=function)
         """
 
         def run(board: Any) -> RouteResult:
