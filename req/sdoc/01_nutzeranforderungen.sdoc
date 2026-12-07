@@ -87,13 +87,16 @@ Der Nutzer muss wählen können, ob das Plugin ein einzelnes Netz, eine Auswahl 
 MID: 1cd690fbe730468ca043792274bc8960
 UID: UR-003
 STATUS: Abgestimmt
-AUSBAUSTUFE: Basis
+AUSBAUSTUFE: KiCad 11
 TITLE: Netz aus dem Schaltplan routen
 STATEMENT: >>>
 Der Nutzer muss ein Netz im Schaltplan auswählen und es danach mit einem Klick im PCB-Editor routen können.
 <<<
 RATIONALE: >>>
 Der Nutzer denkt in Signalen des Schaltplans. Er soll das Netz nicht ein zweites Mal im PCB-Editor suchen müssen.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 von ``Basis`` nach ``KiCad 11`` verschoben, weil KiCad 9 und 10 einem Plugin das im Schaltplan ausgewählte Netz nicht liefern, siehe [LINK: PCB-002].
 <<<
 
 [REQUIREMENT]
@@ -256,13 +259,16 @@ Der Nutzer kennt dieses Verhalten vom Cross-Probing zwischen PCB-Editor und Scha
 MID: 02d55ae3494a457cb46d8a501e7d3f86
 UID: UR-013
 STATUS: Abgestimmt
-AUSBAUSTUFE: Basis
+AUSBAUSTUFE: Später
 TITLE: Aktueller Überblick beim manuellen Routen
 STATEMENT: >>>
 Während der Nutzer von Hand routet, muss der Überblick über die Netze den neuen Stand zeigen, sobald der Nutzer die Leiterbahn pinnt, also einen Zwischenschritt mit der Maustaste festlegt.
 <<<
 RATIONALE: >>>
 Der Nutzer sieht den Fortschritt schon während des Verlegens und nicht erst, wenn die Leiterbahn fertig ist.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 von ``Basis`` nach ``Später`` verschoben, weil KiCad 10 während des manuellen Routens keine Abfrage zulässt, siehe [LINK: SIG-005]. Nach dem Abschluss der Leiterbahn zeigt der Überblick den neuen Stand.
 <<<
 
 [REQUIREMENT]

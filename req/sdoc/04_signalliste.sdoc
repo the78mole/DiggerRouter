@@ -81,13 +81,13 @@ RELATIONS:
 MID: a8c3cedb523843ffb4d463939c8136f1
 UID: SIG-005
 STATUS: Abgestimmt
-AUSBAUSTUFE: Basis
+AUSBAUSTUFE: Später
 TITLE: Aktualisierung beim manuellen Routen
 STATEMENT: >>>
 Während der Nutzer eine Leiterbahn von Hand verlegt, muss das Signallisten-Fenster die Zeile des Netzes aktualisieren, sobald der Nutzer einen Zwischenschritt der Leiterbahn mit der Maustaste festlegt.
 <<<
 COMMENT: >>>
-[Claude] Aus [LINK: UR-013] abgeleitet. Offen ist, ob die IPC-API von KiCad eine Leiterbahn schon vor ihrem Abschluss meldet.
+[Claude] Aus [LINK: UR-013] abgeleitet. Am 07.12.2026 an KiCad 10.0.8 gemessen: Solange der interaktive Router läuft, lehnt KiCad jeden Aufruf der IPC-API ab ("KiCad is busy"), und die Leiterbahn erscheint erst nach dem Ende des Werkzeugs. Danach zeigt das Fenster sie nach [LINK: SIG-004]. Die Anforderung ist deshalb am 07.12.2026 von ``Basis`` nach ``Später`` verschoben. Ob KiCad 11 das ändert, ist offen.
 <<<
 RELATIONS:
 - TYPE: Parent
