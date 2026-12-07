@@ -30,10 +30,13 @@ RELATIONS:
 MID: 8fee1792b6d04a6bb270315ddd8c1d16
 UID: PCB-002
 STATUS: Abgestimmt
-AUSBAUSTUFE: Basis
+AUSBAUSTUFE: KiCad 11
 TITLE: Netz aus dem Cross-Probing
 STATEMENT: >>>
 Der Knopf aus [LINK: PCB-001] muss das Netz routen, das der Nutzer im Schaltplan ausgewählt hat und das KiCad per Cross-Probing im PCB-Editor ausgewählt oder hervorgehoben hat.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 an KiCad 10.0.8 gemessen: Das Cross-Probing wählt bei einem Symbol den Footprint aus, bei einem Netz hebt es die Leiterbahnen nur hervor. Die Auswahl, die ein Plugin über die IPC-API abfragen kann, bleibt dabei unverändert, und das hervorgehobene Netz liefert die IPC-API nicht. Die Anforderung braucht deshalb den Zugriff auf den Schaltplan-Editor ab KiCad 11 und ist am 07.12.2026 von ``Basis`` nach ``KiCad 11`` verschoben. Ein Netz, das der Nutzer im PCB-Editor auswählt, routet der Knopf schon heute.
 <<<
 RELATIONS:
 - TYPE: Parent
