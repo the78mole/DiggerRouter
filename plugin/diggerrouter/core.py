@@ -3,6 +3,8 @@
 Der Kern ist ein eigenständiges Programm in Rust. Das PCM-Paket enthält ihn für
 jede unterstützte Plattform unter ``bin/<plattform>/``. Das Plugin wählt beim
 Start das passende Programm aus.
+
+@relation(ARCH-003, ARCH-013, scope=file)
 """
 
 from __future__ import annotations
@@ -40,7 +42,10 @@ class CoreNotFoundError(RuntimeError):
 
 
 def platform_tag(system: str | None = None, machine: str | None = None) -> str:
-    """Name des Unterverzeichnisses in ``bin/`` für eine Plattform."""
+    """Name des Unterverzeichnisses in ``bin/`` für eine Plattform (ARCH-014).
+
+    @relation(ARCH-014, scope=function)
+    """
     system = (system or sys.platform).lower()
     machine = (machine or platform.machine()).lower()
     arch = _ARCH_ALIASES.get(machine, machine)
@@ -61,7 +66,10 @@ def executable_name(system: str | None = None) -> str:
 
 
 def find_core(bin_dir: Path | None = None) -> Path:
-    """Pfad zum Routing-Kern für die laufende Plattform."""
+    """Pfad zum Routing-Kern für die laufende Plattform (ARCH-014).
+
+    @relation(ARCH-014, scope=function)
+    """
     override = os.environ.get(ENV_OVERRIDE)
     if override:
         path = Path(override)
@@ -96,6 +104,10 @@ def _ensure_executable(path: Path) -> None:
 
 
 def _popen_kwargs() -> dict:
+    """Startet den Kern, ohne dass der Nutzer ein Fenster sieht (ARCH-005).
+
+    @relation(ARCH-005, scope=function)
+    """
     if os.name == "nt":
         # Kein Konsolenfenster aufblitzen lassen.
         return {"creationflags": subprocess.CREATE_NO_WINDOW}
@@ -171,6 +183,8 @@ def board_status(board: dict, *, detail: bool = False, **kwargs) -> list[dict]:
 
     Mit ``detail`` nennt der Kern für unfertige Netze unter ``islands`` die
     Gruppen verbundener Endpunkte als IDs der Pads.
+
+    @relation(RTE-013, scope=function)
     """
     return run_core("status", {"board": board, "detail": detail}, **kwargs)["nets"]
 
@@ -188,7 +202,12 @@ _stream_checked: set[str] = set()
 
 
 def _require_stream(path: Path) -> None:
-    """Ein älterer Kern wartete auf das Ende der Eingabe und antwortete nie."""
+    """Lehnt einen Kern ab, der älter ist als das Plugin (ARCH-015).
+
+    Ein älterer Kern wartete auf das Ende der Eingabe und antwortete nie.
+
+    @relation(ARCH-015, scope=function)
+    """
     key = f"{path}:{path.stat().st_mtime_ns}"
     if key in _stream_checked:
         return
@@ -221,7 +240,9 @@ def run_core_stream(
     Der Kern meldet vor der Antwort seinen Stand, je Meldung eine Zeile mit
     dem Feld ``event``. ``on_event`` erhält diese Meldungen. Ist ``cancel``
     gesetzt, bekommt der Kern die Zeile ``cancel`` und antwortet mit dem
-    Stand, den er erreicht hat.
+    Stand, den er erreicht hat (RTE-041).
+
+    @relation(RTE-041, scope=function)
     """
     path = path or find_core()
     _require_stream(path)
@@ -317,6 +338,8 @@ def route(
     ``nets``, ob es vollständig ist und welche Verbindungen offen bleiben,
     und unter ``end``, warum der Lauf geendet hat. ``on_progress`` erhält
     vor jedem Netz den Stand, ``cancel`` bricht den Lauf ab.
+
+    @relation(RTE-001, RTE-041, scope=function)
     """
     options = {"time_limit_ms": TIME_LIMIT_MS, **(options or {})}
     if timeout is not None:

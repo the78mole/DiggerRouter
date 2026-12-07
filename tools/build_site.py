@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Baut die Übersichtsseite für GitHub Pages.
 
+@relation(BER-020, scope=file)
+
 Die Seite zeigt Kennzahlen auf Kacheln. Jede Kachel führt auf eine Seite mit
 den Einzelheiten:
 
@@ -76,7 +78,10 @@ class Requirement:
 
 
 def read_requirements(sdoc_dir: Path) -> list[Requirement]:
-    """Liest UID, STATUS und AUSBAUSTUFE aller Anforderungen."""
+    """Liest UID, STATUS und AUSBAUSTUFE aller Anforderungen.
+
+    @relation(BER-021, scope=function)
+    """
     result = []
     for path in sorted(sdoc_dir.glob("*.sdoc")):
         blocks = re.split(r"^\[REQUIREMENT\]$", path.read_text(encoding="utf-8"), flags=re.M)
@@ -91,7 +96,10 @@ def read_requirements(sdoc_dir: Path) -> list[Requirement]:
 
 
 def read_linked_uids(root: Path) -> set[str]:
-    """UIDs, auf die Code oder Tests mit einem Marker verweisen."""
+    """UIDs, auf die Code oder Tests mit einem Marker verweisen.
+
+    @relation(BER-021, scope=function)
+    """
     uids: set[str] = set()
     for pattern in SOURCE_GLOBS:
         for path in root.glob(pattern):
@@ -106,6 +114,10 @@ def read_linked_uids(root: Path) -> set[str]:
 
 
 def requirement_metrics(requirements: list[Requirement], linked: set[str]) -> dict:
+    """Zählt die Anforderungen nach Status und Verweis im Code (BER-021).
+
+    @relation(BER-021, scope=function)
+    """
     def count(items: list[Requirement]) -> dict:
         by_status = {status: 0 for status in STATUS_ORDER}
         for item in items:
@@ -164,7 +176,10 @@ class TestSuite:
 
 
 def read_junit(title: str, path: Path) -> TestSuite:
-    """Liest eine JUnit-Datei von pytest oder cargo-nextest."""
+    """Liest eine JUnit-Datei von pytest oder cargo-nextest.
+
+    @relation(BER-022, BER-023, scope=function)
+    """
     if not path.is_file():
         return TestSuite(title, missing=True)
     try:
@@ -413,6 +428,10 @@ def links_tile(req: dict) -> str:
 
 
 def tests_tile(tests: dict) -> str:
+    """Kachel mit dem Ergebnis der Tests (BER-022).
+
+    @relation(BER-022, BER-023, scope=function)
+    """
     if not tests["total"]:
         body = '<div class="value">–</div><div class="note">Kein Testbericht in diesem Lauf.</div>'
         return tile(None, "Tests", body, "")
@@ -437,6 +456,10 @@ def tests_tile(tests: dict) -> str:
 
 
 def coverage_tile(label: str, coverage: dict | None, href: str, what: str) -> str:
+    """Kachel mit der Coverage, auch wenn keine vorliegt (BER-023).
+
+    @relation(BER-023, scope=function)
+    """
     if coverage is None:
         body = '<div class="value">–</div><div class="note">Keine Coverage in diesem Lauf.</div>'
         return tile(None, label, body, "")
@@ -502,6 +525,10 @@ OUTCOME_CLASS = {"passed": "good", "failed": "critical", "skipped": ""}
 
 
 def tests_page(suites: list[TestSuite], metrics: dict) -> str:
+    """Seite mit dem Testbericht (BER-022).
+
+    @relation(BER-022, scope=function)
+    """
     rows = "".join(
         f"<tr><td><a href=\"#suite-{index}\">{esc(s['title'])}</a></td>"
         + (
@@ -544,6 +571,10 @@ def tests_page(suites: list[TestSuite], metrics: dict) -> str:
 
 
 def redirect_page(target: str) -> str:
+    """Seite, die auf die neue Adresse weiterleitet (BER-024).
+
+    @relation(BER-024, scope=function)
+    """
     return (
         '<!DOCTYPE html>\n<html lang="de">\n<head>\n<meta charset="utf-8">\n'
         f'<meta http-equiv="refresh" content="0; url={esc(target)}">\n'
@@ -594,6 +625,10 @@ def copy_tree(source: Path | None, target: Path) -> bool:
 
 
 def build(args: argparse.Namespace) -> dict:
+    """Baut die Seite neben dem Ziel und ersetzt es erst am Ende (BER-023).
+
+    @relation(BER-023, BER-024, scope=function)
+    """
     if not (args.strictdoc / "index.html").is_file():
         raise SystemExit(f"Kein Export von StrictDoc in {args.strictdoc}")
     # Erst in ein Nachbarverzeichnis bauen. Scheitert der Bau, bleibt eine

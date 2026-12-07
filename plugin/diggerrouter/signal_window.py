@@ -9,7 +9,7 @@ Fenster fragt die Platine deshalb in kurzen Abständen neu ab (SIG-004).
 Die Oberfläche nutzt wxPython wie KiCad selbst. Was ohne Oberfläche
 auskommt, steht in ``signal_list.py``.
 
-@relation(SIG-001, SIG-003, SIG-006, SIG-004, scope=file)
+@relation(SIG-001, SIG-003, SIG-006, SIG-004, ARCH-016, scope=file)
 """
 
 from __future__ import annotations
@@ -482,7 +482,10 @@ class ButtonRenderer(dv.DataViewCustomRenderer):
 
 
 class Settings:
-    """Größe, Position und "Im Vordergrund halten" des Fensters in einer Datei."""
+    """Größe, Position und "Im Vordergrund halten" des Fensters in einer Datei.
+
+    @relation(SIG-008, scope=class)
+    """
 
     def __init__(self, path: Path | str | None):
         self._path = Path(path) if path else None
@@ -571,8 +574,10 @@ class SignalListWindow(wx.Frame):
         )
         self.dissolve_checked = wx.Button(panel, label="auflösen")
         self.dissolve_checked.SetToolTip("Löscht alle Leiterbahnen und Vias der markierten Netze.")
+        # @relation(SIG-033, SIG-034, scope=range_start)
         self.select_all.Bind(wx.EVT_BUTTON, lambda event: self.check(self.table.visible_names(), True))
         self.select_none.Bind(wx.EVT_BUTTON, lambda event: self.check(self.table.checked_names(), False))
+        # @relation(SIG-033, SIG-034, scope=range_end)
         self.route_checked.Bind(wx.EVT_BUTTON, lambda event: self.route(self.table.checked_names()))
         self.dissolve_checked.Bind(wx.EVT_BUTTON, lambda event: self.dissolve(self.table.checked_names()))
 

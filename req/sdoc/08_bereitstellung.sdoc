@@ -1,0 +1,264 @@
+[DOCUMENT]
+MID: 73084828895d43bfaa71fa9eb1b54f54
+TITLE: DiggerRouter: Bereitstellung und Projektseite
+UID: DR-SYS-BER
+VERSION: @GIT_VERSION (Git-Branch: @GIT_BRANCH)
+DATE: @GIT_COMMIT_DATETIME
+PREFIX: BER-
+OPTIONS:
+  ENABLE_MID: True
+  VIEW_STYLE: Table
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: @diggerrouter
+
+[TEXT]
+MID: d50a21364d33410a8c5802af25b53739
+STATEMENT: >>>
+Dieses Dokument beschreibt, wie das Plugin zum Nutzer kommt und was die Projektseite auf GitHub Pages zeigt. Die Werkzeuge dazu liegen in ``tools/`` und laufen im Workflow ``Build``.
+<<<
+
+[[SECTION]]
+MID: f54db227ee6747d3b0c174ba59010e20
+TITLE: Paket für den Plugin-Manager
+
+[REQUIREMENT]
+MID: 5ff967ebbe8246888b21b9f80cccb11a
+UID: BER-001
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Paket für den Plugin-Manager
+STATEMENT: >>>
+Der Build muss das Plugin als ein Paket erzeugen, das der Plugin- und Content-Manager von KiCad 9 und KiCad 10 installieren kann. Das Paket muss die Aktionen des Plugins, deren Symbole und die Liste der benötigten Python-Pakete enthalten.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-024
+
+[REQUIREMENT]
+MID: 09eef7797c50475c9115d82ec1839cce
+UID: BER-002
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Routing-Kern aller Plattformen im Paket
+STATEMENT: >>>
+Das Paket muss den Routing-Kern für jede Plattform aus [LINK: ARCH-014] als ausführbares Programm enthalten. Fehlt der Kern einer Plattform, muss der Build abbrechen und die Plattform nennen.
+<<<
+RATIONALE: >>>
+Der Plugin-Manager unterscheidet nur Windows, macOS und Linux und kennt keine Prozessorarchitektur. Ein Paket für alle Plattformen kommt ohne diese Unterscheidung aus.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-024
+
+[REQUIREMENT]
+MID: b0c1eee4ef5c47ec9727ac495a823bd6
+UID: BER-003
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Version des Pakets
+STATEMENT: >>>
+Jeder Stand auf ``main`` muss eine neue Version ergeben. Plugin und Routing-Kern eines Pakets müssen dieselbe Version tragen. Der Build muss eine Version ablehnen, die der Plugin-Manager nicht annimmt.
+<<<
+RATIONALE: >>>
+Der Plugin-Manager lässt nur Zahlen der Form ``major.minor.patch`` zu.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-024
+
+[REQUIREMENT]
+MID: 8937df16a9104de0b4240e61d404ca36
+UID: BER-004
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Versionsbeschreibung mit Prüfsumme
+STATEMENT: >>>
+Der Build muss zu jedem Paket eine Versionsbeschreibung mit der Adresse des Pakets im Release, seiner Größe und seiner SHA-256-Prüfsumme erzeugen.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-024
+
+[REQUIREMENT]
+MID: 406488e61d634c4f88281968e037bb79
+UID: BER-005
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Reproduzierbares Paket
+STATEMENT: >>>
+Dieselben Eingaben müssen Byte für Byte dasselbe Paket ergeben.
+<<<
+RATIONALE: >>>
+Nur so lässt sich ein veröffentlichtes Paket aus dem Quelltext nachbauen und mit seiner Prüfsumme vergleichen.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-024
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 0bce2ca7319e4962987ffe8807794f6e
+TITLE: Repository für den Plugin-Manager
+
+[REQUIREMENT]
+MID: fe0ee4ca93974ff0a728e8335b353a14
+UID: BER-010
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Repository für den Plugin-Manager
+STATEMENT: >>>
+Das Projekt muss auf GitHub Pages ein Repository für den Plugin- und Content-Manager veröffentlichen. Es muss alle veröffentlichten Versionen des Plugins nennen, die neueste zuerst.
+<<<
+RATIONALE: >>>
+Der Nutzer trägt die Adresse des Repositorys einmal im Plugin-Manager ein und bekommt danach jede neue Version angeboten.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-024
+
+[REQUIREMENT]
+MID: 9085691c7ed842c3bc06b4f1f84a2ef2
+UID: BER-011
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Nur geprüfte Versionen im Repository
+STATEMENT: >>>
+Der Build darf eine Version nur in das Repository aufnehmen, wenn ihre Versionsbeschreibung zum Tag ihres Release passt, auf das Paket dieses Release zeigt und Größe und Prüfsumme zum Paket passen. Andernfalls muss der Build abbrechen.
+<<<
+RATIONALE: >>>
+Die Versionsbeschreibung kommt aus einem Release und landet in der öffentlichen Paketliste. Sie darf nicht auf ein fremdes Paket zeigen.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-024
+
+[REQUIREMENT]
+MID: 1212d8fdb8974350b647d90aa0f86567
+UID: BER-012
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Prüfung gegen das Schema von KiCad
+STATEMENT: >>>
+Der Build muss die Dateien des Pakets und des Repositorys gegen das Schema prüfen, das KiCad für den Plugin-Manager vorgibt, und bei einer Abweichung abbrechen.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-024
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: a2e1f46412064cbba4b7a06b041f31cb
+TITLE: Projektseite
+
+[REQUIREMENT]
+MID: b59bcd71d6de4dab917d6ad2cab6c150
+UID: BER-020
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Übersichtsseite mit Kennzahlen
+STATEMENT: >>>
+Die Startseite der Projektseite muss Kennzahlen auf Kacheln zeigen: Stand der Umsetzung der Anforderungen, Anteil der Anforderungen mit Verweis im Code, Ergebnis der Tests und Coverage für Rust und Python. Jede Kachel muss auf eine Seite mit den Einzelheiten führen. Die Kennzahlen müssen zusätzlich in einer Datei ``metrics.json`` stehen.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-026
+
+[REQUIREMENT]
+MID: ebd2b2dd07864e91b3f1dd16941cddcd
+UID: BER-021
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Kennzahlen zu den Anforderungen
+STATEMENT: >>>
+Die Übersichtsseite muss die Anforderungen nach ``STATUS`` zählen, für alle Anforderungen und für die Ausbaustufe ``Basis``. Als Verweis im Code zählt nur ein Marker in den Dateien, die auch StrictDoc durchsucht.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-026
+
+[REQUIREMENT]
+MID: b1c197abde3a4a229270b036350d11c2
+UID: BER-022
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Testbericht
+STATEMENT: >>>
+Die Projektseite muss einen Testbericht zeigen, der je Testlauf die Zahl der bestandenen, fehlgeschlagenen und übersprungenen Tests und zu jedem Fehlschlag die Meldung nennt.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-026
+
+[REQUIREMENT]
+MID: 03966a3250694f6ca104babaaccf6353
+UID: BER-023
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Fehlende Eingaben
+STATEMENT: >>>
+Fehlt der Bericht eines Testlaufs oder die Coverage, oder ist die Datei nicht lesbar, muss die Kachel das anzeigen, statt den Bau der Seite abzubrechen. Fehlt der Export der Anforderungen, muss der Bau abbrechen und die zuvor gebaute Seite stehen lassen.
+<<<
+RATIONALE: >>>
+Die Seite soll auch dann erscheinen, wenn Tests fehlschlagen oder abbrechen.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-026
+
+[REQUIREMENT]
+MID: 70418e07242747d79a8e14a9dc853f1f
+UID: BER-024
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Alte Adressen leiten weiter
+STATEMENT: >>>
+Der Export der Anforderungen muss unter ``anforderungen/`` liegen. Adressen aus der Zeit, als er im Wurzelverzeichnis lag, müssen auf die neue Adresse weiterleiten.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-026
+
+[[/SECTION]]

@@ -1,4 +1,7 @@
-"""DiggerRouter: PCB-Routing direkt in KiCad."""
+"""DiggerRouter: PCB-Routing direkt in KiCad.
+
+@relation(ARCH-002, BER-003, scope=file)
+"""
 
 from ._version import __version__
 

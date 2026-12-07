@@ -62,6 +62,7 @@ fn four_pads() -> Vec<Value> {
         .collect()
 }
 
+/// @relation(RTE-012, scope=function)
 #[test]
 fn beispiele_aus_rte_012() {
     let seg = |i: i64| {
@@ -118,6 +119,7 @@ fn angefangene_verbindung_zaehlt_eins() {
     assert_eq!(net(&loose, "N")["routed_length"], 4 * MM);
 }
 
+/// @relation(RTE-012, scope=function)
 #[test]
 fn leiterbahnen_verbinden_ueber_gemeinsames_kupfer_einer_lage() {
     let pads = || {
@@ -173,6 +175,7 @@ fn leiterbahnen_verbinden_ueber_gemeinsames_kupfer_einer_lage() {
     assert_eq!(xy(&foreign, "N"), (0, 2));
 }
 
+/// @relation(RTE-012, scope=function)
 #[test]
 fn via_wechselt_die_lage() {
     let result = status(json!({
@@ -188,6 +191,7 @@ fn via_wechselt_die_lage() {
     assert_eq!(net(&result, "N")["routed_length"], 10 * MM);
 }
 
+/// @relation(RTE-012, SIG-020, scope=function)
 #[test]
 fn bogen_verbindet_und_hat_bogenlaenge() {
     let r = 5 * MM;
@@ -252,6 +256,7 @@ fn kupferflaeche_verbindet_pads_und_vias() {
     assert_eq!(xy(&foreign, "GND"), (1, 3));
 }
 
+/// @relation(RTE-011, scope=function)
 #[test]
 fn leiterbahn_schliesst_nur_mit_dem_ende_an_eine_kupferflaeche_an() {
     let board = |end_x: i64| {
@@ -269,6 +274,7 @@ fn leiterbahn_schliesst_nur_mit_dem_ende_an_eine_kupferflaeche_an() {
     assert_eq!(xy(&status(board(6 * MM)), "GND"), (1, 2));
 }
 
+/// @relation(RTE-011, scope=function)
 #[test]
 fn aneinanderstossende_kupferflaechen_und_ueberlappende_pads_sind_verbunden() {
     let zones = json!({
@@ -286,6 +292,7 @@ fn aneinanderstossende_kupferflaechen_und_ueberlappende_pads_sind_verbunden() {
     assert_eq!(xy(&status(pads), "N"), (2, 2));
 }
 
+/// @relation(RTE-012, scope=function)
 #[test]
 fn grafik_auf_kupfer_verbindet() {
     let board = |net: &str| {
@@ -305,6 +312,7 @@ fn grafik_auf_kupfer_verbindet() {
     );
 }
 
+/// @relation(RTE-011, scope=function)
 #[test]
 fn inseln_einer_kupferflaeche_zaehlen_einzeln() {
     let island = |x: i64| rect(x, 0, 4 * MM, 4 * MM);
@@ -316,6 +324,7 @@ fn inseln_einer_kupferflaeche_zaehlen_einzeln() {
     assert_eq!(xy(&result, "GND"), (0, 2));
 }
 
+/// @relation(RTE-010, scope=function)
 #[test]
 fn endpunkte_nach_rte_010() {
     let mut nc = pad("nc", "unconnected-(U1-Pad7)", 0, 5 * MM, "F.Cu");
@@ -344,6 +353,7 @@ fn endpunkte_nach_rte_010() {
     assert_eq!(xy(&result, "SINGLE"), (0, 1));
 }
 
+/// @relation(SIG-019, scope=function)
 #[test]
 fn spannbaum_ueber_mehrere_endpunkte() {
     // Quadrat mit 10 mm Kante: drei Kanten genügen.
@@ -354,6 +364,7 @@ fn spannbaum_ueber_mehrere_endpunkte() {
     assert_eq!(net(&result, "N")["min_length"], 30 * MM);
 }
 
+/// @relation(RTE-007, scope=function)
 #[test]
 fn gesperrte_elemente_werden_gezaehlt() {
     let mut locked = track("t", "N", "F.Cu", (0, 0), (10 * MM, 0));
@@ -365,6 +376,7 @@ fn gesperrte_elemente_werden_gezaehlt() {
     assert_eq!(net(&result, "N")["locked"], 1);
 }
 
+/// @relation(RTE-012, scope=function)
 #[test]
 fn detail_nennt_die_gruppen() {
     let board = json!({
@@ -396,6 +408,7 @@ fn reihenfolge_der_eingabe_aendert_das_ergebnis_nicht() {
     assert_eq!(forward, backward);
 }
 
+/// @relation(ARCH-013, scope=function)
 #[test]
 fn fehler_kommen_als_antwort() {
     let answer = |text: &str| serde_json::to_value(handle(text)).unwrap();

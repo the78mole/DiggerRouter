@@ -106,6 +106,38 @@ RELATIONS:
 - TYPE: Parent
   VALUE: UR-008
 
+[REQUIREMENT]
+MID: 762a024037a1448297085d1a523c7ea4
+UID: SIG-007
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Nur ein Fenster je KiCad
+STATEMENT: >>>
+Ist das Signallisten-Fenster schon offen, muss ein weiterer Klick auf den Knopf aus [LINK: PCB-003] dieses Fenster nach vorn holen, statt ein zweites zu öffnen.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[REQUIREMENT]
+MID: 5e7bba73beff4615b94ed1bb4ce63b1a
+UID: SIG-008
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Fenster merkt sich Größe und Position
+STATEMENT: >>>
+Das Signallisten-Fenster muss sich Größe, Position und die Wahl "Im Vordergrund halten" merken und beim nächsten Öffnen wiederherstellen. Fehlen die gespeicherten Werte oder sind sie nicht lesbar, müssen die Vorgaben gelten.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
 [[/SECTION]]
 
 [[SECTION]]

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Baut das Paket und das Repository für den Plugin-Manager (PCM) von KiCad.
 
+@relation(BER-001, BER-010, scope=file)
+
 Drei Schritte, jeder ein Unterbefehl:
 
 ``package``
@@ -37,22 +39,26 @@ PLUGIN_DIR = ROOT / "plugin"
 METADATA_TEMPLATE = ROOT / "pcm" / "metadata.json"
 ICON = ROOT / "pcm" / "resources" / "icon.png"
 
-#: Plattformen des Routing-Kerns und ihr Name im Plugin-Manager.
+#: Plattformen des Routing-Kerns und ihr Name im Plugin-Manager (ARCH-014).
+# @relation(ARCH-014, BER-002, scope=range_start)
 CORE_PLATFORMS = {
     "linux-x86_64": "linux",
     "linux-aarch64": "linux",
     "windows-x86_64": "windows",
     "macos-universal": "macos",
 }
+# @relation(ARCH-014, BER-002, scope=range_end)
 
 #: Älteste KiCad-Version, die das Paket anbietet (ARCH-007).
 # @relation(ARCH-007, scope=line)
 KICAD_VERSION_MIN = "9.0"
 
-#: Der Plugin-Manager lässt nur Zahlen zu: major[.minor[.patch]].
+#: Der Plugin-Manager lässt nur Zahlen zu: major[.minor[.patch]] (BER-003).
+# @relation(BER-003, scope=line)
 VERSION_PATTERN = re.compile(r"^\d{1,4}(\.\d{1,4}(\.\d{1,6})?)?$")
 
-#: Fester Zeitstempel, damit dieselben Eingaben dasselbe ZIP ergeben.
+#: Fester Zeitstempel, damit dieselben Eingaben dasselbe ZIP ergeben (BER-005).
+# @relation(BER-005, scope=line)
 ZIP_DATE = (2020, 1, 1, 0, 0, 0)
 
 IGNORED_NAMES = {"__pycache__", ".DS_Store"}
@@ -68,6 +74,10 @@ def write_json(path: Path, data: object) -> None:
 
 
 def check_version(version: str) -> str:
+    """Lehnt eine Version ab, die der Plugin-Manager nicht annimmt (BER-003).
+
+    @relation(BER-003, scope=function)
+    """
     if not VERSION_PATTERN.match(version):
         raise SystemExit(
             f"Version {version!r} passt nicht zum PCM-Schema (major[.minor[.patch]], nur Ziffern)."
@@ -103,7 +113,10 @@ def plugin_files() -> list[tuple[str, Path]]:
 
 
 def core_files(core_dir: Path, allow_missing: bool) -> tuple[list[tuple[str, Path]], list[str]]:
-    """Programme des Routing-Kerns und die Plattformen, die sie abdecken."""
+    """Programme des Routing-Kerns und die Plattformen, die sie abdecken.
+
+    @relation(BER-002, scope=function)
+    """
     files = []
     platforms = []
     missing = []
@@ -128,6 +141,10 @@ def core_files(core_dir: Path, allow_missing: bool) -> tuple[list[tuple[str, Pat
 
 
 def version_file_content(version: str) -> bytes:
+    """Inhalt von ``_version.py`` im Paket (BER-003).
+
+    @relation(BER-003, scope=function)
+    """
     return (
         '"""Version des Plugins, beim Paketieren von tools/build_pcm.py geschrieben."""\n'
         "\n"
@@ -136,6 +153,10 @@ def version_file_content(version: str) -> bytes:
 
 
 def add_to_zip(archive: zipfile.ZipFile, name: str, data: bytes, executable: bool = False) -> None:
+    """Legt eine Datei mit festem Zeitstempel ins Archiv (BER-005).
+
+    @relation(BER-005, scope=function)
+    """
     info = zipfile.ZipInfo(name, date_time=ZIP_DATE)
     info.compress_type = zipfile.ZIP_DEFLATED
     info.create_system = 3  # Unix, damit die Dateirechte im Archiv stehen
@@ -144,6 +165,10 @@ def add_to_zip(archive: zipfile.ZipFile, name: str, data: bytes, executable: boo
 
 
 def build_package(args: argparse.Namespace) -> None:
+    """Baut das Paket und seine Versionsbeschreibung (BER-001, BER-004).
+
+    @relation(BER-001, BER-004, BER-005, scope=function)
+    """
     version = check_version(args.version)
     out_dir: Path = args.out
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -222,6 +247,8 @@ def check_fragment(path: Path, url_template: str, require_archive: bool) -> dict
     Die Datei kommt aus einem Release und landet in der öffentlichen
     Paketliste. Sie darf deshalb nur auf das Paket ihres eigenen Releases
     zeigen, und der Hash muss zum Paket passen.
+
+    @relation(BER-011, scope=function)
     """
 
     def fail(message: str) -> SystemExit:
@@ -264,7 +291,10 @@ def check_fragment(path: Path, url_template: str, require_archive: bool) -> dict
 
 
 def load_fragments(directory: Path, url_template: str, require_archive: bool) -> list[dict]:
-    """Liest alle pcm-version.json, neueste Version zuerst."""
+    """Liest alle pcm-version.json, neueste Version zuerst.
+
+    @relation(BER-010, scope=function)
+    """
     by_version: dict[str, dict] = {}
     for path in sorted(directory.rglob("pcm-version.json")):
         fragment = check_fragment(path, url_template, require_archive)
@@ -284,6 +314,10 @@ def resource_entry(url: str, data: bytes, timestamp: int) -> dict:
 
 
 def build_repository(args: argparse.Namespace) -> None:
+    """Schreibt ``repository.json``, ``packages.json`` und ``resources.zip`` (BER-010).
+
+    @relation(BER-010, scope=function)
+    """
     out_dir: Path = args.out
     out_dir.mkdir(parents=True, exist_ok=True)
     base_url = args.base_url.rstrip("/")
@@ -331,6 +365,10 @@ def build_repository(args: argparse.Namespace) -> None:
 
 
 def validate(args: argparse.Namespace) -> None:
+    """Prüft Dateien gegen das Schema von KiCad (BER-012).
+
+    @relation(BER-012, scope=function)
+    """
     import jsonschema
 
     schema = json.loads(args.schema.read_text(encoding="utf-8"))

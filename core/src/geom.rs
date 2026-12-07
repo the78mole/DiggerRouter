@@ -2,6 +2,10 @@
 //!
 //! Alle Koordinaten sind Nanometer wie in KiCad. Die Prädikate rechnen mit
 //! `i128` und sind damit für Platinen bis über einen Meter Kantenlänge exakt.
+//! Kein Prädikat rundet, deshalb hält das Ergebnis die Abstände auch auf den
+//! Koordinaten von KiCad ein (RK-005).
+//!
+//! @relation(RK-005, scope=file)
 
 use serde::{Deserialize, Serialize};
 

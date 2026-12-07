@@ -4,6 +4,8 @@ Das Ergebnis ist ein ``dict``, das sich als JSON an ``digger-core`` übergeben
 lässt. Der Aufbau steht in ``core/src/model.rs``: Längen in Nanometern, Punkte
 als ``[x, y]``, Lagen mit ihrem festen Namen (``F.Cu``, ``In1.Cu``, ...). Der
 feste Name ändert sich nicht, wenn der Nutzer eine Lage umbenennt.
+
+@relation(ARCH-001, ARCH-013, scope=file)
 """
 
 from __future__ import annotations
@@ -24,7 +26,10 @@ Point = list  # [x, y]
 
 
 def flatten_arc(start: Point, mid: Point, end: Point, max_error: float = ARC_ERROR_NM) -> list[Point]:
-    """Nähert den Bogen von ``start`` über ``mid`` nach ``end`` durch Sehnen an."""
+    """Nähert den Bogen von ``start`` über ``mid`` nach ``end`` durch Sehnen an.
+
+    @relation(ARCH-018, scope=function)
+    """
     (ax, ay), (bx, by), (cx, cy) = start, mid, end
     d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
     if abs(d) < 1.0:
@@ -73,7 +78,10 @@ def _ring(polyline: Any) -> list[Point]:
 
 
 def polygon_to_model(polygon: Any) -> dict | None:
-    """Ein ``PolygonWithHoles`` von KiCad im Datenmodell des Kerns."""
+    """Ein ``PolygonWithHoles`` von KiCad im Datenmodell des Kerns.
+
+    @relation(ARCH-018, scope=function)
+    """
     outline = _ring(polygon.outline)
     if len(outline) < 3:
         return None
@@ -150,7 +158,10 @@ def _closed(points: list[Point]) -> list[Point]:
 
 
 def graphic_to_model(shape: Any, layer_name: str) -> dict | None:
-    """Grafik auf einer Kupferlage: gefüllte Flächen und Linien mit Breite."""
+    """Grafik auf einer Kupferlage: gefüllte Flächen und Linien mit Breite.
+
+    @relation(ARCH-018, scope=function)
+    """
     from kipy import board_types as bt
 
     attributes = shape.attributes
@@ -446,6 +457,8 @@ def text_models(board: Any, layer_names: dict) -> list[dict]:
 
     Die IPC-API liefert die Striche eines Textes nicht einzeln. Der Kern
     bekommt deshalb das umschließende Rechteck und hält davon Abstand.
+
+    @relation(ARCH-018, scope=function)
     """
     texts = [text for text in board.get_text() if getattr(text, "layer", None) in layer_names]
     if not texts:

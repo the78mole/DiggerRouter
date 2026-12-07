@@ -43,6 +43,7 @@ def polyline(*nodes):
 
 
 def test_bogen_laeuft_ueber_den_mittleren_punkt():
+    """@relation(ARCH-018, scope=function)"""
     r = MM
     points = kicad_board.flatten_arc([-r, 0], [0, r], [r, 0])
     assert points[0] == [-r, 0] and points[-1] == [r, 0]
@@ -56,10 +57,12 @@ def test_bogen_laeuft_ueber_den_mittleren_punkt():
 
 
 def test_drei_punkte_auf_einer_geraden_sind_kein_bogen():
+    """@relation(ARCH-018, scope=function)"""
     assert kicad_board.flatten_arc([0, 0], [5, 0], [10, 0]) == [[0, 0], [10, 0]]
 
 
 def test_polygon_mit_bogen_und_loch():
+    """@relation(ARCH-018, scope=function)"""
     outline = polyline(
         node(0, 0), node(10 * MM, 0), arc_node((10 * MM, 0), (11 * MM, MM), (10 * MM, 2 * MM)),
         node(0, 2 * MM), node(0, 0),
@@ -74,10 +77,12 @@ def test_polygon_mit_bogen_und_loch():
 
 
 def test_polygon_ohne_flaeche_entfaellt():
+    """@relation(ARCH-018, scope=function)"""
     assert kicad_board.polygon_to_model(SimpleNamespace(outline=polyline(node(0, 0)), holes=[])) is None
 
 
 def test_netze_je_routing_stand():
+    """@relation(PCB-006, scope=function)"""
     nets = [{"state": "routed"}, {"state": "routed"}, {"state": "partial"}, {"state": "single"}]
     assert kicad_board.summarize(nets) == {"single": 1, "unrouted": 0, "partial": 1, "routed": 2}
 
@@ -117,6 +122,7 @@ def square_pad(pad_id: str, x: int) -> dict:
 
 
 def test_kern_berechnet_den_routing_stand(core_path):
+    """@relation(ARCH-013, RTE-013, scope=function)"""
     board = {
         "layers": [{"name": "F.Cu"}, {"name": "B.Cu"}],
         "pads": [square_pad("a", 0), square_pad("b", 10 * MM), square_pad("c", 20 * MM)],
@@ -131,6 +137,7 @@ def test_kern_berechnet_den_routing_stand(core_path):
 
 
 def test_fehler_des_kerns_wird_zur_ausnahme(core_path):
+    """@relation(UR-011, scope=function)"""
     with pytest.raises(core.CoreError) as error:
         core.run_core("tanzen", path=core_path)
     assert error.value.code == "unknown_command"
@@ -142,6 +149,7 @@ def test_fehler_des_kerns_wird_zur_ausnahme(core_path):
 
 
 def test_vorgaben_der_platine_aus_der_projektdatei():
+    """@relation(RTE-005, scope=function)"""
     project = {"board": {"design_settings": {"rules": {
         "min_clearance": 0.15, "min_copper_edge_clearance": 0.3, "min_hole_to_hole": "kaputt", "min_via_diameter": -1,
     }}}}
@@ -161,6 +169,7 @@ def board_with_project(directory, classes=()):
 
 
 def test_vorgaben_aus_der_datei_des_projekts(tmp_path):
+    """@relation(RTE-005, scope=function)"""
     board = board_with_project(tmp_path)
     # Ohne Projektdatei gelten die Vorgaben von KiCad.
     assert kicad_board.read_rules(board) == kicad_board.DEFAULT_RULES
@@ -169,6 +178,7 @@ def test_vorgaben_aus_der_datei_des_projekts(tmp_path):
 
 
 def test_kaputte_projektdatei_ist_ein_fehler(tmp_path):
+    """@relation(UR-011, scope=function)"""
     # Sonst routete das Plugin mit schwächeren Vorgaben als eingestellt.
     (tmp_path / "demo.kicad_pro").write_text("{kaputt")
     with pytest.raises(kicad_board.ProjectFileError):
@@ -176,6 +186,7 @@ def test_kaputte_projektdatei_ist_ein_fehler(tmp_path):
 
 
 def test_netzklassen_des_projekts():
+    """@relation(RTE-005, scope=function)"""
     default = SimpleNamespace(name="Default")
     assert kicad_board.project_classes(board_with_project(".", [default])) == [default]
     broken = SimpleNamespace(get_project=lambda: (_ for _ in ()).throw(RuntimeError("alt")))
@@ -183,6 +194,7 @@ def test_netzklassen_des_projekts():
 
 
 def test_vorgaben_der_netzklasse():
+    """@relation(RTE-005, scope=function)"""
     netclass = SimpleNamespace(name="Power", clearance=200_000, track_width=500_000, via_diameter=None, via_drill=0)
     assert kicad_board.netclass_to_model(netclass) == {
         "name": "Power", "clearance": 200_000, "track_width": 500_000, "via_diameter": None, "via_drill": None,
@@ -219,6 +231,7 @@ def test_erlaubte_via_typen_aus_der_projektdatei():
 
 
 def test_text_auf_kupfer_wird_zum_hindernis():
+    """@relation(ARCH-018, scope=function)"""
     def text(name, layer):
         return SimpleNamespace(id=SimpleNamespace(value=name), layer=layer, locked=False)
 
@@ -272,6 +285,7 @@ def test_kern_versteht_die_einstellungen_der_kupferflaechen(core_path):
 
 
 def test_kern_routet_ein_netz(core_path):
+    """@relation(ARCH-013, RTE-001, scope=function)"""
     def pad(ref, x):
         return {
             "id": ref, "net": "A", "component": ref, "number": "1", "position": [x, 0],
@@ -321,6 +335,7 @@ def many_nets(count: int) -> dict:
 
 
 def test_kern_meldet_seinen_stand(core_path):
+    """@relation(SIG-006, scope=function)"""
     board = many_nets(3)
     events = []
     result = core.route(board, ["N002", "N000", "N001"], on_progress=events.append, path=core_path)
@@ -354,11 +369,13 @@ def test_kern_bricht_auf_zuruf_ab(core_path):
 
 
 def test_kern_haelt_das_zeitlimit_ein(core_path):
+    """@relation(RK-070, scope=function)"""
     result = core.route(many_nets(3), ["N000"], options={"time_limit_ms": 0}, path=core_path)
     assert result["end"] == "time_limit" and result["tracks"] == []
 
 
 def test_fehler_des_kerns_beim_routen(core_path):
+    """@relation(UR-011, scope=function)"""
     with pytest.raises(core.CoreError) as error:
         core.route({"layers": [{"name": "F.Cu"}], "pads": [{"id": "x", "net": "A", "position": [0, 0],
                     "shapes": [{"layer": "fehlt", "polygons": []}]}], "nets": [{"name": "A"}]}, ["A"], path=core_path)
@@ -366,16 +383,19 @@ def test_fehler_des_kerns_beim_routen(core_path):
 
 
 def test_allgemeiner_aufruf_ueberspringt_die_meldungen(core_path):
+    """@relation(ARCH-013, scope=function)"""
     result = core.run_core("route", {"board": many_nets(3), "nets": ["N000", "N001"]}, path=core_path)
     assert result["end"] == "complete" and len(result["tracks"]) == 2
 
 
 def test_zeitlimit_in_sekunden(core_path):
+    """@relation(RK-070, scope=function)"""
     assert core.route(many_nets(3), ["N000"], timeout=0, path=core_path)["end"] == "time_limit"
 
 
 @pytest.mark.skipif(os.name == "nt", reason="braucht ein Shell-Skript als Kern")
 def test_aelterer_kern_wird_abgelehnt(tmp_path):
+    """@relation(ARCH-015, scope=function)"""
     # Ein Kern vor diesem Stand wartete auf das Ende der Eingabe.
     old = tmp_path / "digger-core"
     old.write_text('#!/bin/sh\necho \'{"name":"digger-core","version":"0.0.0"}\'\n', encoding="utf-8")
@@ -386,12 +406,14 @@ def test_aelterer_kern_wird_abgelehnt(tmp_path):
 
 
 def test_kern_nennt_den_stand_des_ablaufs(core_path):
+    """@relation(ARCH-015, scope=function)"""
     assert core.core_version(core_path)["protocol"] == core.STREAM_PROTOCOL
     protocol = (ROOT / "core" / "src" / "protocol.rs").read_text(encoding="utf-8")
     assert f"pub const PROTOCOL: u32 = {core.STREAM_PROTOCOL};" in protocol
 
 
 def test_schema_von_plugin_und_kern_stimmt_ueberein():
+    """@relation(ARCH-015, scope=function)"""
     model = (ROOT / "core" / "src" / "model.rs").read_text(encoding="utf-8")
     assert f"pub const SCHEMA: u32 = {core.SCHEMA};" in model
     assert kicad_board.SCHEMA == core.SCHEMA
@@ -419,6 +441,7 @@ def test_sperrflaeche_nennt_was_sie_verbietet():
 
 
 def test_sperrflaeche_ohne_verbot_fuer_kupfer_entfaellt():
+    """@relation(RK-030, scope=function)"""
     names = {"F.Cu": "F.Cu"}
     assert kicad_board.keepout_to_model(rule_area(False, False), names) is None
     assert kicad_board.keepout_to_model(rule_area(True, True, layers=("F.SilkS",)), names) is None
