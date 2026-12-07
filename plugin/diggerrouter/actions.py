@@ -115,6 +115,10 @@ class RouteResult:
     #: Platinenrand fehlt ``b``.
     # @relation(RK-074, scope=line)
     existing_violations: list[dict] = field(default_factory=list)
+    #: Eigene Regeln der Platine zur Leiterbahnbreite, die das Plugin nicht
+    #: auswerten konnte (RK-040).
+    # @relation(RK-040, scope=line)
+    skipped_rules: list[str] = field(default_factory=list)
     #: Warum der Lauf geendet hat (RK-070): ``complete``, ``passes``,
     #: ``stagnation``, ``time_limit`` oder ``cancelled``.
     # @relation(RK-070, scope=line)
@@ -446,7 +450,7 @@ def route(
     rows = status(model)
     todo = unfinished_nets(rows, nets)
     todo += [name for name in loop_nets(model, rows, nets, chosen) if name not in todo]
-    result = RouteResult(nets=todo)
+    result = RouteResult(nets=todo, skipped_rules=list(model.get("skipped_rules", [])))
     if not todo:
         return result
     if cancel is not None and cancel.is_set():
@@ -614,7 +618,8 @@ def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
 
     @relation(RTE-040, scope=function)
     """
-    cut = "\n\n".join(part for part in (cut_hint(result, display), violation_hint(result, display)) if part)
+    parts = (cut_hint(result, display), violation_hint(result, display), rule_hint(result))
+    cut = "\n\n".join(part for part in parts if part)
     if not result.crossed_zones:
         return cut
     names = ", ".join(display(name) for name in result.crossed_zones[:5])
@@ -626,6 +631,29 @@ def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
         "Bitte die Flächen neu füllen (Taste B) und danach den Stand dieser Netze prüfen."
     )
     return f"{hint}\n\n{cut}" if cut else hint
+
+
+def rule_hint(result: RouteResult) -> str:
+    """Hinweis auf eigene Regeln zur Leiterbahnbreite, die nicht ausgewertet wurden (RK-040).
+
+    Das Plugin versteht Regeln, die nach Lage und Netzklasse unterscheiden.
+    Für alle anderen gilt die Breite der Netzklasse, und der DRC von KiCad
+    zeigt, wo das nicht passt.
+
+    @relation(RK-040, scope=function)
+    """
+    if not result.skipped_rules or result.tracks == 0:
+        return ""
+    names = ", ".join(f'"{name}"' for name in result.skipped_rules[:5])
+    if len(result.skipped_rules) > 5:
+        names += " …"
+    rules = "Die eigene Regel" if len(result.skipped_rules) == 1 else "Die eigenen Regeln"
+    could = "konnte" if len(result.skipped_rules) == 1 else "konnten"
+    return (
+        f"{rules} {names} zur Leiterbahnbreite {could} DiggerRouter nicht auswerten: "
+        "Verstanden werden Regeln, die nach Lage und Netzklasse unterscheiden. "
+        "Die neuen Leiterbahnen haben die Breite ihrer Netzklasse. Bitte mit dem DRC von KiCad prüfen."
+    )
 
 
 def cut_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:

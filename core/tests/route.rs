@@ -3490,3 +3490,91 @@ fn net_with_priority_is_dissolved_last() {
     let (result, _) = route_with(&b, &["A"], options, None);
     assert_eq!(result["removed_tracks"], json!(["t1"]));
 }
+
+/// @relation(RK-040, scope=function)
+#[test]
+fn track_width_follows_the_layer() {
+    // RK-040: Die Netzklasse gibt für B.Cu eine andere Breite vor. Eine
+    // fremde Leiterbahn zwingt den Weg auf die andere Lage.
+    let mut b = board(
+        &["F.Cu", "B.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "F.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "F.Cu"),
+        ],
+        vec![track(
+            "t1",
+            "B",
+            "F.Cu",
+            (5 * MM, -6 * MM),
+            (5 * MM, 6 * MM),
+        )],
+    );
+    b["outline"] = json!([{"points": [[-5 * MM, -6 * MM], [15 * MM, -6 * MM], [15 * MM, 6 * MM],
+                                      [-5 * MM, 6 * MM], [-5 * MM, -6 * MM]], "width": 0}]);
+    b["classes"][0]["layer_widths"] = json!({"B.Cu": 600_000});
+    let result = route(&b, &["A"]);
+    assert_eq!(result["nets"][0]["complete"], true, "{result}");
+    let tracks = result["tracks"].as_array().unwrap();
+    let on = |layer: &str| -> Vec<i64> {
+        tracks
+            .iter()
+            .filter(|t| t["layer"] == layer)
+            .map(|t| t["width"].as_i64().unwrap())
+            .collect()
+    };
+    assert!(!on("F.Cu").is_empty() && on("F.Cu").iter().all(|&w| w == WIDTH));
+    assert!(!on("B.Cu").is_empty() && on("B.Cu").iter().all(|&w| w == 600_000));
+    // Der Abstand gilt mit der Breite der jeweiligen Lage.
+    assert_clear(&b, &result);
+    assert_eq!(connected_after(&b, &result, "A"), (2, 2));
+    // Eine andere Klasse ohne eigene Angabe übernimmt die der Lage nicht
+    // von `Default`, wenn sie selbst eine Breite nennt.
+    b["nets"][0]["class"] = json!("Power");
+    let power = route(&b, &["A"]);
+    assert!(power["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|t| t["width"] == 800_000));
+}
+
+/// @relation(RK-040, scope=function)
+#[test]
+fn narrow_layer_width_fits_where_the_class_width_does_not() {
+    // RK-040: Zwischen zwei fremden Leiterbahnen auf B.Cu ist Platz für
+    // 0,15 mm, aber nicht für 0,25 mm. Die Pads liegen auf B.Cu, auf F.Cu
+    // sperrt eine fremde Leiterbahn den Weg nicht: Es gibt nur eine Lage.
+    let gap = 150_000 + 2 * CLEARANCE + 20_000;
+    let lane = |id: &str, y: i64| {
+        track(
+            id,
+            "B",
+            "B.Cu",
+            (5 * MM, y),
+            (5 * MM, y + 8 * MM * y.signum()),
+        )
+    };
+    let half = (gap + WIDTH) / 2;
+    let mut b = board(
+        &["B.Cu"],
+        vec![
+            pad("R1.1", "A", 0, 0, "B.Cu"),
+            pad("R2.1", "A", 10 * MM, 0, "B.Cu"),
+        ],
+        vec![lane("t1", half), lane("t2", -half)],
+    );
+    b["outline"] = json!([{"points": [[-5 * MM, -6 * MM], [15 * MM, -6 * MM], [15 * MM, 6 * MM],
+                                      [-5 * MM, 6 * MM], [-5 * MM, -6 * MM]], "width": 0}]);
+    let wide = route(&b, &["A"]);
+    assert_eq!(wide["nets"][0]["complete"], false, "{wide}");
+    b["classes"][0]["layer_widths"] = json!({"B.Cu": 150_000});
+    let narrow = route(&b, &["A"]);
+    assert_eq!(narrow["nets"][0]["complete"], true, "{narrow}");
+    assert!(narrow["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|t| t["width"] == 150_000));
+    assert_clear(&b, &narrow);
+}

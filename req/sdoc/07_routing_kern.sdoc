@@ -613,7 +613,7 @@ TITLE: Netzklassen und besondere Netze
 [REQUIREMENT]
 MID: 2dcfb6aabc204fbcbb89435394261962
 UID: RK-040
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Leiterbahnbreite je Netzklasse und Lage
 STATEMENT: >>>
@@ -621,6 +621,9 @@ Der Routing-Kern muss jede Leiterbahn in der Breite verlegen, die ihre Netzklass
 <<<
 HERKUNFT: >>>
 Freerouting: ``NetClass.getTraceHalfWidth(layer)``, ``traceWidthIsLayerDependent``.
+<<<
+COMMENT: >>>
+[Claude] KiCad kennt je Netzklasse nur eine Breite. Eine andere Breite auf einzelnen Lagen gibt der Nutzer dort über eigene Regeln vor (``.kicad_dru``, Vorgabe ``track_width``). Das Plugin liest daraus die Regeln, die nach Lage und Netzklasse unterscheiden. Regeln mit anderen Bedingungen nennt es nach dem Routen und wendet sie nicht an.
 <<<
 RELATIONS:
 - TYPE: Parent

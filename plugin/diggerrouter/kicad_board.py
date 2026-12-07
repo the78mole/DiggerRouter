@@ -310,6 +310,52 @@ def read_project(board: Any) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def read_custom_rules(board: Any):
+    """Die eigenen Regeln zur Leiterbahnbreite aus ``<Projekt>.kicad_dru`` (RK-040).
+
+    Ohne die Datei gibt es keine. Eine Datei, die sich nicht lesen lässt, ist
+    wie bei der Projektdatei ein Fehler.
+
+    @relation(RK-040, scope=function)
+    """
+    from pathlib import Path
+
+    from . import custom_rules
+
+    try:
+        project = board.get_project()
+        path = Path(project.path) / f"{project.name}.kicad_dru"
+    except Exception:  # noqa: BLE001 - Platine ohne Projekt
+        return custom_rules.Rules()
+    if not path.is_file():
+        return custom_rules.Rules()
+    try:
+        return custom_rules.read(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, custom_rules.RuleFileError) as error:
+        raise ProjectFileError(f"Die eigenen Regeln in {path} lassen sich nicht lesen: {error}") from error
+
+
+def apply_custom_rules(class_models: dict[str, dict], rules: Any, layer_names: list[str]) -> None:
+    """Trägt je Netzklasse die Breite je Lage aus den eigenen Regeln ein (RK-040).
+
+    Eine Klasse ohne eigene Breite rechnet wie der Kern mit der von
+    ``Default``.
+
+    @relation(RK-040, scope=function)
+    """
+    from . import custom_rules
+
+    if not rules.widths:
+        return
+    # Auch Netze ohne Klasse laufen im Kern über ``Default``.
+    class_models.setdefault("Default", {"name": "Default"})
+    fallback = class_models["Default"].get("track_width")
+    for name, model in class_models.items():
+        widths = custom_rules.layer_widths(rules, name, model.get("track_width") or fallback, layer_names)
+        if widths:
+            model["layer_widths"] = widths
+
+
 def read_rules(board: Any) -> dict:
     """Vorgaben der Platine aus der Projektdatei, ohne sie die Vorgaben von KiCad."""
     return rules_from_project(read_project(board))
@@ -577,9 +623,14 @@ def read_board(board: Any) -> dict:
 
     graphic_models.extend(text_models(board, layer_names))
 
+    custom = read_custom_rules(board)
+    apply_custom_rules(class_models, custom, [name for _, name in layers])
+
     return {
         "layers": [{"name": name} for _, name in layers],
         "rules": rules_from_project(project),
+        # Eigene Regeln zur Leiterbahnbreite, die das Plugin nicht auswerten kann.
+        "skipped_rules": custom.skipped,
         "classes": list(class_models.values()),
         "outline": outline,
         "nets": net_models,

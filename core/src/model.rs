@@ -112,6 +112,12 @@ pub struct NetClass {
     pub clearance: Option<i64>,
     #[serde(default)]
     pub track_width: Option<i64>,
+    /// Breite der Leiterbahn auf einzelnen Lagen, nach dem Namen der Lage
+    /// (RK-040). Auf den anderen Lagen gilt `track_width`.
+    ///
+    /// @relation(RK-040, scope=function)
+    #[serde(default)]
+    pub layer_widths: std::collections::BTreeMap<String, i64>,
     #[serde(default)]
     pub via_diameter: Option<i64>,
     #[serde(default)]
