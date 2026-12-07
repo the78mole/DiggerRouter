@@ -39,15 +39,15 @@ PLUGIN_DIR = ROOT / "plugin"
 METADATA_TEMPLATE = ROOT / "pcm" / "metadata.json"
 ICON = ROOT / "pcm" / "resources" / "icon.png"
 
-#: Plattformen des Routing-Kerns und ihr Name im Plugin-Manager (ARCH-014).
-# @relation(ARCH-014, BER-002, scope=range_start)
+#: Plattformen des Routing-Kerns und ihr Name im Plugin-Manager (ARCH-015).
+# @relation(ARCH-015, BER-002, scope=range_start)
 CORE_PLATFORMS = {
     "linux-x86_64": "linux",
     "linux-aarch64": "linux",
     "windows-x86_64": "windows",
     "macos-universal": "macos",
 }
-# @relation(ARCH-014, BER-002, scope=range_end)
+# @relation(ARCH-015, BER-002, scope=range_end)
 
 #: Älteste KiCad-Version, die das Paket anbietet (ARCH-007).
 # @relation(ARCH-007, scope=line)

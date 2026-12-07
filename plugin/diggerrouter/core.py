@@ -4,7 +4,7 @@ Der Kern ist ein eigenständiges Programm in Rust. Das PCM-Paket enthält ihn f�
 jede unterstützte Plattform unter ``bin/<plattform>/``. Das Plugin wählt beim
 Start das passende Programm aus.
 
-@relation(ARCH-003, ARCH-013, scope=file)
+@relation(ARCH-003, ARCH-014, scope=file)
 """
 
 from __future__ import annotations
@@ -42,9 +42,9 @@ class CoreNotFoundError(RuntimeError):
 
 
 def platform_tag(system: str | None = None, machine: str | None = None) -> str:
-    """Name des Unterverzeichnisses in ``bin/`` für eine Plattform (ARCH-014).
+    """Name des Unterverzeichnisses in ``bin/`` für eine Plattform (ARCH-015).
 
-    @relation(ARCH-014, scope=function)
+    @relation(ARCH-015, scope=function)
     """
     system = (system or sys.platform).lower()
     machine = (machine or platform.machine()).lower()
@@ -66,9 +66,9 @@ def executable_name(system: str | None = None) -> str:
 
 
 def find_core(bin_dir: Path | None = None) -> Path:
-    """Pfad zum Routing-Kern für die laufende Plattform (ARCH-014).
+    """Pfad zum Routing-Kern für die laufende Plattform (ARCH-015).
 
-    @relation(ARCH-014, scope=function)
+    @relation(ARCH-015, scope=function)
     """
     override = os.environ.get(ENV_OVERRIDE)
     if override:
@@ -202,11 +202,11 @@ _stream_checked: set[str] = set()
 
 
 def _require_stream(path: Path) -> None:
-    """Lehnt einen Kern ab, der älter ist als das Plugin (ARCH-015).
+    """Lehnt einen Kern ab, der älter ist als das Plugin (ARCH-016).
 
     Ein älterer Kern wartete auf das Ende der Eingabe und antwortete nie.
 
-    @relation(ARCH-015, scope=function)
+    @relation(ARCH-016, scope=function)
     """
     key = f"{path}:{path.stat().st_mtime_ns}"
     if key in _stream_checked:

@@ -741,7 +741,7 @@ def test_haekchen_bleiben_am_netz():
 
 
 def test_hinweis_wenn_wxpython_fehlt(monkeypatch, capsys):
-    """@relation(ARCH-017, scope=function)"""
+    """@relation(ARCH-018, scope=function)"""
     from diggerrouter import wx_check
 
     monkeypatch.setitem(sys.modules, "wx", None)

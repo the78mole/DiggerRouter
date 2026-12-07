@@ -5,7 +5,7 @@ gibt es auf PyPI kein fertiges Paket. Dort nutzt das Plugin das wxPython der
 Distribution, das KiCads Plugin-Umgebung sieht, solange KiCad das Python der
 Distribution verwendet. Ist das nicht so, erklärt das Plugin, was zu tun ist.
 
-@relation(ARCH-017, scope=file)
+@relation(ARCH-018, scope=file)
 """
 
 from __future__ import annotations

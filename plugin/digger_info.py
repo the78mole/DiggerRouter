@@ -6,7 +6,7 @@ Routing-Stand. KiCad zeigt die Ausgabe ab Version 10.0.1 in den Meldungen
 rechts unten in der Statusleiste. Mit älteren Versionen, auch KiCad 9, zeigt
 die Aktion sie in einem Fenster.
 
-@relation(PCB-006, scope=file)
+@relation(PCB-007, scope=file)
 """
 
 from __future__ import annotations

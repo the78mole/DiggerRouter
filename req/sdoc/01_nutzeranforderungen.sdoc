@@ -365,7 +365,7 @@ TITLE: Installation, Einstellungen und Stand des Projekts
 
 [REQUIREMENT]
 MID: 2e6cf7ea155a4338a5b33a6f35e9dcec
-UID: UR-024
+UID: UR-032
 STATUS: Vorschlag
 AUSBAUSTUFE: Basis
 TITLE: Installation über den Plugin-Manager
@@ -378,7 +378,7 @@ COMMENT: >>>
 
 [REQUIREMENT]
 MID: 0b248d7454b44873947e308d0de02a00
-UID: UR-025
+UID: UR-033
 STATUS: Vorschlag
 AUSBAUSTUFE: Basis
 TITLE: Einstellungen bleiben beim Projekt
@@ -394,7 +394,7 @@ COMMENT: >>>
 
 [REQUIREMENT]
 MID: 6c3c09ba6079452ca66eea51ff9da22c
-UID: UR-026
+UID: UR-034
 STATUS: Vorschlag
 AUSBAUSTUFE: Basis
 TITLE: Stand des Projekts einsehen

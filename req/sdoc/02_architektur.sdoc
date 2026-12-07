@@ -219,7 +219,7 @@ RELATIONS:
 
 [REQUIREMENT]
 MID: f83df438f05a4428a7fabb3dd56f297a
-UID: ARCH-013
+UID: ARCH-014
 STATUS: Vorschlag
 AUSBAUSTUFE: Basis
 TITLE: Routing-Kern als eigenständiges Programm
@@ -238,7 +238,7 @@ RELATIONS:
 
 [REQUIREMENT]
 MID: 57413eb7fd6a400fac76b6445066664c
-UID: ARCH-014
+UID: ARCH-015
 STATUS: Vorschlag
 AUSBAUSTUFE: Basis
 TITLE: Routing-Kern für die laufende Plattform
@@ -250,13 +250,13 @@ COMMENT: >>>
 <<<
 RELATIONS:
 - TYPE: Parent
-  VALUE: UR-024
+  VALUE: UR-032
 - TYPE: Parent
   VALUE: UR-011
 
 [REQUIREMENT]
 MID: 0a395af13b4d4600984ab66ec81b48c1
-UID: ARCH-015
+UID: ARCH-016
 STATUS: Vorschlag
 AUSBAUSTUFE: Basis
 TITLE: Plugin und Routing-Kern passen zusammen
@@ -275,7 +275,7 @@ RELATIONS:
 
 [REQUIREMENT]
 MID: b7c9b87a484a47b78c98bfcab6365fe0
-UID: ARCH-016
+UID: ARCH-017
 STATUS: Vorschlag
 AUSBAUSTUFE: Basis
 TITLE: Fenster mit wxPython
@@ -294,7 +294,7 @@ RELATIONS:
 
 [REQUIREMENT]
 MID: 6aa27daeb95c4a3eac380a2be0e263fa
-UID: ARCH-017
+UID: ARCH-018
 STATUS: Vorschlag
 AUSBAUSTUFE: Basis
 TITLE: Hinweis bei fehlendem wxPython
@@ -313,7 +313,7 @@ RELATIONS:
 
 [REQUIREMENT]
 MID: 016d76511c874b3aaef2b3fe40f969b6
-UID: ARCH-018
+UID: ARCH-019
 STATUS: Vorschlag
 AUSBAUSTUFE: Basis
 TITLE: Kupfer der Platine vollständig übergeben

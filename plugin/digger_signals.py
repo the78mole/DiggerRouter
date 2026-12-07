@@ -74,9 +74,9 @@ def serve(listener: Listener, on_raise) -> None:
 
 
 def main() -> int:
-    """Öffnet das Fenster oder holt das offene nach vorn (SIG-007, ARCH-017).
+    """Öffnet das Fenster oder holt das offene nach vorn (SIG-007, ARCH-018).
 
-    @relation(SIG-007, ARCH-017, scope=function)
+    @relation(SIG-007, ARCH-018, scope=function)
     """
     problem = wx_problem()
     if problem:

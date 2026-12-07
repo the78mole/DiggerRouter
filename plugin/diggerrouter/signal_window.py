@@ -9,7 +9,7 @@ Fenster fragt die Platine deshalb in kurzen Abständen neu ab (SIG-004).
 Die Oberfläche nutzt wxPython wie KiCad selbst. Was ohne Oberfläche
 auskommt, steht in ``signal_list.py``.
 
-@relation(SIG-001, SIG-003, SIG-006, SIG-004, ARCH-016, scope=file)
+@relation(SIG-001, SIG-003, SIG-006, SIG-004, ARCH-017, scope=file)
 """
 
 from __future__ import annotations

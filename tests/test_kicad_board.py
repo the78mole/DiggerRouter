@@ -43,7 +43,7 @@ def polyline(*nodes):
 
 
 def test_bogen_laeuft_ueber_den_mittleren_punkt():
-    """@relation(ARCH-018, scope=function)"""
+    """@relation(ARCH-019, scope=function)"""
     r = MM
     points = kicad_board.flatten_arc([-r, 0], [0, r], [r, 0])
     assert points[0] == [-r, 0] and points[-1] == [r, 0]
@@ -57,12 +57,12 @@ def test_bogen_laeuft_ueber_den_mittleren_punkt():
 
 
 def test_drei_punkte_auf_einer_geraden_sind_kein_bogen():
-    """@relation(ARCH-018, scope=function)"""
+    """@relation(ARCH-019, scope=function)"""
     assert kicad_board.flatten_arc([0, 0], [5, 0], [10, 0]) == [[0, 0], [10, 0]]
 
 
 def test_polygon_mit_bogen_und_loch():
-    """@relation(ARCH-018, scope=function)"""
+    """@relation(ARCH-019, scope=function)"""
     outline = polyline(
         node(0, 0), node(10 * MM, 0), arc_node((10 * MM, 0), (11 * MM, MM), (10 * MM, 2 * MM)),
         node(0, 2 * MM), node(0, 0),
@@ -77,12 +77,12 @@ def test_polygon_mit_bogen_und_loch():
 
 
 def test_polygon_ohne_flaeche_entfaellt():
-    """@relation(ARCH-018, scope=function)"""
+    """@relation(ARCH-019, scope=function)"""
     assert kicad_board.polygon_to_model(SimpleNamespace(outline=polyline(node(0, 0)), holes=[])) is None
 
 
 def test_netze_je_routing_stand():
-    """@relation(PCB-006, scope=function)"""
+    """@relation(PCB-007, scope=function)"""
     nets = [{"state": "routed"}, {"state": "routed"}, {"state": "partial"}, {"state": "single"}]
     assert kicad_board.summarize(nets) == {"single": 1, "unrouted": 0, "partial": 1, "routed": 2}
 
@@ -122,7 +122,7 @@ def square_pad(pad_id: str, x: int) -> dict:
 
 
 def test_kern_berechnet_den_routing_stand(core_path):
-    """@relation(ARCH-013, RTE-013, scope=function)"""
+    """@relation(ARCH-014, RTE-013, scope=function)"""
     board = {
         "layers": [{"name": "F.Cu"}, {"name": "B.Cu"}],
         "pads": [square_pad("a", 0), square_pad("b", 10 * MM), square_pad("c", 20 * MM)],
@@ -231,7 +231,7 @@ def test_erlaubte_via_typen_aus_der_projektdatei():
 
 
 def test_text_auf_kupfer_wird_zum_hindernis():
-    """@relation(ARCH-018, scope=function)"""
+    """@relation(ARCH-019, scope=function)"""
     def text(name, layer):
         return SimpleNamespace(id=SimpleNamespace(value=name), layer=layer, locked=False)
 
@@ -285,7 +285,7 @@ def test_kern_versteht_die_einstellungen_der_kupferflaechen(core_path):
 
 
 def test_kern_routet_ein_netz(core_path):
-    """@relation(ARCH-013, RTE-001, scope=function)"""
+    """@relation(ARCH-014, RTE-001, scope=function)"""
     def pad(ref, x):
         return {
             "id": ref, "net": "A", "component": ref, "number": "1", "position": [x, 0],
@@ -383,7 +383,7 @@ def test_fehler_des_kerns_beim_routen(core_path):
 
 
 def test_allgemeiner_aufruf_ueberspringt_die_meldungen(core_path):
-    """@relation(ARCH-013, scope=function)"""
+    """@relation(ARCH-014, scope=function)"""
     result = core.run_core("route", {"board": many_nets(3), "nets": ["N000", "N001"]}, path=core_path)
     assert result["end"] == "complete" and len(result["tracks"]) == 2
 
@@ -395,7 +395,7 @@ def test_zeitlimit_in_sekunden(core_path):
 
 @pytest.mark.skipif(os.name == "nt", reason="braucht ein Shell-Skript als Kern")
 def test_aelterer_kern_wird_abgelehnt(tmp_path):
-    """@relation(ARCH-015, scope=function)"""
+    """@relation(ARCH-016, scope=function)"""
     # Ein Kern vor diesem Stand wartete auf das Ende der Eingabe.
     old = tmp_path / "digger-core"
     old.write_text('#!/bin/sh\necho \'{"name":"digger-core","version":"0.0.0"}\'\n', encoding="utf-8")
@@ -406,14 +406,14 @@ def test_aelterer_kern_wird_abgelehnt(tmp_path):
 
 
 def test_kern_nennt_den_stand_des_ablaufs(core_path):
-    """@relation(ARCH-015, scope=function)"""
+    """@relation(ARCH-016, scope=function)"""
     assert core.core_version(core_path)["protocol"] == core.STREAM_PROTOCOL
     protocol = (ROOT / "core" / "src" / "protocol.rs").read_text(encoding="utf-8")
     assert f"pub const PROTOCOL: u32 = {core.STREAM_PROTOCOL};" in protocol
 
 
 def test_schema_von_plugin_und_kern_stimmt_ueberein():
-    """@relation(ARCH-015, scope=function)"""
+    """@relation(ARCH-016, scope=function)"""
     model = (ROOT / "core" / "src" / "model.rs").read_text(encoding="utf-8")
     assert f"pub const SCHEMA: u32 = {core.SCHEMA};" in model
     assert kicad_board.SCHEMA == core.SCHEMA

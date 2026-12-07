@@ -217,14 +217,14 @@ def test_plugin_json_und_metadata_nennen_dasselbe_plugin():
     ],
 )
 def test_plattform_wird_auf_ein_paketverzeichnis_abgebildet(system, machine, expected):
-    """@relation(ARCH-014, scope=function)"""
+    """@relation(ARCH-015, scope=function)"""
     tag = core.platform_tag(system, machine)
     assert tag == expected
     assert tag in build_pcm.CORE_PLATFORMS
 
 
 def test_kern_wird_gefunden_und_ausfuehrbar_gemacht(tmp_path, monkeypatch):
-    """@relation(ARCH-014, scope=function)"""
+    """@relation(ARCH-015, scope=function)"""
     monkeypatch.delenv(core.ENV_OVERRIDE, raising=False)
     path = tmp_path / core.platform_tag() / core.executable_name()
     path.parent.mkdir(parents=True)
@@ -237,7 +237,7 @@ def test_kern_wird_gefunden_und_ausfuehrbar_gemacht(tmp_path, monkeypatch):
 
 
 def test_fehlender_kern_nennt_die_plattform(tmp_path, monkeypatch):
-    """@relation(ARCH-014, scope=function)"""
+    """@relation(ARCH-015, scope=function)"""
     monkeypatch.delenv(core.ENV_OVERRIDE, raising=False)
     with pytest.raises(core.CoreNotFoundError, match=core.platform_tag()):
         core.find_core(tmp_path)
