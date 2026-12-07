@@ -98,6 +98,16 @@ echo '{"schema": 1, "command": "route", "board": {...}, "nets": ["GND"]}' | digg
 | [`core/src/planes.rs`](core/src/planes.rs) | Sagt voraus, ob neues Kupfer Pads von ihrer Kupferfläche abtrennt |
 | [`core/src/geom.rs`](core/src/geom.rs) | Geometrie |
 
+Ein Lauf des Kommandos `route` besteht aus Stufen in vier Abschnitten:
+Vorbereitung, Wegsuche, Nachbearbeitung und Prüfung. Jede Stufe arbeitet nur
+auf dem gemeinsamen Stand des Laufs (`Run`). Eine neue Stufe, zum Beispiel
+Mäander für den Längenabgleich oder die Prüfung einer Schutzbeschaltung,
+bekommt ihren Abschnitt (`Phase`) und kommt in die Liste `default_stages`.
+Die anderen Stufen bleiben, wie sie sind. Die Kosten der Wegsuche setzen sich
+aus Anteilen zusammen (`CostTerm`): Faktoren je Lage und Richtung, Faktoren
+je Via-Typ und Flächen mit Aufschlag. Heute sind das die Nutzung der Lagen,
+die Vorzugsrichtung und fremde Kupferflächen.
+
 Das Kommando `status` liefert je Netz die Zahl der Endpunkte, die Zahl der
 verbundenen Endpunkte, den Routing-Stand, die Länge des minimalen Spannbaums
 und die geroutete Länge. Mit `"detail": true` nennt es für unfertige Netze die

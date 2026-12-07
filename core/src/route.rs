@@ -18,7 +18,11 @@
 //!
 //! Alle Rechnungen sind ganzzahlig in Nanometern.
 //!
-//! @relation(RTE-001, RK-001, RK-005, RK-003, scope=file)
+//! Ein Lauf besteht aus Stufen (`Stage`) in den Abschnitten Vorbereitung,
+//! Wegsuche, Nachbearbeitung und Prüfung (ARCH-012). Die Kosten der Suche
+//! setzen sich aus Anteilen zusammen (`CostTerm`).
+//!
+//! @relation(RTE-001, RK-001, RK-005, RK-003, ARCH-012, scope=file)
 
 #![allow(clippy::needless_range_loop)]
 
@@ -797,6 +801,9 @@ struct Tune {
     via_costs: [u64; 3],
 }
 
+/// Größte Kosten eines Schritts von 1 nm, in Zehntausendsteln: das
+/// Tausendfache der Länge.
+const MAX_RATE: u64 = 10_000_000;
 /// Größte Kosten eines Vias: 1000 m Leiterbahn.
 const MAX_VIA_COST: u64 = 1_000_000_000_000;
 /// Aufschlag in Prozent für Lagen, die nicht bevorzugt sind, wenn es
@@ -812,8 +819,120 @@ const AVOIDED_LAYER: u64 = 400;
 const ACROSS: u64 = 200;
 const SLANTED: u64 = 150;
 
+/// Ein Anteil an den Kosten der Wegsuche (ARCH-012). Die Anteile wirken
+/// als Faktoren in Prozent: 100 ändert nichts, mehr verteuert. Zusammen
+/// kosten sie nie weniger als die Länge. Ein neuer Anteil
+/// kommt in die Liste von `cost_terms`, ohne dass sich die anderen ändern.
+///
+/// @relation(ARCH-012, ARCH-009, scope=function)
+trait CostTerm {
+    /// Faktor für einen Schritt auf der Lage in Richtung `(dx, dy)`. 0
+    /// sperrt die Lage für Leiterbahnen.
+    fn track(&self, _layer: usize, _dir: (i64, i64)) -> u64 {
+        100
+    }
+
+    /// Faktor für ein Via des Typs, in der Reihenfolge von `ViaKind`. Ein
+    /// Faktor sperrt keinen Typ: Welche Typen erlaubt sind, legen die
+    /// Einstellungen fest (RK-021).
+    fn via(&self, _kind: usize) -> u64 {
+        100
+    }
+
+    /// Flächen, in denen Leiterbahnen fremder Netze mehr kosten. So wirkt
+    /// ein Anteil, der vom Ort abhängt.
+    fn areas(&self) -> Vec<Costly> {
+        Vec::new()
+    }
+}
+
+/// Fremde Kupferflächen mit Aufschlag (RK-033).
+///
+/// @relation(RK-033, scope=function)
+struct ForeignPlanes<'a> {
+    board: &'a Board,
+    planes: &'a [Plane],
+    /// Netz und Abstand je Insel.
+    rules: &'a [(u32, i64)],
+    zones: &'a ZoneOptions,
+}
+
+impl ForeignPlanes<'_> {
+    /// Was die Einstellungen für die Fläche vorgeben.
+    fn cost(&self, plane: &Plane) -> ZoneCost {
+        let zone = &self.board.zones[plane.zone];
+        self.zones
+            .areas
+            .get(&zone.id)
+            .or_else(|| self.zones.nets.get(&zone.net))
+            .copied()
+            .unwrap_or(self.zones.cost)
+    }
+}
+
+impl CostTerm for ForeignPlanes<'_> {
+    fn areas(&self) -> Vec<Costly> {
+        self.planes
+            .iter()
+            .zip(self.rules)
+            .filter_map(|(plane, &(net, _))| match self.cost(plane).extra() {
+                Some(extra) if extra > 0 => Some(Costly {
+                    polygon: plane.polygon.clone(),
+                    layer: plane.layer,
+                    net,
+                    extra,
+                }),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+/// Bevorzugte, gemiedene und gesperrte Lagen (RTE-021, RTE-022).
+struct LayerUsage<'a> {
+    usage: &'a [Usage],
+    /// Auch die Lagen, die zu meiden sind, sind nutzbar.
+    relaxed: bool,
+}
+
+impl CostTerm for LayerUsage<'_> {
+    fn track(&self, layer: usize, _dir: (i64, i64)) -> u64 {
+        let preferred = self.usage.contains(&Usage::Prefer);
+        match self.usage[layer] {
+            Usage::Exclude => 0,
+            Usage::Avoid if !self.relaxed => 0,
+            Usage::Avoid => AVOIDED_LAYER,
+            Usage::Normal if preferred => OTHER_LAYER,
+            Usage::Normal | Usage::Prefer => 100,
+        }
+    }
+}
+
+/// Vorzugsrichtung je Lage (RTE-023).
+struct PreferredDirection<'a> {
+    direction: &'a [Direction],
+}
+
+impl CostTerm for PreferredDirection<'_> {
+    fn track(&self, layer: usize, (dx, dy): (i64, i64)) -> u64 {
+        let across = match self.direction[layer] {
+            Direction::None => 0,
+            Direction::Horizontal => dy,
+            Direction::Vertical => dx,
+        };
+        let slanted = dx != 0 && dy != 0;
+        match (across != 0, slanted) {
+            (false, _) => 100,
+            (true, true) => SLANTED,
+            (true, false) => ACROSS,
+        }
+    }
+}
+
 impl Tune {
+    /// Die Kosten aus den Anteilen für Lagen und Vorzugsrichtung.
     /// `relaxed`: Auch die Lagen, die zu meiden sind, sind nutzbar.
+    #[cfg(test)]
     fn new(
         count: usize,
         usage: &[Usage],
@@ -821,37 +940,50 @@ impl Tune {
         via_costs: [u64; 3],
         relaxed: bool,
     ) -> Tune {
-        let preferred = usage.contains(&Usage::Prefer);
+        let terms: [&dyn CostTerm; 2] = [
+            &LayerUsage { usage, relaxed },
+            &PreferredDirection { direction },
+        ];
+        Tune::from_terms(count, via_costs, &terms)
+    }
+
+    /// Die Kosten aus ihren Anteilen (ARCH-012).
+    ///
+    /// @relation(ARCH-012, scope=function)
+    fn from_terms(count: usize, via_costs: [u64; 3], terms: &[&dyn CostTerm]) -> Tune {
         let rate = (0..count)
             .map(|layer| {
-                let percent = match usage[layer] {
-                    Usage::Exclude => 0,
-                    Usage::Avoid if !relaxed => 0,
-                    Usage::Avoid => AVOIDED_LAYER,
-                    Usage::Normal if preferred => OTHER_LAYER,
-                    Usage::Normal | Usage::Prefer => 100,
-                };
                 let mut rates = [0; 8];
-                for (k, &(dx, dy)) in DIRS.iter().enumerate() {
-                    let across = match direction[layer] {
-                        Direction::None => 0,
-                        Direction::Horizontal => dy,
-                        Direction::Vertical => dx,
-                    };
-                    let slanted = dx != 0 && dy != 0;
-                    let turn = match (across != 0, slanted) {
-                        (false, _) => 100,
-                        (true, true) => SLANTED,
-                        (true, false) => ACROSS,
-                    };
+                for (k, &dir) in DIRS.iter().enumerate() {
+                    let slanted = dir.0 != 0 && dir.1 != 0;
                     let length = if slanted { 14_142 } else { 10_000 };
-                    rates[k] = length * percent * turn / 10_000;
+                    let factors = terms.iter().map(|term| term.track(layer, dir));
+                    let open = factors.clone().all(|factor| factor != 0);
+                    let rate = factors.fold(length, |rate: u64, factor| {
+                        rate.saturating_mul(factor) / 100
+                    });
+                    // Gesperrt ist die Richtung nur, wenn ein Anteil sie
+                    // sperrt. Sonst kostet sie mindestens ihre Länge: Darauf
+                    // baut die Schätzung der Suche. Nach oben begrenzt,
+                    // damit die Summe der Kosten nie überläuft.
+                    rates[k] = if open {
+                        rate.clamp(length, MAX_RATE)
+                    } else {
+                        0
+                    };
                 }
                 rates
             })
             .collect();
-        // Begrenzt, damit die Summe der Kosten nie überläuft.
-        let via_costs = via_costs.map(|cost| cost.min(MAX_VIA_COST));
+        let mut kind = 0;
+        let via_costs = via_costs.map(|cost| {
+            let cost = terms
+                .iter()
+                .fold(cost, |cost, term| cost.saturating_mul(term.via(kind)) / 100);
+            kind += 1;
+            // Begrenzt, damit die Summe der Kosten nie überläuft.
+            cost.min(MAX_VIA_COST)
+        });
         Tune {
             rate,
             via_cost: via_costs.into_iter().min().unwrap_or(0),
@@ -864,7 +996,7 @@ impl Tune {
         self.rate
             .iter()
             .enumerate()
-            .filter(|(_, rates)| rates[0] != 0)
+            .filter(|(_, rates)| rates.iter().any(|&rate| rate != 0))
             .fold(0, |mask, (layer, _)| mask | 1 << layer)
     }
 }
@@ -5695,6 +5827,7 @@ pub fn route_nets_with(
                 cancel,
                 progress: &mut *progress,
             },
+            &default_stages(),
         )?;
         routed.extend(
             result
@@ -5793,15 +5926,28 @@ struct Plan {
     first: BTreeSet<String>,
 }
 
+/// Das Netz gehört zu einer der genannten Netzklassen. Ohne Klasse zählt
+/// es zu `Default`.
+fn in_classes(board: &Board, classes: &[String], name: &str) -> bool {
+    let class = board
+        .nets
+        .iter()
+        .find(|net| net.name == name)
+        .and_then(|net| net.class.as_deref())
+        .unwrap_or("Default");
+    classes.iter().any(|c| c == class)
+}
+
 /// Ein Lauf mit genau der Eingriffstiefe der Einstellungen.
 ///
 /// @relation(RK-033, RK-055, RTE-034, RK-042, RK-057, scope=function)
-fn route_once(
-    board: &Board,
+fn route_once<'a>(
+    board: &'a Board,
     names: &[String],
-    options: &Options,
+    options: &'a Options,
     plan: Plan,
-    control: Control,
+    control: Control<'a>,
+    stages: &[Box<dyn Stage>],
 ) -> Result<RouteResult, ModelError> {
     connectivity::check_layers(board)?;
     let layers = Layers {
@@ -5842,10 +5988,6 @@ fn route_once(
         kind_cost(board.rules.allow_blind_buried_vias, options.vias.blind_cost),
         kind_cost(board.rules.allow_microvias, options.vias.micro_cost),
     ];
-    let tune = Tune::new(count, &usage, &direction, via_costs, false);
-    let relaxed = usage
-        .contains(&Usage::Avoid)
-        .then(|| Tune::new(count, &usage, &direction, via_costs, true));
     let class_of = |name: &str| {
         board
             .nets
@@ -5854,7 +5996,7 @@ fn route_once(
             .and_then(|net| net.class.as_deref())
             .unwrap_or("Default")
     };
-    let listed = |classes: &[String], name: &str| classes.iter().any(|c| c == class_of(name));
+    let listed = |classes: &[String], name: &str| in_classes(board, classes, name);
     let mut copper = connectivity::collect(board)?;
     let planes = planes::planes(board, &copper);
     let plane_rules: Vec<(u32, i64)> = planes
@@ -5870,39 +6012,48 @@ fn route_once(
             )
         })
         .collect();
-    // Fremde Flächen kosten mehr oder sind ein Hindernis (RK-033).
+    // Die Anteile der Kosten (ARCH-012): Lagen, Vorzugsrichtung und fremde
+    // Kupferflächen mit Aufschlag (RK-033).
+    let foreign = ForeignPlanes {
+        board,
+        planes: &planes,
+        rules: &plane_rules,
+        zones: &options.zones,
+    };
+    let layer_usage = |relaxed| LayerUsage {
+        usage: &usage,
+        relaxed,
+    };
+    let preferred = PreferredDirection {
+        direction: &direction,
+    };
+    let tune = {
+        let terms: [&dyn CostTerm; 3] = [&layer_usage(false), &preferred, &foreign];
+        for term in terms {
+            world.costly.extend(term.areas());
+        }
+        Tune::from_terms(count, via_costs, &terms)
+    };
+    let relaxed = usage.contains(&Usage::Avoid).then(|| {
+        let terms: [&dyn CostTerm; 3] = [&layer_usage(true), &preferred, &foreign];
+        Tune::from_terms(count, via_costs, &terms)
+    });
+    // Fremde Flächen, die der Nutzer zum Hindernis erklärt hat (RK-033).
     let mut octs = Vec::new();
     for (plane, &(net, _)) in planes.iter().zip(&plane_rules) {
-        let zone = &board.zones[plane.zone];
-        let cost = options
-            .zones
-            .areas
-            .get(&zone.id)
-            .or_else(|| options.zones.nets.get(&zone.net))
-            .copied()
-            .unwrap_or(options.zones.cost);
-        match cost.extra() {
-            Some(0) => {}
-            Some(extra) => world.costly.push(Costly {
-                polygon: plane.polygon.clone(),
-                layer: plane.layer,
-                net,
-                extra,
-            }),
-            None => {
-                octs.clear();
-                // Was die Füllung ausspart, bleibt frei.
-                let polygon = &plane.polygon;
-                area_octs_with_holes(&polygon.outline(), polygon.hole_edges(), &mut octs);
-                for &oct in &octs {
-                    world.add(Obstacle {
-                        oct,
-                        layers: 1 << plane.layer,
-                        net,
-                        own: 0,
-                        kind: Kind::Plane,
-                    });
-                }
+        if foreign.cost(plane).extra().is_none() {
+            octs.clear();
+            // Was die Füllung ausspart, bleibt frei.
+            let polygon = &plane.polygon;
+            area_octs_with_holes(&polygon.outline(), polygon.hole_edges(), &mut octs);
+            for &oct in &octs {
+                world.add(Obstacle {
+                    oct,
+                    layers: 1 << plane.layer,
+                    net,
+                    own: 0,
+                    kind: Kind::Plane,
+                });
             }
         }
     }
@@ -5964,7 +6115,7 @@ fn route_once(
             || listed(&options.exclude_classes, name)
             || params.via_drill >= params.via_diameter;
     }
-    let mut router = Router {
+    let router = Router {
         board,
         world,
         result: RouteResult::default(),
@@ -5991,8 +6142,6 @@ fn route_once(
         names: net_names,
         net_params,
     };
-    let progress = control.progress;
-
     // Je Name der Eingabe ein Netz zum Routen oder gleich seine Meldung.
     let mut jobs: Vec<Job> = Vec::new();
     let mut slots: Vec<Result<usize, NetReport>> = Vec::new();
@@ -6039,221 +6188,431 @@ fn route_once(
         slots.push(slot);
     }
 
-    router.stubs(&mut jobs, board.rules.min_track_width);
-    for job in &mut jobs {
-        job.base = job.parts.clone();
+    let mut run = Run {
+        board,
+        options,
+        plan,
+        router,
+        jobs,
+        slots,
+        asked: 0,
+        total: 0,
+        end: None,
+        progress: control.progress,
+    };
+    // Nach Abschnitten geordnet, innerhalb eines Abschnitts in der
+    // Reihenfolge der Liste.
+    let mut order: Vec<&dyn Stage> = stages.iter().map(|stage| stage.as_ref()).collect();
+    order.sort_by_key(|stage| stage.phase());
+    let mut prepared = false;
+    for stage in order {
+        if !prepared && stage.phase() > Phase::Prepare {
+            run.snapshot();
+            prepared = true;
+        }
+        stage.run(&mut run)?;
     }
-    let mut total = jobs.iter().filter(|job| !job.excluded).count();
-    let asked = jobs.len();
-    let mut end = None;
-    let mut stagnant = 0;
-    while end.is_none() {
-        // Aufgelöste Netze, die nicht gewählt waren, routet der Kern
-        // selbst neu (RTE-034).
-        for &net in &router.dissolved {
-            let name = &router.names[net as usize];
-            if jobs.iter().any(|job| &job.name == name) {
-                continue;
+    Ok(run.router.result)
+}
+
+/// Der Stand eines Laufs, den die Stufen miteinander teilen (ARCH-012).
+///
+/// @relation(ARCH-012, scope=function)
+struct Run<'a> {
+    board: &'a Board,
+    options: &'a Options,
+    plan: Plan,
+    router: Router<'a>,
+    /// Die Netze des Laufs: erst die gewählten, dann die, die der Kern von
+    /// sich aus neu routen musste.
+    jobs: Vec<Job>,
+    /// Je Name der Eingabe sein Netz in `jobs` oder gleich seine Meldung.
+    slots: Vec<Result<usize, NetReport>>,
+    /// Zahl der gewählten Netze in `jobs`.
+    asked: usize,
+    /// Zahl der Netze für die Meldung zum Stand.
+    total: usize,
+    /// Warum die Wegsuche geendet hat, solange nicht alles verbunden ist.
+    end: Option<End>,
+    progress: &'a mut dyn FnMut(&Progress),
+}
+
+impl Run<'_> {
+    /// Hält nach der Vorbereitung fest, womit die Wegsuche beginnt: den
+    /// Stand jedes Netzes und die Zahl der Netze. Erst nach allen Stufen
+    /// der Vorbereitung, damit auch eine neue Stufe dort noch etwas ändern
+    /// kann.
+    fn snapshot(&mut self) {
+        for job in &mut self.jobs {
+            job.base = job.parts.clone();
+        }
+        self.total = self.jobs.iter().filter(|job| !job.excluded).count();
+        self.asked = self.jobs.len();
+    }
+}
+
+/// Abschnitt des Ablaufs, zu dem eine Stufe gehört (ARCH-012). Die Stufen
+/// laufen in dieser Reihenfolge.
+///
+/// @relation(ARCH-012, scope=function)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Phase {
+    /// Vor der Wegsuche: Was jedes Netz mitbringt und braucht.
+    Prepare,
+    /// Verbindungen herstellen.
+    Search,
+    /// Das Ergebnis verbessern und aufräumen. Hierher gehören später
+    /// Mäander für den Längenabgleich.
+    Post,
+    /// Das Ergebnis prüfen und melden. Hierher gehört später die Prüfung
+    /// der Schutzbeschaltung.
+    Check,
+}
+
+/// Eine Stufe des Ablaufs (ARCH-012). Jede Stufe arbeitet nur auf dem
+/// gemeinsamen Stand des Laufs: Eine neue Stufe kommt in die Liste von
+/// `default_stages`, ohne dass sich die anderen ändern.
+///
+/// @relation(ARCH-012, ARCH-009, scope=function)
+trait Stage {
+    fn phase(&self) -> Phase;
+    fn run(&self, run: &mut Run) -> Result<(), ModelError>;
+}
+
+/// Die Stufen des Kerns in der Reihenfolge, in der sie laufen.
+///
+/// @relation(ARCH-012, scope=function)
+fn default_stages() -> Vec<Box<dyn Stage>> {
+    vec![
+        Box::new(Stubs),
+        Box::new(Passes),
+        Box::new(Optimize),
+        Box::new(Tidy),
+        Box::new(Report),
+        Box::new(ZoneCheck),
+    ]
+}
+
+/// Vorbereitung: Stummel vor den Pads, die sie brauchen (RK-011, RK-012).
+struct Stubs;
+
+impl Stage for Stubs {
+    fn phase(&self) -> Phase {
+        Phase::Prepare
+    }
+
+    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
+        let board = run.board;
+        let Run { router, jobs, .. } = run;
+        router.stubs(jobs, board.rules.min_track_width);
+        Ok(())
+    }
+}
+
+/// Wegsuche in Durchgängen (RK-050), mit Schieben und Auflösen.
+struct Passes;
+
+impl Stage for Passes {
+    fn phase(&self) -> Phase {
+        Phase::Search
+    }
+
+    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
+        let (board, options) = (run.board, run.options);
+        let Run {
+            plan,
+            router,
+            jobs,
+            total,
+            end,
+            progress,
+            ..
+        } = run;
+        let mut stagnant = 0;
+        while end.is_none() {
+            // Aufgelöste Netze, die nicht gewählt waren, routet der Kern
+            // selbst neu (RTE-034).
+            for &net in &router.dissolved {
+                let name = &router.names[net as usize];
+                if jobs.iter().any(|job| &job.name == name) {
+                    continue;
+                }
+                let rest = router.remaining(Some(net), false);
+                // Ließe sich der Stand nicht lesen, gälte das Netz als fertig,
+                // obwohl ihm Kupfer fehlt: Der Lauf endet mit dem Fehler.
+                let copper = connectivity::collect(&rest)?
+                    .remove(name)
+                    .unwrap_or_default();
+                jobs.push(Job {
+                    name: name.clone(),
+                    params: router.net_params[net as usize],
+                    parts: router.try_parts_of(net)?,
+                    copper,
+                    base: Vec::new(),
+                    laid: Vec::new(),
+                    shoved: true,
+                    tracks: 0,
+                    vias: 0,
+                    priority: in_classes(board, &options.priority_classes, name),
+                    excluded: false,
+                });
+                *total += 1;
             }
-            let rest = router.remaining(Some(net), false);
-            // Ließe sich der Stand nicht lesen, gälte das Netz als fertig,
-            // obwohl ihm Kupfer fehlt: Der Lauf endet mit dem Fehler.
-            let copper = connectivity::collect(&rest)?
-                .remove(name)
-                .unwrap_or_default();
-            jobs.push(Job {
-                name: name.clone(),
-                params: router.net_params[net as usize],
-                parts: router.try_parts_of(net)?,
-                copper,
-                base: Vec::new(),
-                laid: Vec::new(),
-                shoved: true,
-                tracks: 0,
-                vias: 0,
-                priority: listed(&options.priority_classes, name),
-                excluded: false,
-            });
-            total += 1;
+            // Im letzten Durchgang löst der Kern nichts mehr auf: Was er
+            // auflöste, könnte er nicht mehr neu routen.
+            router.may_dissolve = router.result.passes + 1 < options.max_passes;
+            router.refresh(jobs);
+            for part in jobs.iter_mut().flat_map(|job| job.parts.iter_mut()) {
+                part.skip = false;
+            }
+            // Netze mit Vorrang zuerst (RK-042), dann die bisher gescheiterten
+            // (RK-059), dann die mit wenigen Ausweichmöglichkeiten (RK-051).
+            let mut order: Vec<((bool, bool, u64), usize)> = jobs
+                .iter()
+                .enumerate()
+                .filter(|(_, job)| job.open())
+                .map(|(i, job)| {
+                    let later = !plan.first.contains(&job.name);
+                    // Die Länge zählt, gewichtet mit den freien Austritten.
+                    let weight = EXIT_BASE + u64::from(router.exits(job));
+                    let key = (!job.priority, later, job.gap(board) * weight);
+                    (key, i)
+                })
+                .collect();
+            if order.is_empty() {
+                *end = Some(End::Passes);
+                break;
+            }
+            if router.result.passes >= options.max_passes {
+                *end = Some(End::Passes);
+                break;
+            }
+            if router.result.passes > 0 && stagnant >= options.stagnation_passes.max(1) {
+                *end = Some(End::Stagnation);
+                break;
+            }
+            order.sort_by(|a, b| (a.0, &jobs[a.1].name).cmp(&(b.0, &jobs[b.1].name)));
+            router.result.passes += 1;
+            let mut improved = false;
+            for (index, &(_, i)) in order.iter().enumerate() {
+                if let Some(reason) = router.stop() {
+                    *end = Some(reason);
+                    break;
+                }
+                progress(&Progress {
+                    attempt: plan.attempt,
+                    pass: router.result.passes,
+                    net: &jobs[i].name,
+                    index: index + 1,
+                    count: order.len(),
+                    complete: jobs
+                        .iter()
+                        .filter(|job| !job.excluded && job.complete())
+                        .count(),
+                    total: *total,
+                    optimizing: false,
+                });
+                router.refresh(jobs);
+                let job = &mut jobs[i];
+                let before = job.parts.len();
+                router.route_job(job);
+                improved |= job.parts.len() < before;
+                if let Some(reason) = router.stop() {
+                    if !job.complete() {
+                        router.result.active = Some(job.name.clone());
+                    }
+                    *end = Some(reason);
+                    break;
+                }
+            }
+            stagnant = if improved { 0 } else { stagnant + 1 };
         }
-        // Im letzten Durchgang löst der Kern nichts mehr auf: Was er
-        // auflöste, könnte er nicht mehr neu routen.
-        router.may_dissolve = router.result.passes + 1 < options.max_passes;
-        router.refresh(&mut jobs);
-        for part in jobs.iter_mut().flat_map(|job| job.parts.iter_mut()) {
-            part.skip = false;
+        Ok(())
+    }
+}
+
+/// Nachbearbeitung: die Nachoptimierung (RK-057).
+struct Optimize;
+
+impl Stage for Optimize {
+    fn phase(&self) -> Phase {
+        Phase::Post
+    }
+
+    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
+        let options = run.options;
+        let Run {
+            plan,
+            router,
+            jobs,
+            total,
+            progress,
+            ..
+        } = run;
+        router.refresh(jobs);
+        // Nachoptimierung (RK-057): solange sie etwas verbessert.
+        for _ in 0..options.optimize_passes {
+            let mut improved = false;
+            // In der Reihenfolge der Namen, damit die der Eingabe nichts ändert.
+            let mut order: Vec<usize> = (0..jobs.len()).filter(|&i| jobs[i].improvable()).collect();
+            order.sort_by(|&a, &b| jobs[a].name.cmp(&jobs[b].name));
+            let count = order.len();
+            for (index, i) in order.into_iter().enumerate() {
+                if router.stop().is_some() {
+                    break;
+                }
+                let index = index + 1;
+                progress(&Progress {
+                    attempt: plan.attempt,
+                    pass: router.result.passes,
+                    net: &jobs[i].name,
+                    index,
+                    count,
+                    complete: jobs
+                        .iter()
+                        .filter(|job| !job.excluded && job.complete())
+                        .count(),
+                    total: *total,
+                    optimizing: true,
+                });
+                improved |= router.improve(&mut jobs[i]);
+            }
+            if !improved || router.stop().is_some() {
+                break;
+            }
         }
-        // Netze mit Vorrang zuerst (RK-042), dann die bisher gescheiterten
-        // (RK-059), dann die mit wenigen Ausweichmöglichkeiten (RK-051).
-        let mut order: Vec<((bool, bool, u64), usize)> = jobs
-            .iter()
-            .enumerate()
-            .filter(|(_, job)| job.open())
-            .map(|(i, job)| {
-                let later = !plan.first.contains(&job.name);
-                // Die Länge zählt, gewichtet mit den freien Austritten.
-                let weight = EXIT_BASE + u64::from(router.exits(job));
-                let key = (!job.priority, later, job.gap(board) * weight);
-                (key, i)
+        Ok(())
+    }
+}
+
+/// Nachbearbeitung: Aufräumen. Verschobene Netze abschließen, Reste und
+/// unbenutzte Stummel entfernen.
+struct Tidy;
+
+impl Stage for Tidy {
+    fn phase(&self) -> Phase {
+        Phase::Post
+    }
+
+    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
+        let Run { router, jobs, .. } = run;
+        let guests = router.finish_shoving(jobs);
+        router.drop_dead();
+        router.sweep_guests(guests);
+        for job in jobs.iter_mut() {
+            job.tracks = router
+                .result
+                .tracks
+                .iter()
+                .filter(|t| t.net == job.name)
+                .count();
+            job.vias = router
+                .result
+                .vias
+                .iter()
+                .filter(|v| v.net == job.name)
+                .count();
+        }
+        router.sweep(jobs);
+        Ok(())
+    }
+}
+
+/// Prüfung: der Stand jedes Netzes und das Ende des Laufs.
+struct Report;
+
+impl Stage for Report {
+    fn phase(&self) -> Phase {
+        Phase::Check
+    }
+
+    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
+        let Run {
+            router,
+            jobs,
+            slots,
+            asked,
+            end,
+            ..
+        } = run;
+        router.result.nets = std::mem::take(slots)
+            .into_iter()
+            .map(|slot| match slot {
+                Ok(i) => router.report(&jobs[i]),
+                Err(report) => report,
             })
             .collect();
-        if order.is_empty() {
-            end = Some(End::Passes);
-            break;
+        // Auch was der Kern von sich aus neu routen musste, meldet er.
+        for job in &jobs[*asked..] {
+            let report = router.report(job);
+            router.result.nets.push(report);
         }
-        if router.result.passes >= options.max_passes {
-            end = Some(End::Passes);
-            break;
-        }
-        if router.result.passes > 0 && stagnant >= options.stagnation_passes.max(1) {
-            end = Some(End::Stagnation);
-            break;
-        }
-        order.sort_by(|a, b| (a.0, &jobs[a.1].name).cmp(&(b.0, &jobs[b.1].name)));
-        router.result.passes += 1;
-        let mut improved = false;
-        for (index, &(_, i)) in order.iter().enumerate() {
-            if let Some(reason) = router.stop() {
-                end = Some(reason);
-                break;
-            }
-            progress(&Progress {
-                attempt: plan.attempt,
-                pass: router.result.passes,
-                net: &jobs[i].name,
-                index: index + 1,
-                count: order.len(),
-                complete: jobs
-                    .iter()
-                    .filter(|job| !job.excluded && job.complete())
-                    .count(),
-                total,
-                optimizing: false,
-            });
-            router.refresh(&mut jobs);
-            let job = &mut jobs[i];
-            let before = job.parts.len();
-            router.route_job(job);
-            improved |= job.parts.len() < before;
-            if let Some(reason) = router.stop() {
-                if !job.complete() {
-                    router.result.active = Some(job.name.clone());
-                }
-                end = Some(reason);
-                break;
-            }
-        }
-        stagnant = if improved { 0 } else { stagnant + 1 };
-    }
-    router.refresh(&mut jobs);
-    // Nachoptimierung (RK-057): solange sie etwas verbessert.
-    for _ in 0..options.optimize_passes {
-        let mut improved = false;
-        // In der Reihenfolge der Namen, damit die der Eingabe nichts ändert.
-        let mut order: Vec<usize> = (0..jobs.len()).filter(|&i| jobs[i].improvable()).collect();
-        order.sort_by(|&a, &b| jobs[a].name.cmp(&jobs[b].name));
-        let count = order.len();
-        for (index, i) in order.into_iter().enumerate() {
-            if router.stop().is_some() {
-                break;
-            }
-            let index = index + 1;
-            progress(&Progress {
-                attempt: plan.attempt,
-                pass: router.result.passes,
-                net: &jobs[i].name,
-                index,
-                count,
-                complete: jobs
-                    .iter()
-                    .filter(|job| !job.excluded && job.complete())
-                    .count(),
-                total,
-                optimizing: true,
-            });
-            improved |= router.improve(&mut jobs[i]);
-        }
-        if !improved || router.stop().is_some() {
-            break;
-        }
-    }
-    let guests = router.finish_shoving(&mut jobs);
-    router.drop_dead();
-    router.sweep_guests(guests);
-    for job in &mut jobs {
-        job.tracks = router
-            .result
-            .tracks
+        // Genannt wird, wessen Kupfer der Platine gewichen ist. Was der Lauf
+        // selbst gelegt und wieder aufgelöst hat, ist nur ein Zwischenstand.
+        router.result.dissolved = router
+            .dissolved
             .iter()
-            .filter(|t| t.net == job.name)
-            .count();
-        job.vias = router
-            .result
-            .vias
-            .iter()
-            .filter(|v| v.net == job.name)
-            .count();
-    }
-    router.sweep(&mut jobs);
-    router.result.nets = slots
-        .into_iter()
-        .map(|slot| match slot {
-            Ok(i) => router.report(&jobs[i]),
-            Err(report) => report,
-        })
-        .collect();
-    // Auch was der Kern von sich aus neu routen musste, meldet er.
-    for job in &jobs[asked..] {
-        let report = router.report(job);
-        router.result.nets.push(report);
-    }
-    // Genannt wird, wessen Kupfer der Platine gewichen ist. Was der Lauf
-    // selbst gelegt und wieder aufgelöst hat, ist nur ein Zwischenstand.
-    router.result.dissolved = router
-        .dissolved
-        .iter()
-        .filter(|&&net| {
-            router.world.units.iter().any(|unit| {
-                unit.net == net && unit.gone.is_some() && !matches!(unit.origin, Origin::New { .. })
+            .filter(|&&net| {
+                router.world.units.iter().any(|unit| {
+                    unit.net == net
+                        && unit.gone.is_some()
+                        && !matches!(unit.origin, Origin::New { .. })
+                })
             })
-        })
-        .map(|&net| router.names[net as usize].clone())
-        .collect();
-    router.result.dissolved.sort();
-    // Ist alles verbunden, zählt das, auch wenn im selben Augenblick ein
-    // Abbruch oder das Zeitlimit kam. Ein Name, den die Platine nicht
-    // kennt, ist nicht verbunden.
-    router.result.end = if router
-        .result
-        .nets
-        .iter()
-        .all(|net| net.complete || net.excluded)
-    {
-        router.result.active = None;
-        End::Complete
-    } else {
-        end.unwrap_or(End::Passes)
-    };
-    router.result.crossed_zones = crossed_zones(board, &router.result);
-    router.result.cut_zones = router
-        .planes
-        .iter()
-        .filter(|plane| !plane.cut.is_empty())
-        .map(|plane| {
-            let zone = &board.zones[plane.zone];
-            CutZone {
-                net: zone.net.clone(),
-                zone: if zone.name.is_empty() {
-                    zone.id.clone()
-                } else {
-                    zone.name.clone()
-                },
-                layer: board.layers[plane.layer].name.clone(),
-                pads: plane.cut.iter().map(|&pad| pad_ref(board, pad)).collect(),
-            }
-        })
-        .collect();
-    Ok(router.result)
+            .map(|&net| router.names[net as usize].clone())
+            .collect();
+        router.result.dissolved.sort();
+        // Ist alles verbunden, zählt das, auch wenn im selben Augenblick ein
+        // Abbruch oder das Zeitlimit kam. Ein Name, den die Platine nicht
+        // kennt, ist nicht verbunden.
+        router.result.end = if router
+            .result
+            .nets
+            .iter()
+            .all(|net| net.complete || net.excluded)
+        {
+            router.result.active = None;
+            End::Complete
+        } else {
+            end.unwrap_or(End::Passes)
+        };
+        Ok(())
+    }
+}
+
+/// Prüfung: Kupferflächen, die das neue Kupfer kreuzt oder zerteilt
+/// (RK-032, RK-034).
+struct ZoneCheck;
+
+impl Stage for ZoneCheck {
+    fn phase(&self) -> Phase {
+        Phase::Check
+    }
+
+    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
+        let board = run.board;
+        let router = &mut run.router;
+        router.result.crossed_zones = crossed_zones(board, &router.result);
+        router.result.cut_zones = router
+            .planes
+            .iter()
+            .filter(|plane| !plane.cut.is_empty())
+            .map(|plane| {
+                let zone = &board.zones[plane.zone];
+                CutZone {
+                    net: zone.net.clone(),
+                    zone: if zone.name.is_empty() {
+                        zone.id.clone()
+                    } else {
+                        zone.name.clone()
+                    },
+                    layer: board.layers[plane.layer].name.clone(),
+                    pads: plane.cut.iter().map(|&pad| pad_ref(board, pad)).collect(),
+                }
+            })
+            .collect();
+        Ok(())
+    }
 }
 
 fn crossed_zones(board: &Board, result: &RouteResult) -> Vec<String> {
@@ -6418,6 +6777,170 @@ mod tests {
             vec![pad("R1", 0, 0, "F.Cu"), pad("R2", 10 * MM, 0, "F.Cu")],
             json!([]),
         )
+    }
+
+    fn run_stages(board: &Board, stages: &[Box<dyn Stage>]) -> RouteResult {
+        let cancel = AtomicBool::new(false);
+        let control = Control {
+            cancel: &cancel,
+            progress: &mut |_| {},
+        };
+        let plan = Plan {
+            attempt: 1,
+            first: BTreeSet::new(),
+        };
+        let names = ["A".to_string()];
+        route_once(board, &names, &Options::default(), plan, control, stages)
+            .expect("ein Lauf ohne Fehler")
+    }
+
+    /// Eine Prüfung, die nach der Wegsuche das Ergebnis sieht und ergänzt.
+    struct CountCheck;
+
+    impl Stage for CountCheck {
+        fn phase(&self) -> Phase {
+            Phase::Check
+        }
+
+        fn run(&self, run: &mut Run) -> Result<(), ModelError> {
+            let tracks = run.router.result.tracks.len();
+            run.router.result.crossed_zones = vec![format!("{tracks} Leiterbahnen geprüft")];
+            Ok(())
+        }
+    }
+
+    /// Eine Vorbereitung, die jedes Netz vom Routen ausnimmt.
+    struct ExcludeAll;
+
+    impl Stage for ExcludeAll {
+        fn phase(&self) -> Phase {
+            Phase::Prepare
+        }
+
+        fn run(&self, run: &mut Run) -> Result<(), ModelError> {
+            for job in &mut run.jobs {
+                job.excluded = true;
+                job.parts.truncate(1);
+            }
+            Ok(())
+        }
+    }
+
+    /// ARCH-012: Der Ablauf besteht aus Stufen in den Abschnitten
+    /// Vorbereitung, Wegsuche, Nachbearbeitung und Prüfung.
+    ///
+    /// @relation(ARCH-012, scope=function)
+    #[test]
+    fn run_is_made_of_stages_in_four_phases() {
+        let phases: Vec<Phase> = default_stages().iter().map(|s| s.phase()).collect();
+        let mut sorted = phases.clone();
+        sorted.sort();
+        assert_eq!(phases, sorted);
+        for phase in [Phase::Prepare, Phase::Search, Phase::Post, Phase::Check] {
+            assert!(phases.contains(&phase), "{phase:?}");
+        }
+    }
+
+    /// ARCH-012, ARCH-009: Eine neue Stufe kommt in die Liste, die anderen
+    /// bleiben, wie sie sind. Wo sie in der Liste steht, ist gleich: Sie
+    /// läuft in ihrem Abschnitt.
+    ///
+    /// @relation(ARCH-012, ARCH-009, scope=function)
+    #[test]
+    fn new_stage_is_added_without_touching_the_others() {
+        let board = two_pads();
+        let plain = run_stages(&board, &default_stages());
+        assert!(plain.nets[0].complete);
+        assert!(!plain.tracks.is_empty());
+
+        // Eine weitere Prüfung nach denen des Kerns: Sie sieht das Ergebnis.
+        let mut stages = default_stages();
+        stages.push(Box::new(CountCheck));
+        let checked = run_stages(&board, &stages);
+        assert_eq!(checked.tracks.len(), plain.tracks.len());
+        assert_eq!(
+            checked.crossed_zones,
+            vec![format!("{} Leiterbahnen geprüft", plain.tracks.len())]
+        );
+
+        // Eine Vorbereitung, hinten in der Liste: Sie läuft trotzdem vor
+        // der Wegsuche.
+        let mut stages = default_stages();
+        stages.push(Box::new(ExcludeAll));
+        let excluded = run_stages(&board, &stages);
+        assert!(excluded.tracks.is_empty());
+    }
+
+    /// Ein Kostenanteil, der eine Lage teurer macht und Vias verbilligt.
+    struct DearTop;
+
+    impl CostTerm for DearTop {
+        fn track(&self, layer: usize, _dir: (i64, i64)) -> u64 {
+            if layer == 0 {
+                300
+            } else {
+                100
+            }
+        }
+
+        fn via(&self, _kind: usize) -> u64 {
+            50
+        }
+    }
+
+    /// ARCH-012: Die Kosten der Wegsuche lassen sich um Anteile ergänzen.
+    ///
+    /// @relation(ARCH-012, scope=function)
+    #[test]
+    fn search_cost_takes_further_terms() {
+        let usage = [Usage::Normal, Usage::Normal];
+        let direction = [Direction::Horizontal, Direction::None];
+        let costs = [1_000, 2_000, 3_000];
+        let plain = Tune::new(2, &usage, &direction, costs, false);
+        let terms: [&dyn CostTerm; 3] = [
+            &LayerUsage {
+                usage: &usage,
+                relaxed: false,
+            },
+            &PreferredDirection {
+                direction: &direction,
+            },
+            &DearTop,
+        ];
+        let dear = Tune::from_terms(2, costs, &terms);
+        for k in 0..8 {
+            assert_eq!(dear.rate[0][k], plain.rate[0][k] * 3);
+            assert_eq!(dear.rate[1][k], plain.rate[1][k]);
+        }
+        assert_eq!(dear.via_costs, [500, 1_000, 1_500]);
+        assert_eq!(dear.via_cost, 500);
+        // Kleine Faktoren sperren nicht und kosten mindestens die Länge,
+        // große laufen nicht über.
+        struct Factor(u64);
+        impl CostTerm for Factor {
+            fn track(&self, layer: usize, dir: (i64, i64)) -> u64 {
+                if layer == 1 && dir == (1, 0) {
+                    0
+                } else {
+                    self.0
+                }
+            }
+        }
+        let tiny: [&dyn CostTerm; 3] = [&Factor(1), &Factor(1), &Factor(1)];
+        let tiny = Tune::from_terms(2, costs, &tiny);
+        assert_eq!(tiny.rate[0][0], 10_000);
+        assert_eq!(tiny.rate[0][1], 14_142);
+        let huge: [&dyn CostTerm; 2] = [&Factor(u64::MAX), &Factor(u64::MAX)];
+        let huge = Tune::from_terms(2, costs, &huge);
+        assert_eq!(huge.rate[0], [MAX_RATE; 8]);
+        // Eine gesperrte Richtung sperrt nicht die ganze Lage.
+        assert_eq!(tiny.rate[1][0], 0);
+        assert_eq!(tiny.open(), 0b11);
+        // Die Anteile des Kerns: quer zur Vorzugsrichtung kostet doppelt.
+        assert_eq!(plain.rate[0][0], 10_000);
+        assert_eq!(plain.rate[0][2], 20_000);
+        assert_eq!(plain.rate[0][1], 21_213);
+        assert_eq!(plain.rate[1][1], 14_142);
     }
 
     /// RK-058: Ein Stück, das an einem Ende nirgends anschließt, fällt weg.

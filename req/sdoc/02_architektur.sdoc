@@ -142,7 +142,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 20323ca5a1d64499be339d05f32d0e82
 UID: ARCH-009
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Erweiterbar für Spezialfälle
 STATEMENT: >>>
@@ -150,6 +150,9 @@ Die Architektur muss so angelegt sein, dass die Anforderungen der Ausbaustufe ``
 <<<
 RATIONALE: >>>
 Das Routing soll zunächst grundsätzlich funktionieren. Spezialfälle wie Differenzialpaare, Längenabgleich, Schutzbeschaltung und Stützkondensatoren kommen danach.
+<<<
+COMMENT: >>>
+[Claude] Anknüpfungspunkte für die Ausbaustufe ``Später``: Stufen und Kostenanteile ([LINK: ARCH-012]), Vorgaben je Netz mit Paar, Länge und Reihenfolge ([LINK: ARCH-010]), Rolle und Bezugsziel je Bauteil ([LINK: ARCH-011]).
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -196,7 +199,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 4569d16eb99e481493cc809c2fc40492
 UID: ARCH-012
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Routing in austauschbaren Stufen
 STATEMENT: >>>
@@ -204,6 +207,9 @@ Der Routing-Kern muss den Ablauf in getrennte Stufen gliedern: Vorbereitung, Weg
 <<<
 RATIONALE: >>>
 Mäander sind eine Nachbearbeitung, die Prüfung der Schutzbeschaltung ist eine Prüfung, kurze Stubs sind ein Kostenanteil.
+<<<
+COMMENT: >>>
+[Claude] Umgesetzt in ``core/src/route.rs``: Stufen (``Stage``) mit ihrem Abschnitt (``Phase``) in der Liste ``default_stages``, Kostenanteile (``CostTerm``) als Faktoren je Lage und Richtung, je Via-Typ und als Flächen mit Aufschlag. Ein Anteil, der vom Ort abhängt, wirkt über Flächen mit Aufschlag.
 <<<
 RELATIONS:
 - TYPE: Parent
