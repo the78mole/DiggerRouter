@@ -990,6 +990,9 @@ struct World {
     ///
     /// @relation(RK-042, scope=function)
     priority: BTreeSet<u32>,
+    /// Netze, die beim Schieben liegen bleiben (RTE-031): auch mit dem,
+    /// was der Lauf für sie neu verlegt.
+    held: BTreeSet<u32>,
 }
 
 /// Kein Stück: Das Hindernis lässt sich nicht herausnehmen.
@@ -1090,7 +1093,7 @@ impl World {
             origin,
             obstacles: (self.obstacles.len(), self.obstacles.len()),
             locked: false,
-            fixed: false,
+            fixed: self.held.contains(&net),
             gone: None,
             pieces: Vec::new(),
         });
@@ -1785,6 +1788,7 @@ fn build_world(board: &Board, nets: &Nets, layers: &Layers) -> Result<World, Mod
         busy: Vec::new(),
         banned: BTreeSet::new(),
         priority: BTreeSet::new(),
+        held: BTreeSet::new(),
     };
     let net_id = |name: &str| {
         if name.is_empty() {
@@ -5927,6 +5931,17 @@ fn route_once(
         .iter()
         .enumerate()
         .filter(|(_, name)| !name.is_empty() && listed(&options.priority_classes, name))
+        .map(|(id, _)| id as u32)
+        .collect();
+    world.held = net_names
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| {
+            board
+                .nets
+                .iter()
+                .any(|net| &net.name == *name && net.spec.fixed)
+        })
         .map(|(id, _)| id as u32)
         .collect();
     // Was beim Schieben liegen bleibt (RK-055): geschützte und

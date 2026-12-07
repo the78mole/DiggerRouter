@@ -121,11 +121,32 @@ def length(token, limit: int = MAX_WIDTH) -> int | None:
 
 def _glob(pattern: str, value: str, ignore_case: bool) -> bool:
     """Vergleich wie in KiCad: ``*`` steht für beliebig viele Zeichen, ``?``
-    für eines."""
-    parts = (".*" if c == "*" else "." if c == "?" else re.escape(c) for c in pattern)
-    flags = re.DOTALL | (re.IGNORECASE if ignore_case else 0)
-    return re.fullmatch("".join(parts), value, flags) is not None
+    für eines. Ohne Rückverfolgung über mehr als einen Stern, damit auch
+    ein Muster aus einer fremden Datei schnell entschieden ist."""
+    if ignore_case:
+        pattern, value = pattern.casefold(), value.casefold()
+    at = spot = 0
+    star = -1
+    for _ in range((len(pattern) + 1) * (len(value) + 1) + 1):
+        if at == len(value):
+            break
+        here = len(pattern) if spot >= len(pattern) else spot
+        if here < len(pattern) and pattern[here] == "*":
+            star, spot, mark = here, here + 1, at
+        elif here < len(pattern) and pattern[here] in ("?", value[at]):
+            at, spot = at + 1, here + 1
+        elif star >= 0:
+            # Der letzte Stern nimmt ein Zeichen mehr.
+            mark += 1
+            at, spot = mark, star + 1
+        else:
+            return False
+    return at == len(value) and all(c == "*" for c in pattern[spot:])
 
+
+#: Längste Bedingung und tiefste Schachtelung, die das Plugin auswertet.
+MAX_TOKENS = 400
+MAX_DEPTH = 40
 
 _TOKEN = re.compile(
     r"""\s*(?:
@@ -170,6 +191,8 @@ class Condition:
             kind = match.lastgroup or ""
             tokens.append((kind, match.group(kind)))
             at = match.end()
+            if len(tokens) > MAX_TOKENS:
+                return None
         parser = _Parser(tokens)
         try:
             tree = parser.either()
@@ -192,6 +215,7 @@ class _Parser:
     def __init__(self, tokens: list[tuple[str, str]]) -> None:
         self.tokens = tokens
         self.at = 0
+        self.depth = 0
         self.uses_net = False
 
     def peek(self) -> tuple[str, str]:
@@ -219,14 +243,18 @@ class _Parser:
         return tree
 
     def single(self) -> tuple:
-        if self.peek() == ("op", "!"):
-            self.at += 1
-            return ("not", self.single())
-        if self.peek() == ("op", "("):
-            self.at += 1
-            tree = self.either()
-            self.take("op", ")")
-            return tree
+        if self.peek() in (("op", "!"), ("op", "(")):
+            self.depth += 1
+            if self.depth > MAX_DEPTH:
+                raise _Unknown
+            try:
+                if self.take("op") == "!":
+                    return ("not", self.single())
+                tree = self.either()
+                self.take("op", ")")
+                return tree
+            finally:
+                self.depth -= 1
         name = self.take("name").lower()
         if name in _FUNCTIONS:
             self.take("op", "(")
@@ -312,6 +340,8 @@ class LengthRule:
     minimum: int | None = None
     maximum: int | None = None
     fixed: bool = False
+    #: Längengleichheit (``skew``) statt Leitungslänge (``length``).
+    skew: bool = False
 
     def for_net(self, net: str, class_name: str) -> bool:
         return self.condition is None or self.condition.holds(class_name, net)
@@ -394,7 +424,7 @@ def read(text: str) -> Rules:
                     rules.skipped_lengths.append(name)
                     continue
                 bounds, understood = _bounds(part, MAX_LENGTH)
-                rule = LengthRule(name=name, condition=condition)
+                rule = LengthRule(name=name, condition=condition, skew=part[1] == "skew")
                 if part[1] == "length" and understood and layer is None:
                     rule.minimum, rule.maximum = bounds.get("min"), bounds.get("max")
                 else:
@@ -426,7 +456,7 @@ def net_specs(rules: Rules, nets: Iterable[tuple[str, str | None]]) -> dict[str,
     """Je Netz, was der Kern beim Schieben einhalten muss (RTE-031).
 
     ``nets`` sind Paare aus Netzname und Netzklasse. Für die Länge gilt wie
-    in KiCad die Regel, die in der Datei zuletzt steht: Der Kern verschiebt
+    in KiCad die Regel zur Länge, die in der Datei zuletzt steht: Der Kern verschiebt
     das Netz nur, wenn es danach in ihren Grenzen bleibt. Ein Netz unter
     einer Regel zur Längengleichheit bleibt liegen, so bleibt es so lang wie
     seine Partner.
@@ -441,11 +471,13 @@ def net_specs(rules: Rules, nets: Iterable[tuple[str, str | None]]) -> dict[str,
         if not matching:
             continue
         spec: dict = {}
-        if any(rule.fixed for rule in matching):
+        # Länge und Längengleichheit gelten nebeneinander. Je Vorgabe zählt
+        # die letzte Regel der Datei.
+        limits = [rule for rule in matching if not rule.skew]
+        last = limits[-1] if limits else None
+        if any(rule.skew for rule in matching) or (last is not None and last.fixed):
             spec["fixed"] = True
-        limits = [rule for rule in matching if not rule.fixed]
-        if limits:
-            last = limits[-1]
+        if last is not None and not last.fixed:
             bounds = {"min": last.minimum, "max": last.maximum}
             bounds = {key: value for key, value in bounds.items() if value is not None}
             if bounds:

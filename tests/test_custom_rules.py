@@ -213,8 +213,11 @@ LENGTHS = """
   (condition "A.hasNetclass('DDR') && A.NetName != '/CLK_N'")
   (constraint skew (max 0.5mm)))
 (rule "Laufzeit"
-  (condition "A.NetName == '/RST'")
+  (condition "A.NetName == '/RST*'")
   (constraint length (max 100ps)))
+(rule "Reset B"
+  (condition "A.NetName == '/RST_B'")
+  (constraint length (max 20mm)))
 (rule "Nur innen"
   (layer inner)
   (condition "A.NetName == '/INT'")
@@ -240,6 +243,7 @@ def test_laenge_und_laengengleichheit_je_netz():
         ("/CLK_N", "DDR"),
         ("/CLK_AUX", None),
         ("/RST", "Default"),
+        ("/RST_B", "Default"),
         ("/INT", "Default"),
         ("/OUT", "Audio"),
         ("/LED", "Default"),
@@ -254,6 +258,8 @@ def test_laenge_und_laengengleichheit_je_netz():
         # Laufzeit und Länge auf einzelnen Lagen rechnet der Kern nicht nach.
         "/RST": {"fixed": True},
         "/INT": {"fixed": True},
+        # Eine spätere Regel zur Länge ersetzt die mit der Laufzeit.
+        "/RST_B": {"length": {"max": 20_000_000}},
         "/OUT": {"length": {"max": 80_000_000}},
     }
     # Eine Regel kann Breite und Länge zugleich vorgeben.
@@ -315,3 +321,46 @@ def test_vorgaben_zur_laenge_stehen_am_netz():
         {"name": "/D0", "class": "DDR", "spec": {"fixed": True, "length": {"min": 30_000_000, "max": 60_000_000}}},
         {"name": "/LED", "class": None},
     ]
+
+
+@pytest.mark.parametrize(
+    ("pattern", "value", "expected"),
+    [
+        ("", "", True),
+        ("*", "", True),
+        ("?", "", False),
+        ("a*", "abc", True),
+        ("*c", "abc", True),
+        ("a*c", "abc", True),
+        ("a*b*c", "aXbXbXc", True),
+        ("a*b*c", "aXbXbX", False),
+        ("a?c", "abc", True),
+        ("a?c", "ac", False),
+        ("abc", "abcd", False),
+        ("abc*", "ab", False),
+        ("**a**", "bab", True),
+        ("[a]", "a", False),
+        ("a.c", "abc", False),
+    ],
+)
+def test_muster_mit_stern_und_fragezeichen(pattern, value, expected):
+    """@relation(RK-040, RTE-031, scope=function)"""
+    assert custom_rules._glob(pattern, value, False) is expected
+
+
+def test_boesartige_bedingungen_halten_das_routen_nicht_auf():
+    """@relation(RTE-031, scope=function)"""
+    import time
+
+    # Viele Sterne gegen einen Namen, der knapp nicht passt.
+    started = time.monotonic()
+    assert custom_rules._glob("*a" * 60 + "*b", "a" * 200, True) is False
+    assert time.monotonic() - started < 1.0
+    # Tiefe Schachtelung und sehr lange Bedingungen gelten als nicht verstanden.
+    assert custom_rules.Condition.parse("!" * 5000 + "A.NetName == 'x'") is None
+    assert custom_rules.Condition.parse("(" * 5000 + "A.NetName == 'x'" + ")" * 5000) is None
+    assert custom_rules.Condition.parse(" || ".join(["A.NetName == 'x'"] * 2000)) is None
+    deep = "(" * 30 + "A.NetName == 'x'" + ")" * 30
+    assert custom_rules.Condition.parse(deep).holds("Default", "X") is True
+    chain = custom_rules.Condition.parse(" || ".join(["A.NetName == 'x'"] * 90))
+    assert chain.holds("Default", "y") is False

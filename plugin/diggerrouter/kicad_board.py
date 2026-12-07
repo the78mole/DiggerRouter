@@ -673,6 +673,12 @@ def read_board(board: Any) -> dict:
     apply_length_rules(net_models, custom)
 
     heights = layer_heights(board, layers)
+    if not heights:
+        # Ohne Lagenaufbau fehlt der Länge die Höhe der Vias: Netze mit
+        # Längenvorgabe bleiben dann beim Schieben liegen (RTE-031).
+        for net in net_models:
+            if "length" in net.get("spec", {}):
+                net["spec"]["fixed"] = True
     layer_models = []
     for _, name in layers:
         model = {"name": name}

@@ -3080,6 +3080,55 @@ fn net_that_must_keep_its_length_match_is_not_shoved() {
 
 /// @relation(RTE-031, scope=function)
 #[test]
+fn net_that_must_keep_its_length_match_is_not_dissolved() {
+    // RTE-031: Auch "auflösen" lässt B liegen.
+    let mut b = narrow_board();
+    b["nets"][1]["spec"] = json!({"fixed": true});
+    let (result, _) = route_with(&b, &["A"], json!({"level": "dissolve"}), None);
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["removed_tracks"], json!([]));
+    assert_eq!(result["dissolved"], json!([]));
+}
+
+/// @relation(RTE-031, scope=function)
+#[test]
+fn new_copper_of_a_net_that_must_keep_its_length_match_stays() {
+    // RTE-031: B ist kürzer und wird im selben Lauf zuerst verlegt. A
+    // käme am kürzesten durch, wenn B wiche, darf aber auch das neue Kupfer
+    // von B nicht verschieben.
+    let mut b = crossing_board("B", 15 * MM);
+    b["tracks"] = json!([]);
+    b["pads"][2]["position"] = json!([5 * MM, -4 * MM]);
+    b["pads"][3]["position"] = json!([5 * MM, 4 * MM]);
+    let complete = |result: &Value, net: &str| -> Value {
+        let nets = result["nets"].as_array().unwrap();
+        nets.iter().find(|n| n["name"] == net).unwrap()["complete"].clone()
+    };
+    let (free, _) = route_with(
+        &b,
+        &["A", "B"],
+        json!({"level": "shove", "fallback_runs": 0}),
+        None,
+    );
+    assert_eq!(free["shoved"], json!(["B"]), "{free}");
+    assert_eq!(complete(&free, "A"), true);
+    b["nets"][1]["spec"] = json!({"fixed": true});
+    let (held, _) = route_with(
+        &b,
+        &["A", "B"],
+        json!({"level": "shove", "fallback_runs": 0}),
+        None,
+    );
+    assert_eq!(held["shoved"], json!([]), "{held}");
+    // B bleibt die gerade Leiterbahn, A findet in diesem Lauf keinen Weg.
+    assert_eq!(complete(&held, "A"), false);
+    assert_eq!(complete(&held, "B"), true);
+    let tracks = held["tracks"].as_array().unwrap();
+    assert_eq!(tracks.iter().filter(|t| t["net"] == "B").count(), 1);
+}
+
+/// @relation(RTE-031, scope=function)
+#[test]
 fn via_height_counts_for_the_length_like_in_kicad() {
     // RTE-031: Zwischen den Leiterbahnen auf F.Cu und In2.Cu liegt das Via
     // mit seiner Höhe von der Oberseite von F.Cu bis zur Unterseite von
