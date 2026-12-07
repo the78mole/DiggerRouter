@@ -57,9 +57,9 @@ class Row:
 
     @property
     def progress_label(self) -> str:
-        """Beschriftung des Fortschrittsbalkens: ``x/y``, kein Prozentwert (SIG-016).
+        """Beschriftung des Fortschrittsbalkens: ``x/y``, kein Prozentwert (SIG-014, SIG-016).
 
-        @relation(SIG-016, scope=function)
+        @relation(SIG-014, SIG-016, scope=function)
         """
         return f"{self.connected}/{self.endpoints}"
 
@@ -73,6 +73,10 @@ class Row:
 
     @property
     def is_single(self) -> bool:
+        """Hat das Netz nur einen Endpunkt (SIG-011)?
+
+        @relation(SIG-011, scope=function)
+        """
         return self.state == SINGLE
 
     @property
@@ -93,7 +97,10 @@ class Row:
 
 
 def rows_from_status(nets: Iterable[dict]) -> list[Row]:
-    """Zeilen aus der Antwort des Kerns auf das Kommando ``status``."""
+    """Zeilen aus der Antwort des Kerns auf das Kommando ``status``.
+
+    @relation(SIG-010, scope=function)
+    """
     return [
         Row(
             name=net["name"],
@@ -151,7 +158,10 @@ _ESCAPE = re.compile("|".join(re.escape(key) for key in _ESCAPES))
 
 
 def display_name(name: str) -> str:
-    """Netzname, wie KiCad ihn anzeigt: ``{slash}`` im Namen wird zu ``/``."""
+    """Netzname, wie KiCad ihn anzeigt: ``{slash}`` im Namen wird zu ``/``.
+
+    @relation(SIG-013, scope=function)
+    """
     return _ESCAPE.sub(lambda match: _ESCAPES[match.group(0)], name)
 
 
@@ -164,7 +174,10 @@ def matches(row: Row, text: str) -> bool:
 
 
 def format_length(nanometers: int) -> str:
-    """Länge in Millimetern mit zwei Nachkommastellen, zum Beispiel ``12,35``."""
+    """Länge in Millimetern mit zwei Nachkommastellen, zum Beispiel ``12,35``.
+
+    @relation(SIG-019, SIG-020, scope=function)
+    """
     return f"{nanometers / 1_000_000:.2f}".replace(".", ",")
 
 
@@ -210,7 +223,10 @@ def layer_tooltip(row: Row) -> str:
 
 
 def summary(rows: Iterable[Row]) -> str:
-    """Eine Zeile Überblick für die Statuszeile des Fensters."""
+    """Eine Zeile Überblick für die Statuszeile des Fensters.
+
+    @relation(UR-006, scope=function)
+    """
     counts = {SINGLE: 0, UNROUTED: 0, PARTIAL: 0, ROUTED: 0}
     for row in rows:
         counts[row.state] += 1

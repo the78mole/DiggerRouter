@@ -421,4 +421,79 @@ RELATIONS:
 - TYPE: Parent
   VALUE: UR-010
 
+[REQUIREMENT]
+MID: 36cf9944cafe4d218cfeb1d2474cdac9
+UID: RTE-043
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Platine während des Routens geändert
+STATEMENT: >>>
+Ändert sich die Platine, während der Routing-Kern rechnet, oder ist inzwischen eine andere Platine offen, muss das Plugin das Ergebnis verwerfen, darf nichts in die Platine eintragen und muss das dem Nutzer melden.
+<<<
+RATIONALE: >>>
+Das Ergebnis gilt nur für den Stand der Platine, den der Kern bekommen hat.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-004
+- TYPE: Parent
+  VALUE: UR-011
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: a04ab2d5ba544d1e91729045bdf0416f
+TITLE: Einstellungen
+
+[REQUIREMENT]
+MID: 4bea74db43234cd395dc41b9bddd7cb9
+UID: RTE-050
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Einstellungen je Projekt
+STATEMENT: >>>
+Das Plugin muss die Einstellungen des Routens je Projekt in einer Datei neben der Platine speichern. Sie müssen für das Signallisten-Fenster und für den Knopf aus [LINK: PCB-001] gleich gelten.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-033
+
+[REQUIREMENT]
+MID: feaf386df452410ba3327fbc183354e1
+UID: RTE-051
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Fehlende oder unlesbare Einstellungen
+STATEMENT: >>>
+Fehlt die Datei mit den Einstellungen oder lässt sich ein Wert darin nicht lesen, muss das Plugin für diesen Wert die Vorgabe verwenden. Lagen und Netzklassen, die es auf der Platine nicht gibt, darf das Plugin dem Routing-Kern nicht nennen.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-033
+
+[REQUIREMENT]
+MID: 07b412513a10416b86337e890e8c19b4
+UID: RTE-052
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Speichern in einem Schritt
+STATEMENT: >>>
+Das Plugin muss die Datei mit den Einstellungen in einem Schritt ersetzen. Bricht das Speichern ab, muss die alte Datei unverändert bleiben. Ist die Datei ein Verweis auf eine andere Datei, darf das Plugin die andere Datei nicht überschreiben.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-033
+
 [[/SECTION]]

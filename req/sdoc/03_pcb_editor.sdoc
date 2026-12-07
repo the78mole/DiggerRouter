@@ -88,3 +88,24 @@ COMMENT: >>>
 RELATIONS:
 - TYPE: Parent
   VALUE: UR-023
+
+[REQUIREMENT]
+MID: 9f639e3800644b39b29ad2860aa8b2b4
+UID: PCB-007
+STATUS: Vorschlag
+AUSBAUSTUFE: Basis
+TITLE: Knopf "DiggerRouter"
+STATEMENT: >>>
+Das Plugin muss im PCB-Editor einen Knopf "DiggerRouter" anbieten, der die Versionen von Plugin, KiCad, Python, wxPython und Routing-Kern, die Plattform und die Zahl der Netze der offenen Platine je Routing-Stand zeigt. Haben Plugin und Routing-Kern verschiedene Versionen, muss die Ausgabe davor warnen.
+<<<
+RATIONALE: >>>
+Mit dem Knopf lässt sich prüfen, ob die Installation über den Plugin-Manager vollständig ist.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-032
+- TYPE: Parent
+  VALUE: UR-011

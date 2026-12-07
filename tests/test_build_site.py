@@ -84,6 +84,7 @@ def build(repo: Path, *extra: str) -> Path:
 
 
 def test_anforderungen_werden_nach_status_und_ausbaustufe_gezaehlt(repo: Path) -> None:
+    """@relation(BER-021, scope=function)"""
     metrics = json.loads((build(repo) / "metrics.json").read_text(encoding="utf-8"))
     req = metrics["requirements"]
     assert req["all"]["total"] == 4
@@ -93,12 +94,14 @@ def test_anforderungen_werden_nach_status_und_ausbaustufe_gezaehlt(repo: Path) -
 
 
 def test_verweise_zaehlen_nur_aus_den_quellpfaden(repo: Path) -> None:
+    """@relation(BER-021, scope=function)"""
     # T-002 steht nur in docs/, das StrictDoc nicht durchsucht.
     links = json.loads((build(repo) / "metrics.json").read_text(encoding="utf-8"))["requirements"]["links"]
     assert links == {"done": 2, "done_linked": 1, "total": 4, "total_linked": 2}
 
 
 def test_export_zieht_um_und_alte_adressen_leiten_weiter(repo: Path) -> None:
+    """@relation(BER-020, BER-024, scope=function)"""
     out = build(repo)
     assert (out / "anforderungen" / "choice_statistics.html").read_text(encoding="utf-8") == "choice_statistics.html"
     assert (out / "anforderungen" / "_static" / "base.css").is_file()
@@ -110,6 +113,7 @@ def test_export_zieht_um_und_alte_adressen_leiten_weiter(repo: Path) -> None:
 
 
 def test_testbericht_zeigt_fehlschlaege_und_fehlende_laeufe(repo: Path) -> None:
+    """@relation(BER-022, BER-023, scope=function)"""
     junit = repo / "junit.xml"
     junit.write_text(JUNIT, encoding="utf-8")
     out = build(repo, "--junit", f"Lauf A={junit}", "--junit", f"Lauf B={repo / 'fehlt.xml'}")
@@ -125,6 +129,7 @@ def test_testbericht_zeigt_fehlschlaege_und_fehlende_laeufe(repo: Path) -> None:
 
 
 def test_abgeschnittene_junit_datei_gilt_als_fehlend(repo: Path) -> None:
+    """@relation(BER-023, scope=function)"""
     junit = repo / "junit.xml"
     junit.write_text(JUNIT[:120], encoding="utf-8")
     out = build(repo, "--junit", f"Lauf A={junit}")
@@ -133,6 +138,7 @@ def test_abgeschnittene_junit_datei_gilt_als_fehlend(repo: Path) -> None:
 
 
 def test_gescheiterter_bau_laesst_die_alte_seite_stehen(repo: Path) -> None:
+    """@relation(BER-023, scope=function)"""
     out = build(repo)
     (repo / "export" / "index.html").unlink()
     with pytest.raises(SystemExit):
@@ -141,6 +147,7 @@ def test_gescheiterter_bau_laesst_die_alte_seite_stehen(repo: Path) -> None:
 
 
 def test_kachel_ohne_coverage_verlinkt_nicht(repo: Path) -> None:
+    """@relation(BER-023, scope=function)"""
     index = (build(repo) / "index.html").read_text(encoding="utf-8")
     assert "Keine Coverage in diesem Lauf." in index
     assert 'href="coverage/' not in index
@@ -148,6 +155,7 @@ def test_kachel_ohne_coverage_verlinkt_nicht(repo: Path) -> None:
 
 
 def test_coverage_kacheln_zeigen_anteil_und_verlinken(repo: Path) -> None:
+    """@relation(BER-020, scope=function)"""
     rust_json = repo / "rust.json"
     rust_json.write_text(
         json.dumps({"data": [{"totals": {"lines": {"count": 200, "covered": 150, "percent": 75.0}}}]}),
@@ -173,6 +181,7 @@ def test_coverage_kacheln_zeigen_anteil_und_verlinken(repo: Path) -> None:
 
 
 def test_fehlender_export_bricht_ab(repo: Path) -> None:
+    """@relation(BER-023, scope=function)"""
     (repo / "export" / "index.html").unlink()
     with pytest.raises(SystemExit):
         build(repo)

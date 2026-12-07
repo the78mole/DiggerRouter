@@ -178,6 +178,7 @@ def names(win):
 
 
 def test_liste_zeigt_die_netze(app, window):
+    """@relation(SIG-010, scope=function)"""
     model = window.model
     assert model.GetCount() == 4
     assert names(window) == ["D2", "D10", "GND", "NC1"]
@@ -199,6 +200,7 @@ def test_knoepfe_je_zeile(app, window):
 
 
 def test_routen_aktualisiert_die_liste(app, window):
+    """@relation(SIG-035, SIG-004, scope=function)"""
     window.check(["GND", "D10", "D2"], True)
     assert window.route_checked.IsEnabled()
     window.route(window.table.checked_names())
@@ -213,6 +215,7 @@ def test_routen_aktualisiert_die_liste(app, window):
 
 
 def test_routen_einer_zeile(app, window):
+    """@relation(SIG-021, scope=function)"""
     window._on_row_route(1)
     wait_for(app, lambda: window.backend.routed == [["D10"]])
     # Die Netze gelten für die Platine, die die Liste zeigt.
@@ -221,6 +224,7 @@ def test_routen_einer_zeile(app, window):
 
 
 def test_hinweis_auf_kupferflaechen_steht_in_der_meldung(app, window, monkeypatch):
+    """@relation(RK-033, scope=function)"""
     shown = []
     monkeypatch.setattr(window, "_show_info", lambda title, message: shown.append(message))
     window.backend.crossed = ["GND"]
@@ -243,6 +247,7 @@ def test_unvollstaendiges_netz_wird_gemeldet(app, window, monkeypatch):
 
 
 def test_fehler_beim_routen_wird_gemeldet(app, window, monkeypatch):
+    """@relation(UR-011, scope=function)"""
     shown = []
     monkeypatch.setattr(window, "_show_error", lambda title, message: shown.append((title, message)))
     monkeypatch.setattr(window.backend, "route", lambda nets, board, **kw: (_ for _ in ()).throw(RuntimeError("kaputt")))
@@ -313,6 +318,7 @@ def test_abbruch_fragt_was_bleiben_soll(app, window, monkeypatch, choice, expect
 
 
 def test_schliessen_bricht_das_routen_ab(app, monkeypatch):
+    """@relation(RTE-041, scope=function)"""
     backend = FakeBackend()
     win = SignalListWindow(backend)
     wait_for(app, lambda: len(win.table.visible) == len(NETS))
@@ -327,6 +333,7 @@ def test_schliessen_bricht_das_routen_ab(app, monkeypatch):
 
 
 def test_haekchen_ueber_die_liste(app, window):
+    """@relation(SIG-012, scope=function)"""
     assert window.model.SetValueByRow(True, 0, CHECK)
     assert window.table.checked_names() == ["D2"]
     assert window.model.GetValueByRow(0, CHECK) is True
@@ -335,6 +342,7 @@ def test_haekchen_ueber_die_liste(app, window):
 
 
 def test_sortieren_und_filtern(app, window):
+    """@relation(SIG-030, SIG-032, scope=function)"""
     window.sort_by(SORT_PROGRESS)
     assert names(window) == ["D10", "D2", "GND", "NC1"]
     window.sort_by(SORT_PROGRESS)
@@ -350,6 +358,7 @@ def test_sortieren_und_filtern(app, window):
 
 
 def test_alle_auswaehlen_nimmt_nur_sichtbare(app, window):
+    """@relation(SIG-033, scope=function)"""
     window.search.SetValue("D")
     wait_for(app, lambda: len(names(window)) == 3)
     window.check(window.table.visible_names(), True)
@@ -362,6 +371,7 @@ def test_alle_auswaehlen_nimmt_nur_sichtbare(app, window):
 
 
 def test_aufloesen_aktualisiert_die_liste(app, window):
+    """@relation(SIG-036, SIG-004, scope=function)"""
     window.check(["GND"], True)
     assert window.dissolve_checked.IsEnabled()
     window.dissolve(window.table.checked_names())
@@ -373,6 +383,7 @@ def test_aufloesen_aktualisiert_die_liste(app, window):
 
 
 def test_gesperrte_elemente_erst_nach_rueckfrage(app, window, monkeypatch):
+    """@relation(RTE-007, scope=function)"""
     answers = []
     monkeypatch.setattr(window, "_ask", lambda question: answers.append(question) or False)
     window.dissolve(["D2"])
@@ -387,6 +398,7 @@ def test_gesperrte_elemente_erst_nach_rueckfrage(app, window, monkeypatch):
 
 
 def test_rueckfrage_wenn_sperre_seit_der_letzten_abfrage_dazukam(app, window, monkeypatch):
+    """@relation(RTE-007, scope=function)"""
     for n in window.backend.nets:
         if n["name"] == "GND":
             n["locked"] = 2
@@ -399,6 +411,7 @@ def test_rueckfrage_wenn_sperre_seit_der_letzten_abfrage_dazukam(app, window, mo
 
 
 def test_bestaetigung_gilt_nur_fuer_die_genannte_zahl(app, window, monkeypatch):
+    """@relation(RTE-007, scope=function)"""
     asked = []
 
     def ask(question):
@@ -418,6 +431,7 @@ def test_bestaetigung_gilt_nur_fuer_die_genannte_zahl(app, window, monkeypatch):
 
 
 def test_fehler_beim_aufloesen_wird_gemeldet(app, window, monkeypatch):
+    """@relation(UR-011, scope=function)"""
     shown = []
     monkeypatch.setattr(window, "_show_error", lambda title, message: shown.append(message))
     monkeypatch.setattr(window.backend, "dissolve", lambda nets, allow: (_ for _ in ()).throw(RuntimeError("kaputt")))
@@ -428,6 +442,7 @@ def test_fehler_beim_aufloesen_wird_gemeldet(app, window, monkeypatch):
 
 
 def test_andere_platine_loescht_die_haekchen(app, window):
+    """@relation(SIG-012, scope=function)"""
     window.check(["GND"], True)
     window._worker.refresh()
     wait_for(app, lambda: window._timer.IsRunning())
@@ -438,6 +453,7 @@ def test_andere_platine_loescht_die_haekchen(app, window):
 
 
 def test_liste_bleibt_stehen_wenn_kicad_beschaeftigt_ist(app, window):
+    """@relation(SIG-004, scope=function)"""
     window.backend.error = BackendBusy("busy")
     window._worker.refresh()
     wait_for(app, lambda: "beschäftigt" in window.status.GetLabel())
@@ -446,6 +462,7 @@ def test_liste_bleibt_stehen_wenn_kicad_beschaeftigt_ist(app, window):
 
 
 def test_ohne_platine_bleibt_das_fenster_offen(app, window, monkeypatch):
+    """@relation(SIG-002, scope=function)"""
     monkeypatch.setattr(signal_window, "GIVE_UP_AFTER_S", 0.0)
     window.Show()
     window.backend.error = BackendNoBoard("keine")
@@ -458,6 +475,7 @@ def test_ohne_platine_bleibt_das_fenster_offen(app, window, monkeypatch):
 
 
 def test_fenster_schliesst_wenn_kicad_weg_bleibt(app, monkeypatch):
+    """@relation(ARCH-005, scope=function)"""
     monkeypatch.setattr(signal_window, "GIVE_UP_AFTER_S", 0.05)
     monkeypatch.setattr(signal_window, "MIN_POLL_MS", 20)
     backend = FakeBackend()
@@ -468,6 +486,7 @@ def test_fenster_schliesst_wenn_kicad_weg_bleibt(app, monkeypatch):
 
 
 def test_einstellungen_bleiben_erhalten(app, tmp_path):
+    """@relation(SIG-008, scope=function)"""
     path = tmp_path / "unter" / "signalliste.json"
     win = SignalListWindow(FakeBackend(), settings=Settings(path))
     assert win.on_top.GetValue() and win.HasFlag(wx.STAY_ON_TOP)
@@ -486,6 +505,7 @@ def test_einstellungen_bleiben_erhalten(app, tmp_path):
 
 
 def test_kaputte_einstellungen_stoeren_nicht(app, tmp_path):
+    """@relation(SIG-008, scope=function)"""
     path = tmp_path / "signalliste.json"
     path.write_text("{kaputt")
     assert Settings(path).get("on_top", True) is True
@@ -659,6 +679,7 @@ def test_einstellungen_fuer_fremde_kupferflaechen(app):
 
 
 def test_knopf_einstellungen_speichert_neben_dem_projekt(app, window, monkeypatch, tmp_path):
+    """@relation(RTE-050, scope=function)"""
     from diggerrouter.kicad_backend import RoutingContext
     from diggerrouter.routing_options import LayerOption, RoutingOptions, load
 
@@ -698,6 +719,7 @@ def test_knopf_einstellungen_speichert_neben_dem_projekt(app, window, monkeypatc
 
 
 def test_einstellungen_brauchen_ein_gespeichertes_projekt(app, window, monkeypatch):
+    """@relation(RTE-050, scope=function)"""
     from diggerrouter.kicad_backend import RoutingContext
 
     window.backend.routing_context = lambda: RoutingContext(None)
@@ -807,6 +829,7 @@ def test_kontextmenue_gilt_fuer_die_auswahl(app, window, monkeypatch, tmp_path):
 
 
 def test_winkel_je_netz_kommt_in_den_aktuellen_stand(app, window, monkeypatch, tmp_path):
+    """@relation(RK-002, scope=function)"""
     # Was sich ändert, während das Menü offen ist, bleibt erhalten.
     from diggerrouter.kicad_backend import RoutingContext
     from diggerrouter.routing_options import RoutingOptions, load, save
@@ -827,6 +850,7 @@ def test_winkel_je_netz_kommt_in_den_aktuellen_stand(app, window, monkeypatch, t
 
 
 def test_winkel_je_netz_nicht_in_ein_anderes_projekt(app, window, monkeypatch, tmp_path):
+    """@relation(RTE-050, scope=function)"""
     # Wechselt die Platine, während das Menü offen ist, wird nichts gespeichert.
     from diggerrouter.kicad_backend import RoutingContext
     from diggerrouter.routing_options import RoutingOptions, load, save
@@ -853,6 +877,7 @@ def test_winkel_je_netz_nicht_in_ein_anderes_projekt(app, window, monkeypatch, t
 
 
 def test_einstellungen_nicht_in_ein_anderes_projekt(app, window, monkeypatch, tmp_path):
+    """@relation(RTE-050, scope=function)"""
     # Wechselt die Platine, während das Fenster offen ist, wird nichts gespeichert.
     from diggerrouter.kicad_backend import RoutingContext
     from diggerrouter.routing_options import RoutingOptions, load, save

@@ -80,6 +80,7 @@ def sample_board():
 
 
 def test_zeilen_aus_der_antwort_des_kerns():
+    """@relation(SIG-010, scope=function)"""
     rows = signal_list.rows_from_status(
         [
             {
@@ -102,17 +103,20 @@ def test_zeilen_aus_der_antwort_des_kerns():
 
 
 def test_netz_ohne_leiterbahnen_laesst_sich_nicht_aufloesen():
+    """@relation(SIG-022, scope=function)"""
     assert not row("A").can_dissolve
     assert row("A", vias=1).can_dissolve
     assert not row("A", connected=2, state="routed").can_route
 
 
 def test_namen_sortieren_natuerlich():
+    """@relation(SIG-030, scope=function)"""
     names = ["D10", "D2", "d1", "/CPU/A12", "/CPU/A2", "GND"]
     assert sorted(names, key=signal_list.name_key) == ["/CPU/A2", "/CPU/A12", "d1", "D2", "D10", "GND"]
 
 
 def test_vollstaendigkeit_sortiert_einzelne_ans_ende():
+    """@relation(SIG-031, scope=function)"""
     rows = [
         row("fertig", 2, 2, "routed"),
         row("einzeln", 1, 1, "single"),
@@ -125,22 +129,26 @@ def test_vollstaendigkeit_sortiert_einzelne_ans_ende():
 
 
 def test_suche_ignoriert_gross_und_klein():
+    """@relation(SIG-032, scope=function)"""
     assert signal_list.matches(row("/CPU/Data3"), " data ")
     assert signal_list.matches(row("GND"), "")
     assert not signal_list.matches(row("GND"), "vcc")
 
 
 def test_laengen_mit_komma():
+    """@relation(SIG-019, SIG-020, scope=function)"""
     assert signal_list.format_length(12_345_678) == "12,35"
     assert signal_list.format_length(0) == "0,00"
 
 
 def test_ueberblick():
+    """@relation(UR-006, scope=function)"""
     rows = [row("a"), row("b", 2, 2, "routed"), row("c", 1, 1, "single")]
     assert signal_list.summary(rows) == "3 Netze: 1 vollständig, 0 teilweise, 1 nicht geroutet, 1 mit nur einem Endpunkt"
 
 
 def test_rueckfrage_nur_bei_gesperrten_elementen():
+    """@relation(RTE-007, scope=function)"""
     assert signal_list.locked_question([row("a", tracks=2)]) is None
     one = signal_list.locked_question([row("GND", tracks=2, locked=1)])
     assert "GND" in one and "eine gesperrte" in one
@@ -152,6 +160,7 @@ def test_rueckfrage_nur_bei_gesperrten_elementen():
 
 
 def test_aufloesen_sammelt_auch_gesperrte_elemente():
+    """@relation(RTE-004, scope=function)"""
     routing = actions.collect_routing(sample_board(), ["GND", "VCC"])
     assert routing.per_net == {"GND": 3, "VCC": 2}
     assert routing.locked_per_net == {"GND": 1, "VCC": 1}
@@ -159,6 +168,7 @@ def test_aufloesen_sammelt_auch_gesperrte_elemente():
 
 
 def test_aufloesen_ist_ein_undo_schritt():
+    """@relation(RTE-040, scope=function)"""
     board = sample_board()
     result = actions.dissolve(board, actions.collect_routing(board, ["GND"]))
     assert (result.removed, result.locked, result.nets) == (3, 1, ["GND"])
@@ -167,6 +177,7 @@ def test_aufloesen_ist_ein_undo_schritt():
 
 
 def test_aufloesen_ohne_elemente_legt_keinen_undo_schritt_an():
+    """@relation(RTE-040, scope=function)"""
     board = sample_board()
     result = actions.dissolve(board, actions.collect_routing(board, ["unbekannt"]))
     assert result.removed == 0
@@ -174,6 +185,7 @@ def test_aufloesen_ohne_elemente_legt_keinen_undo_schritt_an():
 
 
 def test_fehler_beim_loeschen_verwirft_den_commit():
+    """@relation(RTE-040, scope=function)"""
     board = sample_board()
     board.fail_remove = True
     with pytest.raises(RuntimeError):
@@ -182,6 +194,7 @@ def test_fehler_beim_loeschen_verwirft_den_commit():
 
 
 def test_fehler_beim_abschluss_verwirft_den_commit():
+    """@relation(RTE-040, scope=function)"""
     board = sample_board()
     board.fail_push = True
     with pytest.raises(RuntimeError):
@@ -190,6 +203,7 @@ def test_fehler_beim_abschluss_verwirft_den_commit():
 
 
 def test_text_des_undo_schritts():
+    """@relation(RTE-040, scope=function)"""
     assert actions.commit_message("auflösen", ["A", "B"]) == "DiggerRouter: 2 Netze auflösen"
 
 
@@ -293,6 +307,7 @@ def route_cancelled(choice, result=None, asked=None):
 
 
 def test_abbruch_fragt_was_bleiben_soll():
+    """@relation(RTE-042, scope=function)"""
     asked = []
     board, result = route_cancelled(actions.KEEP, asked=asked)
     assert asked == [actions.Cancelled(tracks=3, vias=1, nets=2, active="LANG", active_items=3)]
@@ -305,6 +320,7 @@ def test_abbruch_fragt_was_bleiben_soll():
 
 
 def test_abbruch_loescht_nur_das_unfertige_netz():
+    """@relation(RTE-042, scope=function)"""
     board, result = route_cancelled(actions.DROP_ACTIVE)
     assert board.log == ["begin", ("create", 1), ("push", "commit", "DiggerRouter: 2 Netze routen")]
     assert (result.tracks, result.vias, result.discarded) == (1, 0, 3)
@@ -314,6 +330,7 @@ def test_abbruch_loescht_nur_das_unfertige_netz():
 
 
 def test_abbruch_stellt_den_zustand_vor_dem_routen_wieder_her():
+    """@relation(RTE-042, scope=function)"""
     board, result = route_cancelled(actions.RESTORE)
     assert board.log == [], "kein Undo-Schritt"
     assert (result.tracks, result.vias, result.discarded) == (0, 0, 4)
@@ -323,6 +340,7 @@ def test_abbruch_stellt_den_zustand_vor_dem_routen_wieder_her():
 
 
 def test_abbruch_ohne_verlegtes_fragt_nicht():
+    """@relation(RTE-042, scope=function)"""
     empty = {**cancelled(), "tracks": [], "vias": []}
     board, result = route_cancelled("darf nicht gefragt werden", result=empty, asked=(asked := []))
     assert asked == [] and board.log == []
@@ -330,6 +348,7 @@ def test_abbruch_ohne_verlegtes_fragt_nicht():
 
 
 def test_rueckfrage_nach_abbruch_nennt_den_stand():
+    """@relation(RTE-042, scope=function)"""
     state = actions.cancelled_state(cancelled())
     text = actions.cancel_question(state, signal_list.display_name)
     assert "3 Leiterbahnen und 1 Via in 2 Netzen verlegt" in text
@@ -358,16 +377,19 @@ def test_stand_des_laufenden_routens():
 
 
 def test_zeitlimit_steht_in_der_rueckmeldung():
+    """@relation(RK-070, RTE-006, scope=function)"""
     result = actions.RouteResult(nets=["A", "B"], tracks=2, incomplete=[{"name": "B", "open": []}], end="time_limit")
     assert actions.route_summary(result).startswith("Zeitlimit erreicht. 1 von 2 Netzen vollständig geroutet")
 
 
 def test_unfertige_netze_kurze_zuerst():
+    """@relation(RK-051, scope=function)"""
     assert actions.unfinished_nets(STATUS) == ["KURZ", "LANG"]
     assert actions.unfinished_nets(STATUS, ["LANG", "FERTIG", "fehlt"]) == ["LANG"]
 
 
 def test_routen_ist_ein_undo_schritt():
+    """@relation(RTE-040, scope=function)"""
     board, calls = FakeBoard(), []
     result = route(board, ["LANG", "KURZ", "FERTIG"], solved(), calls)
     assert calls == [["KURZ", "LANG"]]
@@ -376,6 +398,7 @@ def test_routen_ist_ein_undo_schritt():
 
 
 def test_routen_ohne_unfertiges_netz_ruft_den_kern_nicht():
+    """@relation(RTE-002, scope=function)"""
     board, calls = FakeBoard(), []
     result = route(board, ["FERTIG", "EINZELN"], solved(), calls)
     assert calls == [] and board.log == []
@@ -384,6 +407,7 @@ def test_routen_ohne_unfertiges_netz_ruft_den_kern_nicht():
 
 
 def test_routen_ohne_ergebnis_legt_keinen_undo_schritt_an():
+    """@relation(RTE-040, scope=function)"""
     board = FakeBoard()
     result = route(board, ["LANG"], solved(tracks=0, vias=0, open_nets=["LANG"]))
     assert board.log == []
@@ -403,6 +427,7 @@ def test_unvollstaendiges_netz_behaelt_die_verlegten_teile():
 
 
 def test_fehler_beim_eintragen_verwirft_den_commit():
+    """@relation(RTE-040, scope=function)"""
     board = FakeBoard()
     board.fail_remove = True
     with pytest.raises(RuntimeError):
@@ -411,6 +436,7 @@ def test_fehler_beim_eintragen_verwirft_den_commit():
 
 
 def test_rueckmeldung_nach_dem_routen():
+    """@relation(RTE-006, scope=function)"""
     result = actions.RouteResult(nets=["/A{slash}B"], tracks=3, vias=2)
     assert actions.route_summary(result, signal_list.display_name) == (
         "/A/B geroutet: 3 Leiterbahnen und 2 Vias verlegt. Rückgängig mit Strg+Z im PCB-Editor."
@@ -418,6 +444,7 @@ def test_rueckmeldung_nach_dem_routen():
 
 
 def test_hinweis_auf_durchquerte_kupferflaechen():
+    """@relation(RK-033, scope=function)"""
     assert actions.zone_hint(actions.RouteResult()) == ""
     result = route(FakeBoard(), ["LANG"], {**solved(), "crossed_zones": ["GND"]})
     assert result.crossed_zones == ["GND"]
@@ -427,6 +454,7 @@ def test_hinweis_auf_durchquerte_kupferflaechen():
 
 
 def test_offene_verbindungen_bleiben_lesbar():
+    """@relation(RTE-006, RK-072, scope=function)"""
     many = [{"name": f"N{i}", "open": [connection("U1", str(n), "", "") for n in range(6)]} for i in range(10)]
     text = actions.open_connections(many).splitlines()
     assert text[0] == "N0: U1.0 – ?.?, U1.1 – ?.?, U1.2 – ?.?, U1.3 – ?.?, …"
@@ -434,6 +462,7 @@ def test_offene_verbindungen_bleiben_lesbar():
 
 
 def test_netze_der_auswahl():
+    """@relation(PCB-001, scope=function)"""
     item = FakeBoard.item
     footprint = SimpleNamespace(definition=SimpleNamespace(pads=[item("B"), item("C"), item("")]))
     assert actions.nets_of_selection([]) == []
@@ -443,6 +472,7 @@ def test_netze_der_auswahl():
 
 
 def test_backend_routet_und_liest_die_auswahl(monkeypatch):
+    """@relation(PCB-001, scope=function)"""
     board = sample_board()
     board.name = "a.kicad_pcb"
     board.get_selection = lambda: [FakeBoard.item("VCC"), FakeBoard.item("")]
@@ -456,6 +486,7 @@ def test_backend_routet_und_liest_die_auswahl(monkeypatch):
 
 
 def test_backend_routet_nicht_auf_einer_anderen_platine(monkeypatch):
+    """@relation(RTE-043, scope=function)"""
     board = sample_board()
     board.name = "b.kicad_pcb"
     monkeypatch.setattr(actions, "route", lambda board, nets: pytest.fail("darf nicht routen"))
@@ -464,6 +495,7 @@ def test_backend_routet_nicht_auf_einer_anderen_platine(monkeypatch):
 
 
 def test_aenderung_waehrend_des_routens_verwirft_das_ergebnis():
+    """@relation(RTE-043, scope=function)"""
     # Ein zweites Routen oder der Nutzer hat inzwischen etwas geändert, auch
     # wenn die Zahl der Leiterbahnen dieselbe geblieben ist.
     board = FakeBoard()
@@ -474,6 +506,7 @@ def test_aenderung_waehrend_des_routens_verwirft_das_ergebnis():
 
 
 def test_abbruch_vor_dem_kern_routet_nicht():
+    """@relation(RTE-041, scope=function)"""
     import threading
 
     cancel = threading.Event()
@@ -491,6 +524,7 @@ def test_abbruch_vor_dem_kern_routet_nicht():
 
 
 def test_abgebrochene_suche_wird_genannt():
+    """@relation(RTE-041, scope=function)"""
     report = {"name": "N", "search_limit": True, "open": [connection("R1", "1", "R2", "2")]}
     assert actions.open_connections([report]) == "N: R1.1 – R2.2 (Suche an ihrer Grenze abgebrochen)"
 
@@ -504,6 +538,7 @@ def backend_for(board):
 
 
 def test_backend_fragt_vor_gesperrten_elementen_nach():
+    """@relation(RTE-007, scope=function)"""
     board = sample_board()
     backend = backend_for(board)
     assert backend.dissolve(["GND"], allow_locked=0) == 1
@@ -513,6 +548,7 @@ def test_backend_fragt_vor_gesperrten_elementen_nach():
 
 
 def test_backend_loest_ohne_rueckfrage_auf_wenn_nichts_gesperrt_ist():
+    """@relation(RTE-007, scope=function)"""
     board = sample_board()
     assert backend_for(board).dissolve(["D1"], allow_locked=0).removed == 1
 
@@ -537,6 +573,7 @@ def kipy_errors(monkeypatch):
 
 
 def test_backend_meldet_fehlende_verbindung_und_verbindet_neu(kipy_errors):
+    """@relation(ARCH-001, UR-011, scope=function)"""
     attempts = []
 
     def connect():
@@ -552,6 +589,7 @@ def test_backend_meldet_fehlende_verbindung_und_verbindet_neu(kipy_errors):
 
 
 def test_backend_unterscheidet_beschaeftigt_und_keine_platine(kipy_errors):
+    """@relation(ARCH-001, UR-011, scope=function)"""
     def failing(error):
         def get_board():
             raise error
@@ -567,6 +605,7 @@ def test_backend_unterscheidet_beschaeftigt_und_keine_platine(kipy_errors):
 
 
 def test_fehlerklassen_von_kicad_python():
+    """@relation(ARCH-001, scope=function)"""
     pytest.importorskip("kipy")
     api_error, connection_error, busy = kicad_backend._kipy_errors()
     assert issubclass(api_error, Exception) and issubclass(connection_error, Exception)
@@ -574,6 +613,7 @@ def test_fehlerklassen_von_kicad_python():
 
 
 def test_backend_merkt_sich_die_platine():
+    """@relation(ARCH-001, scope=function)"""
     board = sample_board()
     board.name = "a.kicad_pcb"
     backend = backend_for(board)
@@ -585,6 +625,7 @@ def test_backend_merkt_sich_die_platine():
 
 
 def test_farben_lesen():
+    """@relation(SIG-017, scope=function)"""
     assert kicad_theme.parse_color("rgb(200, 52, 52)") == (200, 52, 52)
     assert kicad_theme.parse_color("rgba(0, 16, 35, 1.000)") == (0, 16, 35)
     assert kicad_theme.parse_color("unsinn") is None
@@ -592,6 +633,7 @@ def test_farben_lesen():
 
 
 def test_farbschema_des_nutzers(tmp_path):
+    """@relation(SIG-017, scope=function)"""
     (tmp_path / "colors").mkdir()
     (tmp_path / "pcbnew.json").write_text(json.dumps({"appearance": {"color_theme": "mein"}}))
     (tmp_path / "colors" / "mein.json").write_text(
@@ -605,12 +647,14 @@ def test_farbschema_des_nutzers(tmp_path):
 
 
 def test_farbschema_fehlt_oder_ist_kaputt(tmp_path):
+    """@relation(SIG-017, scope=function)"""
     assert kicad_theme.load_theme(None) == kicad_theme.Theme()
     (tmp_path / "pcbnew.json").write_text("{kaputt")
     assert kicad_theme.load_theme(tmp_path) == kicad_theme.Theme()
 
 
 def test_einstellungsverzeichnis_aus_pluginpfad():
+    """@relation(SIG-017, scope=function)"""
     path = kicad_theme.config_dir_from_settings_path("/home/x/.config/kicad/10.0/plugins/com.example")
     assert path == Path("/home/x/.config/kicad/10.0")
     assert kicad_theme.config_dir_from_settings_path("/irgendwo/anders") is None
@@ -618,6 +662,7 @@ def test_einstellungsverzeichnis_aus_pluginpfad():
 
 
 def test_namen_wie_kicad_sie_anzeigt():
+    """@relation(SIG-013, scope=function)"""
     assert signal_list.display_name("/VPP{slash}MCLR") == "/VPP/MCLR"
     assert signal_list.display_name("GND") == "GND"
     assert signal_list.matches(row("/VPP{slash}MCLR"), "vpp/m")
@@ -642,6 +687,7 @@ def sample_rows():
 
 
 def test_tabelle_sortiert_nach_name_und_dreht_um():
+    """@relation(SIG-030, scope=function)"""
     table = table_with(*sample_rows())
     assert table.visible_names() == ["D2", "D10", "GND", "NC1"]
     assert table.sort_by(signal_list.SORT_NAME)
@@ -649,6 +695,7 @@ def test_tabelle_sortiert_nach_name_und_dreht_um():
 
 
 def test_tabelle_haelt_einzelne_netze_in_beiden_richtungen_am_ende():
+    """@relation(SIG-031, scope=function)"""
     table = table_with(*sample_rows())
     table.sort_by(signal_list.SORT_PROGRESS)
     assert table.visible_names() == ["D10", "D2", "GND", "NC1"]
@@ -668,6 +715,7 @@ def test_tabelle_sortiert_nach_laengen_und_haekchen():
 
 
 def test_tabelle_filtert_und_meldet_aenderungen():
+    """@relation(SIG-032, scope=function)"""
     table = table_with(*sample_rows())
     assert table.set_search("d1")
     assert table.visible_names() == ["D10"]
@@ -676,6 +724,7 @@ def test_tabelle_filtert_und_meldet_aenderungen():
 
 
 def test_haekchen_bleiben_am_netz():
+    """@relation(SIG-012, scope=function)"""
     table = table_with(*sample_rows())
     table.set_checked(["GND", "gibt es nicht"], True)
     assert table.checked_names() == ["GND"] and table.is_checked("GND")
@@ -692,6 +741,7 @@ def test_haekchen_bleiben_am_netz():
 
 
 def test_hinweis_wenn_wxpython_fehlt(monkeypatch, capsys):
+    """@relation(ARCH-018, scope=function)"""
     from diggerrouter import wx_check
 
     monkeypatch.setitem(sys.modules, "wx", None)
@@ -726,6 +776,7 @@ def test_abgetrennte_pads_einer_flaeche_stehen_im_hinweis():
 
 
 def test_verworfenes_routing_meldet_keine_flaechen():
+    """@relation(RK-033, scope=function)"""
     solved = {
         "tracks": [{"net": "A"}],
         "vias": [],
@@ -766,6 +817,7 @@ def test_schieben_entfernt_und_verlegt_in_einem_undo_schritt():
 
 
 def test_schieben_ohne_das_element_der_platine_verlegt_nichts():
+    """@relation(RTE-031, scope=function)"""
     board = shove_board()
     with pytest.raises(actions.BoardChanged):
         route(board, ["KURZ"], shoved(removed_tracks=["weg"]))

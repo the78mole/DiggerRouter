@@ -97,6 +97,7 @@ def test_einstellungen_fuer_den_kern():
 
 
 def test_unbekannte_lagen_und_klassen_bleiben_weg():
+    """@relation(RTE-051, scope=function)"""
     # Eine Lage, die es nicht mehr gibt, soll das Routen nicht verhindern.
     options = RoutingOptions(
         layers={"F.Cu": LayerOption("avoid"), "In1.Cu": LayerOption("exclude")},
@@ -112,6 +113,7 @@ def test_unbekannte_lagen_und_klassen_bleiben_weg():
 
 
 def test_speichern_und_laden(tmp_path):
+    """@relation(RTE-050, scope=function)"""
     path = tmp_path / "demo.diggerrouter.json"
     options = RoutingOptions(
         layers={"In2.Cu": LayerOption("avoid", "vertical")},
@@ -127,6 +129,7 @@ def test_speichern_und_laden(tmp_path):
 
 
 def test_fehlende_oder_kaputte_datei_ergibt_die_vorgaben(tmp_path):
+    """@relation(RTE-051, scope=function)"""
     assert routing_options.load(None) == RoutingOptions()
     assert routing_options.load(tmp_path / "fehlt.json") == RoutingOptions()
     broken = tmp_path / "kaputt.json"
@@ -174,6 +177,7 @@ def test_wiederholungen_mit_ausweichstrategie():
 
 
 def test_datei_liegt_neben_dem_projekt(tmp_path):
+    """@relation(RTE-050, scope=function)"""
     board = SimpleNamespace(get_project=lambda: SimpleNamespace(path=str(tmp_path), name="demo"))
     assert routing_options.options_path(board) == tmp_path / "demo.diggerrouter.json"
     unsaved = SimpleNamespace(get_project=lambda: SimpleNamespace(path="", name=""))
@@ -190,6 +194,7 @@ def test_hinweis_nennt_die_wirkung_in_leiterbahnlaenge():
 
 
 def test_routen_gibt_dem_kern_die_einstellungen_des_projekts(tmp_path):
+    """@relation(RTE-050, scope=function)"""
     routing_options.save(
         tmp_path / "demo.diggerrouter.json",
         RoutingOptions(layers={"B.Cu": LayerOption("avoid"), "In1.Cu": LayerOption("exclude")}, via_cost_mm=9.0),
@@ -247,6 +252,7 @@ def test_ausgeschlossene_netze_sind_nicht_unvollstaendig():
 
 
 def test_rueckmeldung_nennt_ausgeschlossene_netze():
+    """@relation(RK-043, scope=function)"""
     result = RouteResult(nets=["A", "B", "VCC", "VDD"], tracks=3, excluded=["VCC", "VDD"])
     assert actions.route_summary(result) == (
         "2 Netze geroutet: 3 Leiterbahnen verlegt. Rückgängig mit Strg+Z im PCB-Editor. "
@@ -255,6 +261,7 @@ def test_rueckmeldung_nennt_ausgeschlossene_netze():
 
 
 def test_nan_und_unendlich_bekommen_die_vorgabe(tmp_path):
+    """@relation(RTE-051, scope=function)"""
     # json liest NaN und Infinity ohne Fehler.
     path = tmp_path / "demo.diggerrouter.json"
     path.write_text('{"via_cost_mm": NaN, "time_limit_min": Infinity, "max_passes": NaN}', encoding="utf-8")
@@ -263,6 +270,7 @@ def test_nan_und_unendlich_bekommen_die_vorgabe(tmp_path):
 
 
 def test_speichern_ersetzt_die_datei_in_einem_schritt(tmp_path, monkeypatch):
+    """@relation(RTE-052, scope=function)"""
     path = tmp_path / "demo.diggerrouter.json"
     routing_options.save(path, RoutingOptions(via_cost_mm=8.0))
 
@@ -282,6 +290,7 @@ def test_speichern_ersetzt_die_datei_in_einem_schritt(tmp_path, monkeypatch):
 
 
 def test_speichern_folgt_keinem_verweis(tmp_path):
+    """@relation(RTE-052, scope=function)"""
     other = tmp_path / "andere.txt"
     other.write_text("bleibt", encoding="utf-8")
     path = tmp_path / "demo.diggerrouter.json"
@@ -296,6 +305,7 @@ def test_speichern_folgt_keinem_verweis(tmp_path):
 
 
 def test_verworfener_lauf_nennt_ausgeschlossene_netze():
+    """@relation(RK-043, scope=function)"""
     result = RouteResult(nets=["A", "VCC"], end="cancelled", discarded=3, excluded=["VCC"])
     assert actions.route_summary(result) == (
         "Routen abgebrochen. Es wurde nichts verlegt, die Platine ist wie vor dem Routen. "
@@ -351,6 +361,7 @@ def test_kostenfaktor_fuer_fremde_kupferflaechen(tmp_path):
 
 
 def test_hinweis_zum_kostenfaktor_der_flaechen():
+    """@relation(RK-033, scope=function)"""
     assert "wie überall" in routing_options.zone_cost_hint(1.0)
     assert "zählt wie 2,5 mm" in routing_options.zone_cost_hint(2.5)
     assert "kein Via" in routing_options.zone_cost_hint("obstacle")
@@ -367,6 +378,7 @@ def test_eingriffstiefe_fuer_den_kern():
 
 
 def test_eingriffstiefe_aus_kaputter_datei():
+    """@relation(RTE-051, RTE-033, scope=function)"""
     options = RoutingOptions.from_json({"level": "ripup", "shove_depth": 99, "fixed_classes": ["A", 3]})
     assert (options.level, options.shove_depth, options.fixed_classes) == ("shove", 9, ["A"])
     assert RoutingOptions.from_json({"shove_depth": 0}).shove_depth == 1

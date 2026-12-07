@@ -252,6 +252,7 @@ fn connected_after(board: &Value, result: &Value, net: &str) -> (u64, u64) {
     )
 }
 
+/// @relation(RTE-001, scope=function)
 #[test]
 fn straight_connection_is_one_track() {
     let b = board(
@@ -351,6 +352,7 @@ fn layer_change_uses_a_via_outside_the_pads() {
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
 }
 
+/// @relation(RK-012, scope=function)
 #[test]
 fn via_crosses_a_foreign_track() {
     // Eine fremde Leiterbahn teilt die Platine. Nur ein Lagenwechsel hilft.
@@ -506,6 +508,7 @@ fn through_hole_pad_changes_the_layer() {
     );
 }
 
+/// @relation(RK-040, scope=function)
 #[test]
 fn net_class_sets_the_width() {
     let b = board(
@@ -520,6 +523,7 @@ fn net_class_sets_the_width() {
     assert_eq!(result["tracks"][0]["width"], 800_000);
 }
 
+/// @relation(RK-031, scope=function)
 #[test]
 fn track_keeps_away_from_the_board_edge() {
     // Das fremde Pad drängt den Weg an den Rand.
@@ -553,6 +557,7 @@ fn track_keeps_away_from_the_board_edge() {
     assert_clear(&b, &result);
 }
 
+/// @relation(RTE-005, scope=function)
 #[test]
 fn later_net_respects_the_tracks_of_the_first() {
     // Zwei Netze kreuzen sich. Das zweite muss um das erste herum.
@@ -574,6 +579,7 @@ fn later_net_respects_the_tracks_of_the_first() {
     assert_eq!(connected_after(&b, &result, "B"), (2, 2));
 }
 
+/// @relation(RTE-002, scope=function)
 #[test]
 fn nothing_to_do_is_complete() {
     let b = board(
@@ -600,6 +606,7 @@ fn nothing_to_do_is_complete() {
     assert_eq!(result["end"], "passes");
 }
 
+/// @relation(RK-041, scope=function)
 #[test]
 fn clearance_and_width_may_come_from_different_classes() {
     // Der große Abstand gehört zum Hindernis, die große Breite zum Netz.
@@ -648,6 +655,7 @@ fn via_drill_must_be_smaller_than_the_via() {
         .contains("Bohrung"));
 }
 
+/// @relation(RK-004, scope=function)
 #[test]
 fn pad_with_copper_beside_its_origin_is_reached_in_the_copper() {
     let mut offset = pad("R2.1", "A", 10 * MM, 0, "F.Cu");
@@ -662,6 +670,7 @@ fn pad_with_copper_beside_its_origin_is_reached_in_the_copper() {
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
 }
 
+/// @relation(RK-072, scope=function)
 #[test]
 fn blocked_search_is_not_a_search_limit() {
     let mut b = board(
@@ -685,6 +694,7 @@ fn blocked_search_is_not_a_search_limit() {
     assert_eq!(result["nets"][0]["search_limit"], false);
 }
 
+/// @relation(RK-075, scope=function)
 #[test]
 fn result_is_reproducible() {
     let pads = (0..6)
@@ -748,6 +758,7 @@ fn round_pad_counts_with_its_true_outline() {
     assert!(closest < (CLEARANCE + 150_000) as f64, "Abstand {closest}");
 }
 
+/// @relation(RK-033, scope=function)
 #[test]
 fn track_through_a_foreign_zone_is_reported() {
     let mut b = board(
@@ -1343,6 +1354,7 @@ fn passes_without_improvement_end_the_run() {
     assert_eq!(result["end"], "stagnation");
 }
 
+/// @relation(RK-070, scope=function)
 #[test]
 fn the_number_of_passes_is_limited() {
     let (result, _) = route_with(
@@ -1356,6 +1368,7 @@ fn the_number_of_passes_is_limited() {
     assert_eq!(result["nets"][1]["complete"], true);
 }
 
+/// @relation(RK-070, RK-071, scope=function)
 #[test]
 fn time_limit_ends_the_run_with_what_is_laid() {
     let (result, events) = route_with(
@@ -1461,6 +1474,7 @@ fn tracks_stay_out_of_a_keepout() {
     assert_eq!(result["tracks"].as_array().unwrap().len(), 1);
 }
 
+/// @relation(RK-030, scope=function)
 #[test]
 fn keepout_on_all_layers_blocks_the_way() {
     let mut b = board(
@@ -1484,6 +1498,7 @@ fn keepout_on_all_layers_blocks_the_way() {
     assert_eq!(result["tracks"].as_array().unwrap().len(), 0);
 }
 
+/// @relation(RK-030, scope=function)
 #[test]
 fn vias_stay_out_of_a_via_keepout() {
     // Der Weg braucht ein Via: Das Ziel liegt auf der anderen Lage. Um die
@@ -1520,6 +1535,7 @@ fn vias_stay_out_of_a_via_keepout() {
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
 }
 
+/// @relation(RK-030, scope=function)
 #[test]
 fn keepout_blocks_only_its_own_shape() {
     // Eine Sperrfläche in L-Form. R2.1 liegt in der Ecke, die das L frei
@@ -1599,6 +1615,7 @@ fn class_with_loops_gets_tracks_despite_the_plane() {
     assert_eq!(result["tracks"].as_array().unwrap().len(), 0);
 }
 
+/// @relation(RK-036, scope=function)
 #[test]
 fn near_pads_are_joined_directly_despite_the_plane() {
     // Die Leiterbahn von 2 mm kostet weniger als zwei Vias.
@@ -1617,6 +1634,7 @@ fn near_pads_are_joined_directly_despite_the_plane() {
     assert_eq!(result["tracks"].as_array().unwrap().len(), 1);
 }
 
+/// @relation(RK-032, scope=function)
 #[test]
 fn pad_joins_the_plane_on_its_own_layer_with_a_track() {
     // Die Fläche spart das Pad R2.1 aus (keine Verbindung), R1.1 hängt an
@@ -1638,6 +1656,7 @@ fn pad_joins_the_plane_on_its_own_layer_with_a_track() {
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
 }
 
+/// @relation(RTE-011, scope=function)
 #[test]
 fn plane_without_pads_is_no_open_connection() {
     // Eine Fläche des Netzes, die niemand erreicht, macht das Netz nicht
@@ -1702,6 +1721,7 @@ fn track_goes_around_a_plane_it_would_cut() {
     assert_clear(&b, &result);
 }
 
+/// @relation(RK-034, scope=function)
 #[test]
 fn crossing_a_plane_is_fine_while_its_pads_stay_together() {
     // Beide Pads von B liegen auf derselben Seite der Leiterbahn.
@@ -1713,6 +1733,7 @@ fn crossing_a_plane_is_fine_while_its_pads_stay_together() {
     assert_eq!(result["crossed_zones"], json!(["B"]));
 }
 
+/// @relation(RK-034, scope=function)
 #[test]
 fn unavoidable_cut_is_reported_with_its_pads() {
     // Sperrflächen über und unter dem Streifen: Es gibt nur den Weg durch
@@ -1735,6 +1756,7 @@ fn unavoidable_cut_is_reported_with_its_pads() {
     assert_eq!(pads, ["C1", "C2"]);
 }
 
+/// @relation(RK-034, scope=function)
 #[test]
 fn second_layer_spares_the_plane() {
     // Mit einer zweiten Lage führt der Weg unter dem Streifen durch.
@@ -1766,6 +1788,7 @@ fn joined_strip(x: i64) -> Value {
     b
 }
 
+/// @relation(RK-034, scope=function)
 #[test]
 fn pad_joined_to_a_plane_during_the_run_is_protected() {
     // B ist das längere Netz und kommt nach A an die Reihe. Der gerade Weg
@@ -1781,6 +1804,7 @@ fn pad_joined_to_a_plane_during_the_run_is_protected() {
     assert_clear(&b, &result);
 }
 
+/// @relation(RK-032, scope=function)
 #[test]
 fn plane_behind_new_copper_is_no_target() {
     // B ist das kürzere Netz und liegt schon quer im Streifen, wenn A an
@@ -1900,6 +1924,7 @@ fn track_leaves_a_long_pad_through_a_short_side() {
     assert_clear(&b, &result);
 }
 
+/// @relation(RK-010, scope=function)
 #[test]
 fn track_arrives_at_a_long_pad_through_a_short_side() {
     // Das längliche Pad ist das Ziel der Suche: A beginnt an der
@@ -1973,6 +1998,7 @@ fn wide_track_narrows_at_a_small_pad() {
     assert_eq!(connected_after(&b, &result, "P"), (2, 2));
 }
 
+/// @relation(RK-011, scope=function)
 #[test]
 fn neck_is_dropped_when_the_net_stays_open() {
     // Das zweite Pad ist nicht zu erreichen: Die Verjüngung bliebe als
@@ -2115,6 +2141,7 @@ fn excluded_layer_carries_no_track() {
     }
 }
 
+/// @relation(RTE-020, scope=function)
 #[test]
 fn pad_on_an_excluded_layer_stays_open() {
     let b = board(
@@ -2201,6 +2228,7 @@ fn track_follows_the_direction_of_its_layer() {
     }
 }
 
+/// @relation(RTE-020, scope=function)
 #[test]
 fn unknown_layer_in_the_options_is_an_error() {
     let request = json!({
@@ -2322,6 +2350,7 @@ fn slanted() -> Value {
     )
 }
 
+/// @relation(RK-002, scope=function)
 #[test]
 fn right_angles_use_no_diagonal() {
     let b = slanted();
@@ -2341,6 +2370,7 @@ fn right_angles_use_no_diagonal() {
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
 }
 
+/// @relation(RK-002, scope=function)
 #[test]
 fn any_angle_takes_the_straight_line() {
     let b = slanted();
@@ -2353,6 +2383,7 @@ fn any_angle_takes_the_straight_line() {
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
 }
 
+/// @relation(RK-002, scope=function)
 #[test]
 fn any_angle_keeps_the_clearance() {
     // Ein fremdes Pad liegt genau auf der geraden Linie. Später verlegte
@@ -2377,6 +2408,7 @@ fn any_angle_keeps_the_clearance() {
     assert!(length(&result) < length(&octilinear));
 }
 
+/// @relation(RK-002, scope=function)
 #[test]
 fn angles_can_differ_by_class_and_net() {
     // Das Netz geht vor der Netzklasse, die Netzklasse vor der Vorgabe.
@@ -2410,6 +2442,7 @@ fn angles_can_differ_by_class_and_net() {
     assert!(!all_tracks(&of("A"), |dx, dy| dx == 0.0 || dy == 0.0));
 }
 
+/// @relation(RK-002, scope=function)
 #[test]
 fn right_angles_lay_no_slanted_stub() {
     // Die linke schmale Seite ist versperrt, und gerade vor der rechten
@@ -2468,6 +2501,7 @@ fn any_angle_still_leaves_a_long_pad_through_a_short_side() {
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
 }
 
+/// @relation(RTE-023, scope=function)
 #[test]
 fn layer_with_a_direction_is_not_straightened() {
     let b = slanted();
@@ -2556,6 +2590,7 @@ fn zone_as_obstacle_is_not_entered() {
     }
 }
 
+/// @relation(RK-033, scope=function)
 #[test]
 fn zone_as_obstacle_takes_no_foreign_via() {
     // Auf F.Cu trennt eine Leiterbahn von B die Pads bis zum Rand, auf B.Cu
@@ -2583,6 +2618,7 @@ fn zone_as_obstacle_takes_no_foreign_via() {
     assert_eq!(result["vias"], json!([]));
 }
 
+/// @relation(RK-033, scope=function)
 #[test]
 fn own_zone_is_no_obstacle() {
     // Die Fläche des eigenen Netzes bleibt Ziel und Weg.
@@ -2598,6 +2634,7 @@ fn own_zone_is_no_obstacle() {
     );
 }
 
+/// @relation(RK-033, scope=function)
 #[test]
 fn any_angle_respects_the_zone_cost() {
     // Das Geradeziehen kürzt nicht durch die Fläche ab.
@@ -2619,6 +2656,7 @@ fn any_angle_respects_the_zone_cost() {
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
 }
 
+/// @relation(RK-033, scope=function)
 #[test]
 fn hole_in_an_obstacle_zone_stays_free() {
     // Die Fläche von B ist ein Hindernis, R2.1 von A liegt in ihrem Loch
@@ -2698,6 +2736,7 @@ fn board_with_32_copper_layers_is_routed() {
     assert!(!on_bottom, "{}", result["tracks"]);
 }
 
+/// @relation(RK-092, scope=function)
 #[test]
 fn more_than_32_copper_layers_are_refused() {
     let names = copper_layers(33);
@@ -2916,6 +2955,7 @@ fn crossing_board(other: &str, right: i64) -> Value {
     b
 }
 
+/// @relation(RTE-030, scope=function)
 #[test]
 fn without_shoving_the_foreign_track_blocks() {
     let b = crossing_board("B", 15 * MM);
@@ -2939,6 +2979,7 @@ fn foreign_track_is_shoved_aside_and_stays_connected() {
     assert_clear(&after, &result);
 }
 
+/// @relation(RTE-031, scope=function)
 #[test]
 fn shoving_is_undone_when_the_other_net_finds_no_way() {
     // Zu beiden Seiten kein Platz um die Pads von A: B käme nicht mehr
@@ -3035,6 +3076,7 @@ fn shoving_goes_on_until_the_depth_is_reached() {
     assert_clear(&after, &result);
 }
 
+/// @relation(RTE-031, scope=function)
 #[test]
 fn shoved_net_of_the_same_run_is_complete() {
     // Beide Netze im Lauf: B hat schon eine Leiterbahn, A verdrängt sie.
@@ -3211,6 +3253,7 @@ fn shoved_tracks_are_pulled_tight() {
     assert!(tight < loose, "{tight} {loose}");
 }
 
+/// @relation(RTE-031, scope=function)
 #[test]
 fn via_that_hung_on_the_shoved_track_goes_with_it() {
     // t1 trägt in der Mitte ein Via, an dem sonst nichts hängt. Ohne t1
@@ -3227,6 +3270,7 @@ fn via_that_hung_on_the_shoved_track_goes_with_it() {
     assert_eq!(result["removed_vias"], json!(["v1"]));
 }
 
+/// @relation(RTE-031, scope=function)
 #[test]
 fn partner_of_a_pair_is_not_shoved() {
     // Das Paar steht nur an A2: Auch sein Partner B bleibt liegen.
@@ -3303,6 +3347,7 @@ fn net_with_a_length_limit_is_not_dissolved() {
     assert_eq!(result["dissolved"], json!([]));
 }
 
+/// @relation(RTE-034, scope=function)
 #[test]
 fn last_pass_dissolves_nothing() {
     // Was der letzte Durchgang auflöste, könnte keiner mehr neu routen.
