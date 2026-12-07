@@ -134,6 +134,14 @@ pub struct NetClass {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Layer {
     pub name: String,
+    /// Abstand der Oberseite und der Unterseite des Kupfers von der
+    /// Oberseite der Platine in Nanometern. Daraus ergibt sich die Höhe
+    /// eines Vias für die Leitungslänge (RTE-031). Fehlen die Angaben,
+    /// zählt ein Via nicht zur Länge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bottom: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -149,7 +157,7 @@ pub struct Net {
     pub spec: NetSpec,
 }
 
-/// Vorgaben je Netz. Die erste Umsetzung wertet sie noch nicht aus.
+/// Vorgaben je Netz.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct NetSpec {
     /// Name des zweiten Netzes eines Paares.
@@ -161,6 +169,10 @@ pub struct NetSpec {
     /// Reihenfolge der Anschlüsse, als IDs von Pads.
     #[serde(default)]
     pub order: Vec<String>,
+    /// Das Netz bleibt beim Schieben liegen, zum Beispiel weil es mit
+    /// anderen Netzen gleich lang sein muss (RTE-031).
+    #[serde(default)]
+    pub fixed: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

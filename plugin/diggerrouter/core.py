@@ -180,8 +180,9 @@ def board_status(board: dict, *, detail: bool = False, **kwargs) -> list[dict]:
 #: kennt die Wahl der Winkel (3), die Kosten fremder Kupferflächen (4), die
 #: Nachoptimierung (5) die Eingriffstiefe (6) und die Stufe "auflösen" (7). Ein älterer Kern
 #: würde sie übergehen. Ab 12 nennt ``status`` die Endpunkte und die Länge je Lage,
-#: ab 13 kennt der Kern die Breite der Leiterbahn je Netzklasse und Lage.
-STREAM_PROTOCOL = 13
+#: ab 13 kennt der Kern die Breite der Leiterbahn je Netzklasse und Lage,
+#: ab 14 die Höhe der Vias in der Leitungslänge und liegen bleibende Netze.
+STREAM_PROTOCOL = 14
 
 _stream_checked: set[str] = set()
 

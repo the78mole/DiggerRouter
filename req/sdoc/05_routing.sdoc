@@ -295,11 +295,14 @@ RELATIONS:
 [REQUIREMENT]
 MID: 4871b02b606a4a64936a9612008b69db
 UID: RTE-031
-STATUS: Abgestimmt
+STATUS: Verifiziert
 AUSBAUSTUFE: Basis
 TITLE: Stufe "schieben"
 STATEMENT: >>>
 In der Stufe "schieben" darf das Plugin vorhandene Leiterbahnen und Vias anderer Netze verschieben, um Platz für die neue Verbindung zu schaffen. Die verschobenen Netze müssen verbunden bleiben und weiter alle Design Rules einhalten: Abstände, Vorgaben zur Leitungslänge und Längengleichheit.
+<<<
+COMMENT: >>>
+[Claude] Vorgaben zu Leitungslänge und Längengleichheit stehen in KiCad nur in den eigenen Regeln (``.kicad_dru``, Vorgaben ``length`` und ``skew``). Das Plugin liest sie dort. Ein Netz mit Längenvorgabe weicht nur, wenn es danach in seinen Grenzen bleibt. Ein Netz mit Vorgabe zur Längengleichheit bleibt liegen. Regeln, deren Bedingung nach mehr als Netzklasse und Netzname fragt, nennt das Plugin nach dem Lauf.
 <<<
 RELATIONS:
 - TYPE: Parent

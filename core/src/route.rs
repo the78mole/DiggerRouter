@@ -4929,7 +4929,8 @@ impl<'a> Router<'a> {
             .unwrap_or_default()
             .iter()
             .map(|item| item.length)
-            .sum();
+            .sum::<f64>()
+            + via_heights(&mini, name) as f64;
         spec.min.is_none_or(|min| length >= min as f64)
             && spec.max.is_none_or(|max| length <= max as f64)
     }
@@ -5116,7 +5117,7 @@ impl<'a> Router<'a> {
     /// kostet von Durchgang zu Durchgang mehr (RK-052): Anfangs findet sich
     /// schnell eine grobe Lösung, später bleibt Fertiges eher liegen.
     ///
-    /// @relation(RTE-032, RTE-034, RK-052, RK-053, scope=function)
+    /// @relation(RTE-031, RTE-032, RTE-034, RK-052, RK-053, scope=function)
     fn dissolve(&mut self, job: &mut Job, source: usize) -> bool {
         if self.level != Level::Dissolve
             || !self.may_dissolve
@@ -5135,6 +5136,18 @@ impl<'a> Router<'a> {
                 .saturating_mul(self.result.passes.max(1) as u64)
                 .min(MAX_VIA_COST),
         };
+        // Ein Netz mit Längenvorgabe bleibt liegen (RTE-031): Neu geroutet
+        // hätte es eine andere Länge, und die prüft hier niemand.
+        let spared = self.world.busy.len();
+        let limited: Vec<u32> = self
+            .board
+            .nets
+            .iter()
+            .filter(|net| net.spec.length.is_some())
+            .filter_map(|net| self.names.iter().position(|name| name == &net.name))
+            .map(|net| net as u32)
+            .collect();
+        self.world.busy.extend(limited);
         self.world.busy.push(job.params.net);
         let mut found = self.ghost_path(job, source, ghost);
         // Träfe der Weg ein Netz mit Vorrang, sucht der Kern einen, der
@@ -5181,7 +5194,7 @@ impl<'a> Router<'a> {
             }
             self.world.busy.truncate(mark);
         }
-        self.world.busy.pop();
+        self.world.busy.truncate(spared);
         let Some((path, reached, hit)) = found else {
             return false;
         };
@@ -5926,7 +5939,12 @@ fn route_once(
         let pair = board.nets.iter().any(|net| {
             (&net.name == name && net.spec.pair.is_some()) || net.spec.pair.as_ref() == Some(name)
         });
+        let held = board
+            .nets
+            .iter()
+            .any(|net| &net.name == name && net.spec.fixed);
         unit.fixed |= pair
+            || held
             || listed(&options.fixed_classes, name)
             || listed(&options.exclude_classes, name)
             || params.via_drill >= params.via_diameter;
@@ -6261,6 +6279,42 @@ fn crossed_zones(board: &Board, result: &RouteResult) -> Vec<String> {
         }
     }
     crossed.into_iter().collect()
+}
+
+/// Die Höhe der Vias eines Netzes für die Leitungslänge (RTE-031), wie
+/// KiCad sie zählt: je Via der Abstand zwischen der obersten und der
+/// untersten Lage, auf der eine Leiterbahn des Netzes am Via endet, das
+/// Kupfer beider Lagen eingeschlossen. Ohne Angaben zum Lagenaufbau 0.
+///
+/// @relation(RTE-031, scope=function)
+pub fn via_heights(board: &Board, net: &str) -> i64 {
+    let index = |name: &str| board.layers.iter().position(|layer| layer.name == name);
+    let mut sum = 0;
+    for via in board.vias.iter().filter(|via| via.net == net) {
+        let (Some(first), Some(last)) = (index(&via.layers.0), index(&via.layers.1)) else {
+            continue;
+        };
+        let (first, last) = (first.min(last), first.max(last));
+        let touched = board
+            .tracks
+            .iter()
+            .filter(|track| track.net == net)
+            .filter(|track| track.start == via.position || track.end == via.position)
+            .filter_map(|track| index(&track.layer))
+            .filter(|layer| (first..=last).contains(layer));
+        let (mut upper, mut lower) = (usize::MAX, 0);
+        for layer in touched {
+            upper = upper.min(layer);
+            lower = lower.max(layer);
+        }
+        if upper >= lower {
+            continue;
+        }
+        if let (Some(top), Some(bottom)) = (board.layers[upper].top, board.layers[lower].bottom) {
+            sum += (bottom - top).max(0);
+        }
+    }
+    sum
 }
 
 #[cfg(test)]
