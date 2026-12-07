@@ -22,7 +22,8 @@ MID: 3e35a967f2434032a3ef2f9b9fd5f07c
 STATEMENT: >>>
 DiggerRouter ist ein Plugin für KiCad. Es routet Leiterbahnen direkt im
 PCB-Editor: für das im Schaltplan ausgewählte Signal, für eine Auswahl von
-Signalen oder für alle Signale.
+Signalen oder für alle Signale. Später soll es auch Bauteile auf der Platine
+platzieren.
 
 Dieses Dokument beschreibt, was der Nutzer mit dem Plugin erreichen will. Die
 Systemanforderungen leiten daraus das Verhalten des Plugins ab. Sie stehen in
@@ -33,6 +34,7 @@ einem Dokument je Themengebiet:
 - [LINK: DR-SYS-SIG]
 - [LINK: DR-SYS-RTE]
 - [LINK: DR-SYS-RK]
+- [LINK: DR-SYS-PLA]
 - [LINK: DR-SYS-VOR]
 
 Jede Systemanforderung verweist auf die Nutzeranforderung, aus der sie folgt.
@@ -354,6 +356,119 @@ Der Nutzer muss bei gleicher Platine und gleichen Einstellungen ein Routing verg
 <<<
 RATIONALE: >>>
 Nur so kann der Nutzer die Wirkung einer geänderten Einstellung beurteilen. Dasselbe Routing ist nicht gefordert, damit Verfahren mit Zufallsanteil möglich bleiben, etwa Simulated Annealing oder evolutionäre Algorithmen. Manche Routing-Aufgaben lassen sich nur so in vertretbarer Zeit lösen, ohne in lokalen Optima stecken zu bleiben.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: dab9d1648a49429ba9ffb4897e4aa3e5
+TITLE: Bauteile platzieren
+
+[REQUIREMENT]
+MID: 9ba7ea6e8cad4074ae3d2a8896c7df01
+UID: UR-024
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Platzieren ohne Werkzeugwechsel
+STATEMENT: >>>
+Der Nutzer muss Bauteile vom Plugin auf der Platine platzieren lassen können, ohne KiCad zu verlassen und ohne die Platine zu exportieren oder zu importieren.
+<<<
+RATIONALE: >>>
+Die Platzierung bestimmt, wie gut sich eine Platine routen lässt. Der Nutzer soll beide Schritte im selben Werkzeug ausführen und zwischen ihnen wechseln können.
+<<<
+COMMENT: >>>
+[Claude] Alle Anforderungen an die Platzierung tragen vorerst die Ausbaustufe ``Später``. Offen: Soll die Platzierung eine eigene Ausbaustufe erhalten, zum Beispiel ``Auto-Placer``, damit die Statistik sie getrennt zählt?
+<<<
+
+[REQUIREMENT]
+MID: 82eab45eb6a8472f9f004799cdc1ae5a
+UID: UR-025
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Umfang der Platzierung wählen
+STATEMENT: >>>
+Der Nutzer muss wählen können, ob das Plugin die ausgewählten Bauteile, alle noch nicht platzierten Bauteile oder alle Bauteile der Platine platziert.
+<<<
+RATIONALE: >>>
+Nach einer Änderung im Schaltplan kommen einzelne Bauteile hinzu. Der Nutzer will dann nur diese platzieren lassen und den Rest der Platine behalten.
+<<<
+
+[REQUIREMENT]
+MID: 46722126d2ba4bca872f85dde0da95ca
+UID: UR-026
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Vorhandene Platzierung schützen
+STATEMENT: >>>
+Der Nutzer muss sich darauf verlassen können, dass die Platzierung gesperrte Bauteile und Bauteile außerhalb des gewählten Umfangs nicht bewegt.
+<<<
+RATIONALE: >>>
+Stecker, Befestigungslöcher und Bedienelemente haben eine feste Position, die das Gehäuse vorgibt. Der Nutzer setzt sie von Hand und sperrt sie.
+<<<
+
+[REQUIREMENT]
+MID: 629342c70ebc4e80849d7ba8f7ed2189
+UID: UR-027
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Regelkonforme Platzierung
+STATEMENT: >>>
+Der Nutzer muss sich darauf verlassen können, dass vom Plugin platzierte Bauteile innerhalb der Platine liegen, sich nicht überlappen und die Design Rules der Platine einhalten.
+<<<
+RATIONALE: >>>
+Eine Platzierung mit DRC-Fehlern muss der Nutzer von Hand nacharbeiten.
+<<<
+
+[REQUIREMENT]
+MID: d872a6a4df8d4190b4d47990ecd5e3a0
+UID: UR-028
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Routbare Platzierung
+STATEMENT: >>>
+Der Nutzer muss eine Platzierung erhalten, die sich gut routen lässt: kurze Verbindungen, wenige Kreuzungen und genug Platz für die Leiterbahnen.
+<<<
+RATIONALE: >>>
+Der Nutzen der Platzierung zeigt sich erst im Routing. Eine dichte Packung ohne Rücksicht auf die Netze lässt sich schlecht oder gar nicht routen.
+<<<
+
+[REQUIREMENT]
+MID: 919831e171864b0795b6d123e2f80a06
+UID: UR-029
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Zusammengehörige Bauteile beieinander
+STATEMENT: >>>
+Der Nutzer muss sich darauf verlassen können, dass das Plugin Bauteile, die im Schaltplan zusammengehören, auch auf der Platine beieinander platziert. Ein Stützkondensator muss nahe am Versorgungspin liegen, den er stützt.
+<<<
+RATIONALE: >>>
+Eine Platzierung, die nur die Leitungslänge minimiert, verteilt die Bauteile einer Funktionsgruppe über die Platine. Der Nutzer findet sie dann nicht wieder, und Schaltungsteile wie Stützkondensatoren verlieren ihre Wirkung.
+<<<
+
+[REQUIREMENT]
+MID: 679c8001925e406c8eee02642adc293f
+UID: UR-030
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Vorgaben für die Platzierung
+STATEMENT: >>>
+Der Nutzer muss der Platzierung Vorgaben machen können: den Bereich der Platine, die Bestückungsseite, das Raster und die erlaubten Drehungen.
+<<<
+RATIONALE: >>>
+Die Fertigung und das Gehäuse schränken ein, wo und wie Bauteile liegen dürfen. Einseitige Bestückung ist zum Beispiel günstiger.
+<<<
+
+[REQUIREMENT]
+MID: 3264938adc9a464fb1163266ceaf6358
+UID: UR-031
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Güte der Platzierung beurteilen
+STATEMENT: >>>
+Der Nutzer muss das Ergebnis einer Platzierung mit dem Stand davor vergleichen können.
+<<<
+RATIONALE: >>>
+Der Nutzer entscheidet damit, ob er die Platzierung übernimmt oder rückgängig macht.
 <<<
 
 [[/SECTION]]

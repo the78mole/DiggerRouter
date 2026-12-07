@@ -88,3 +88,19 @@ COMMENT: >>>
 RELATIONS:
 - TYPE: Parent
   VALUE: UR-023
+
+[REQUIREMENT]
+MID: f71ba6f930d548e9acb3b951b61aa4ee
+UID: PCB-006
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Knopf "Bauteile platzieren"
+STATEMENT: >>>
+Das Plugin muss in der Werkzeugleiste des PCB-Editors einen Knopf anbieten, der die Platzierung nach [LINK: PLA-001] startet.
+<<<
+COMMENT: >>>
+[Claude] Offen: Reicht ein Knopf mit Dialog für Umfang und Vorgaben, oder soll die Platzierung ein eigenes Fenster mit einer Bauteilliste erhalten, ähnlich dem Signallisten-Fenster?
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-024

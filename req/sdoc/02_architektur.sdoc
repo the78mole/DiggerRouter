@@ -216,3 +216,19 @@ RELATIONS:
   VALUE: UR-020
 - TYPE: Parent
   VALUE: UR-019
+
+[REQUIREMENT]
+MID: 9bb5ca2a17b840b5a94489fe2202c550
+UID: ARCH-013
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Platzierung im Kern in Rust
+STATEMENT: >>>
+Das Plugin muss die Platzierung der Bauteile in dem Kern berechnen, der in Rust geschrieben ist und auch die Leiterbahnen berechnet. Die Platzierung muss dabei ein eigenes Modul sein, das der Routing-Kern nicht voraussetzt.
+<<<
+RATIONALE: >>>
+Die Platzierung ist rechenintensiv wie die Wegsuche. Sie nutzt dasselbe Modell der Platine, und ein gemeinsamer Kern kann später die Routbarkeit einer Platzierung mit der Wegsuche abschätzen.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-024
