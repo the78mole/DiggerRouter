@@ -3066,6 +3066,107 @@ fn shoving_respects_the_length_limit_of_the_other_net() {
     assert_eq!(result["removed_tracks"], json!(["t1"]));
 }
 
+/// @relation(RTE-031, scope=function)
+#[test]
+fn net_that_must_keep_its_length_match_is_not_shoved() {
+    // RTE-031: B muss so lang bleiben wie seine Partner und bleibt liegen.
+    let mut b = crossing_board("B", 15 * MM);
+    b["nets"][1]["spec"] = json!({"fixed": true});
+    let (result, _) = route_with(&b, &["A"], json!({"level": "shove"}), None);
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["removed_tracks"], json!([]));
+    assert_eq!(result["tracks"], json!([]));
+}
+
+/// @relation(RTE-031, scope=function)
+#[test]
+fn net_that_must_keep_its_length_match_is_not_dissolved() {
+    // RTE-031: Auch "auflösen" lässt B liegen.
+    let mut b = narrow_board();
+    b["nets"][1]["spec"] = json!({"fixed": true});
+    let (result, _) = route_with(&b, &["A"], json!({"level": "dissolve"}), None);
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["removed_tracks"], json!([]));
+    assert_eq!(result["dissolved"], json!([]));
+}
+
+/// @relation(RTE-031, scope=function)
+#[test]
+fn new_copper_of_a_net_that_must_keep_its_length_match_stays() {
+    // RTE-031: B ist kürzer und wird im selben Lauf zuerst verlegt. A
+    // käme am kürzesten durch, wenn B wiche, darf aber auch das neue Kupfer
+    // von B nicht verschieben.
+    let mut b = crossing_board("B", 15 * MM);
+    b["tracks"] = json!([]);
+    b["pads"][2]["position"] = json!([5 * MM, -4 * MM]);
+    b["pads"][3]["position"] = json!([5 * MM, 4 * MM]);
+    let complete = |result: &Value, net: &str| -> Value {
+        let nets = result["nets"].as_array().unwrap();
+        nets.iter().find(|n| n["name"] == net).unwrap()["complete"].clone()
+    };
+    let (free, _) = route_with(
+        &b,
+        &["A", "B"],
+        json!({"level": "shove", "fallback_runs": 0}),
+        None,
+    );
+    assert_eq!(free["shoved"], json!(["B"]), "{free}");
+    assert_eq!(complete(&free, "A"), true);
+    b["nets"][1]["spec"] = json!({"fixed": true});
+    let (held, _) = route_with(
+        &b,
+        &["A", "B"],
+        json!({"level": "shove", "fallback_runs": 0}),
+        None,
+    );
+    assert_eq!(held["shoved"], json!([]), "{held}");
+    // B bleibt die gerade Leiterbahn, A findet in diesem Lauf keinen Weg.
+    assert_eq!(complete(&held, "A"), false);
+    assert_eq!(complete(&held, "B"), true);
+    let tracks = held["tracks"].as_array().unwrap();
+    assert_eq!(tracks.iter().filter(|t| t["net"] == "B").count(), 1);
+}
+
+/// @relation(RTE-031, scope=function)
+#[test]
+fn via_height_counts_for_the_length_like_in_kicad() {
+    // RTE-031: Zwischen den Leiterbahnen auf F.Cu und In2.Cu liegt das Via
+    // mit seiner Höhe von der Oberseite von F.Cu bis zur Unterseite von
+    // In2.Cu, auch wenn es bis B.Cu durchgeht.
+    let mut b = board(
+        &["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
+        vec![],
+        vec![
+            track("t1", "A", "F.Cu", (0, 0), (5 * MM, 0)),
+            track("t2", "A", "In2.Cu", (5 * MM, 0), (9 * MM, 0)),
+            track("t3", "B", "B.Cu", (5 * MM, 0), (5 * MM, 4 * MM)),
+        ],
+    );
+    b["vias"] = json!([
+        {"id": "v1", "net": "A", "position": [5 * MM, 0], "diameter": 600_000,
+         "drill": 300_000, "layers": ["F.Cu", "B.Cu"]},
+        // Ein Via ohne zweite Leiterbahn zählt nicht.
+        {"id": "v2", "net": "A", "position": [9 * MM, 0], "diameter": 600_000,
+         "drill": 300_000, "layers": ["F.Cu", "B.Cu"]},
+    ]);
+    let parsed =
+        |b: &Value| serde_json::from_value::<digger_core::model::Board>(b.clone()).unwrap();
+    // Ohne Angaben zum Lagenaufbau zählt kein Via.
+    assert_eq!(digger_core::route::via_heights(&parsed(&b), "A"), 0);
+    let depths = [
+        (0, 35_000),
+        (235_000, 270_000),
+        (1_310_000, 1_345_000),
+        (1_545_000, 1_580_000),
+    ];
+    for (layer, (top, bottom)) in depths.iter().enumerate() {
+        b["layers"][layer]["top"] = json!(top);
+        b["layers"][layer]["bottom"] = json!(bottom);
+    }
+    assert_eq!(digger_core::route::via_heights(&parsed(&b), "A"), 1_345_000);
+    assert_eq!(digger_core::route::via_heights(&parsed(&b), "B"), 0);
+}
+
 /// @relation(RK-058, scope=function)
 #[test]
 fn track_that_hung_on_the_shoved_one_goes_with_it() {
@@ -3188,6 +3289,18 @@ fn dissolved_net_is_routed_again() {
     assert_eq!(connected_after(&after, &result, "A"), (2, 2));
     assert_eq!(connected_after(&after, &result, "B"), (2, 2));
     assert_clear(&after, &result);
+}
+
+/// @relation(RTE-031, scope=function)
+#[test]
+fn net_with_a_length_limit_is_not_dissolved() {
+    // RTE-031: Neu geroutet hätte B eine andere Länge. Es bleibt liegen.
+    let mut b = narrow_board();
+    b["nets"][1]["spec"] = json!({"length": {"max": 40 * MM}});
+    let (result, _) = route_with(&b, &["A"], json!({"level": "dissolve"}), None);
+    assert_eq!(result["nets"][0]["complete"], false);
+    assert_eq!(result["removed_tracks"], json!([]));
+    assert_eq!(result["dissolved"], json!([]));
 }
 
 #[test]

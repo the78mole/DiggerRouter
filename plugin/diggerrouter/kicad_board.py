@@ -95,6 +95,35 @@ def copper_layers(board: Any) -> list[tuple[int, str]]:
     return [(layer, canonical_name(layer)) for layer in ordered if layer in enabled]
 
 
+def layer_heights(board: Any, layers: list[tuple[int, str]]) -> dict[str, tuple[int, int]]:
+    """Je Kupferlage der Abstand ihrer Oberseite und ihrer Unterseite von der
+    Oberseite des obersten Kupfers, aus dem Lagenaufbau der Platine.
+
+    Der Kern zählt damit die Höhe der Vias zur Leitungslänge (RTE-031), wie
+    es der DRC von KiCad tut: vom Kupfer der einen Lage bis zum Kupfer der
+    anderen, beide eingeschlossen. Ohne Lagenaufbau bleibt die Angabe leer.
+
+    @relation(RTE-031, scope=function)
+    """
+    names = dict(layers)
+    try:
+        entries = list(board.get_stackup().layers)
+    except Exception:  # noqa: BLE001 - ohne Lagenaufbau zählt kein Via zur Länge
+        return {}
+    heights: dict[str, tuple[int, int]] = {}
+    depth = 0
+    for entry in entries:
+        thickness = max(int(getattr(entry, "thickness", 0) or 0), 0)
+        name = names.get(getattr(entry, "layer", None))
+        if name is not None:
+            heights[name] = (depth, depth + thickness)
+        elif not heights:
+            # Lötstopp und Bestückungsdruck über dem obersten Kupfer.
+            continue
+        depth += thickness
+    return heights if len(heights) == len(layers) else {}
+
+
 def _pad_polygons(board: Any, pads: list, layer: int) -> dict[str, Any]:
     """Kupfer der Pads auf einer Lage, nach der ID des Pads.
 
@@ -311,12 +340,13 @@ def read_project(board: Any) -> dict | None:
 
 
 def read_custom_rules(board: Any):
-    """Die eigenen Regeln zur Leiterbahnbreite aus ``<Projekt>.kicad_dru`` (RK-040).
+    """Die eigenen Regeln zu Leiterbahnbreite, Leitungslänge und
+    Längengleichheit aus ``<Projekt>.kicad_dru`` (RK-040, RTE-031).
 
     Ohne die Datei gibt es keine. Eine Datei, die sich nicht lesen lässt, ist
     wie bei der Projektdatei ein Fehler.
 
-    @relation(RK-040, scope=function)
+    @relation(RK-040, RTE-031, scope=function)
     """
     from pathlib import Path
 
@@ -354,6 +384,21 @@ def apply_custom_rules(class_models: dict[str, dict], rules: Any, layer_names: l
         widths = custom_rules.layer_widths(rules, name, model.get("track_width") or fallback, layer_names)
         if widths:
             model["layer_widths"] = widths
+
+
+def apply_length_rules(net_models: list[dict], rules: Any) -> None:
+    """Trägt je Netz ein, was die eigenen Regeln zu Leitungslänge und
+    Längengleichheit verlangen (RTE-031): Der Kern verschiebt ein Netz nur,
+    wenn es danach noch in seinen Grenzen liegt.
+
+    @relation(RTE-031, scope=function)
+    """
+    from . import custom_rules
+
+    specs = custom_rules.net_specs(rules, [(net["name"], net.get("class")) for net in net_models])
+    for net in net_models:
+        if net["name"] in specs:
+            net["spec"] = specs[net["name"]]
 
 
 def read_rules(board: Any) -> dict:
@@ -625,12 +670,29 @@ def read_board(board: Any) -> dict:
 
     custom = read_custom_rules(board)
     apply_custom_rules(class_models, custom, [name for _, name in layers])
+    apply_length_rules(net_models, custom)
+
+    heights = layer_heights(board, layers)
+    if not heights:
+        # Ohne Lagenaufbau fehlt der Länge die Höhe der Vias: Netze mit
+        # Längenvorgabe bleiben dann beim Schieben liegen (RTE-031).
+        for net in net_models:
+            if "length" in net.get("spec", {}):
+                net["spec"]["fixed"] = True
+    layer_models = []
+    for _, name in layers:
+        model = {"name": name}
+        if name in heights:
+            model["top"], model["bottom"] = heights[name]
+        layer_models.append(model)
 
     return {
-        "layers": [{"name": name} for _, name in layers],
+        "layers": layer_models,
         "rules": rules_from_project(project),
         # Eigene Regeln zur Leiterbahnbreite, die das Plugin nicht auswerten kann.
         "skipped_rules": custom.skipped,
+        # Eigene Regeln zu Länge und Längengleichheit, die es nicht auswerten kann.
+        "skipped_length_rules": custom.skipped_lengths,
         "classes": list(class_models.values()),
         "outline": outline,
         "nets": net_models,

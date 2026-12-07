@@ -184,10 +184,12 @@ soll. In der Signalliste routet "routen" ein Netz oder die markierten Netze.
   Netzklasse in den Grenzen `min` und `max`. Treffen mehrere Regeln zu, gilt
   wie in KiCad die letzte der Datei. Ausgewertet werden Regeln, die höchstens
   nach Lage (`outer`, `inner`, Name oder Muster) und Netzklasse
-  (`A.NetClass == '…'`, `!=`, `A.hasNetclass('…')`, verbunden mit `&&` und
-  `||`) unterscheiden. Andere Regeln zur Leiterbahnbreite nennt das Plugin
-  nach dem Routen und wendet sie nicht an. Die Datei liest es bei jedem
-  Routen neu: Regeln müssen in KiCad gespeichert sein.
+  (`A.NetClass == '…'`, `!=`, `A.hasNetclass('…')`, verbunden mit `&&`,
+  `||`, `!` und Klammern) unterscheiden. Wie in KiCad vergleicht `==` ohne
+  Groß- und Kleinschreibung und kennt `*` und `?`. Andere Regeln zur
+  Leiterbahnbreite nennt das Plugin nach dem Routen und wendet sie nicht an.
+  Die Datei liest es bei jedem Routen neu: Regeln müssen in KiCad gespeichert
+  sein.
 - Jedes Routen ist ein Undo-Schritt in KiCad.
 - Findet der Kern für eine Verbindung keinen Weg, bleibt das Verlegte stehen,
   und die Aktion nennt die offenen Verbindungen mit Bauteil und Pin.
@@ -373,6 +375,28 @@ mitwandern.
   Gesperrte Leiterbahnen und Vias weichen erst nach einer Rückfrage. Das
   Entfernen und das neue Verlegen stehen im selben Undo-Schritt. Mit "kein
   Eingriff" bleibt Vorhandenes unberührt.
+  Vorgaben zu Leitungslänge und Längengleichheit bleiben dabei gewahrt.
+  DiggerRouter liest sie aus den eigenen Regeln von KiCad
+  (`<Projekt>.kicad_dru`):
+
+  ```
+  (rule "Takt"
+    (condition "A.NetName == '/CLK*'")
+    (constraint length (min 40mm) (max 45mm)))
+  (rule "Bus gleich lang"
+    (condition "A.NetClass == 'DDR'")
+    (constraint skew (max 0.5mm)))
+  ```
+
+  Ein Netz mit einer Vorgabe `length` weicht nur, wenn es danach noch in
+  seinen Grenzen liegt, und wird nicht aufgelöst. Gemessen wird wie im DRC
+  von KiCad entlang der Leiterbahnen, dazu die Höhe der Vias aus dem
+  Lagenaufbau. Ein Netz mit einer Vorgabe `skew` bleibt liegen, so bleibt es
+  so lang wie seine Partner. Dasselbe gilt für Längen als Laufzeit und für
+  Regeln, die nur auf einzelnen Lagen gelten. Bedingungen dürfen nach
+  Netzklasse und Netzname (`A.NetName == '…'`) fragen. Regeln mit anderen
+  Bedingungen nennt DiggerRouter nach einem Lauf, der Kupfer anderer Netze
+  verschoben hat.
   Mit "auflösen" routet DiggerRouter zuerst wie mit "schieben". Bleibt dabei
   etwas offen, routet es noch einmal und darf nun Leiterbahnen und Vias
   anderer Netze auch entfernen, ohne sie sofort wieder zu verbinden. Die

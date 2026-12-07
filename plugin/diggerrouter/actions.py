@@ -119,6 +119,10 @@ class RouteResult:
     #: auswerten konnte (RK-040).
     # @relation(RK-040, scope=line)
     skipped_rules: list[str] = field(default_factory=list)
+    #: Eigene Regeln zu Leitungslänge und Längengleichheit, deren Bedingung
+    #: das Plugin nicht auswerten konnte (RTE-031).
+    # @relation(RTE-031, scope=line)
+    skipped_length_rules: list[str] = field(default_factory=list)
     #: Warum der Lauf geendet hat (RK-070): ``complete``, ``passes``,
     #: ``stagnation``, ``time_limit`` oder ``cancelled``.
     # @relation(RK-070, scope=line)
@@ -450,7 +454,11 @@ def route(
     rows = status(model)
     todo = unfinished_nets(rows, nets)
     todo += [name for name in loop_nets(model, rows, nets, chosen) if name not in todo]
-    result = RouteResult(nets=todo, skipped_rules=list(model.get("skipped_rules", [])))
+    result = RouteResult(
+        nets=todo,
+        skipped_rules=list(model.get("skipped_rules", [])),
+        skipped_length_rules=list(model.get("skipped_length_rules", [])),
+    )
     if not todo:
         return result
     if cancel is not None and cancel.is_set():
@@ -618,7 +626,7 @@ def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
 
     @relation(RTE-040, scope=function)
     """
-    parts = (cut_hint(result, display), violation_hint(result, display), rule_hint(result))
+    parts = (cut_hint(result, display), violation_hint(result, display), rule_hint(result), length_rule_hint(result))
     cut = "\n\n".join(part for part in parts if part)
     if not result.crossed_zones:
         return cut
@@ -653,6 +661,27 @@ def rule_hint(result: RouteResult) -> str:
         f"{rules} {names} zur Leiterbahnbreite {could} DiggerRouter nicht auswerten: "
         "Verstanden werden Regeln, die nach Lage und Netzklasse unterscheiden. "
         "Die neuen Leiterbahnen haben die Breite ihrer Netzklasse. Bitte mit dem DRC von KiCad prüfen."
+    )
+
+
+def length_rule_hint(result: RouteResult) -> str:
+    """Hinweis auf eigene Regeln zu Leitungslänge und Längengleichheit, die
+    nicht ausgewertet wurden, wenn der Lauf Kupfer anderer Netze verschoben
+    hat (RTE-031).
+
+    @relation(RTE-031, scope=function)
+    """
+    if not result.skipped_length_rules or not (result.shoved or result.dissolved):
+        return ""
+    names = ", ".join(f'"{name}"' for name in result.skipped_length_rules[:5])
+    if len(result.skipped_length_rules) > 5:
+        names += " …"
+    one = len(result.skipped_length_rules) == 1
+    return (
+        f"{'Die eigene Regel' if one else 'Die eigenen Regeln'} {names} zur Leitungslänge "
+        f"{'konnte' if one else 'konnten'} DiggerRouter nicht auswerten: "
+        "Verstanden werden Bedingungen mit Netzklasse und Netzname. "
+        "Der Lauf hat Leiterbahnen anderer Netze verschoben. Bitte mit dem DRC von KiCad prüfen."
     )
 
 

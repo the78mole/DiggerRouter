@@ -131,8 +131,10 @@ use std::sync::atomic::AtomicBool;
 /// Kupferflächen je Netzklasse, ab 10 die Ausweichstrategien, ab
 /// 11 die Regelverletzungen, die die Platine schon enthält, ab 12 nennt
 /// `status` je Netz die Endpunkte (`pads`) und die Länge je Lage (`layers`),
-/// ab 13 die Breite der Leiterbahn je Netzklasse und Lage (`layer_widths`).
-pub const PROTOCOL: u32 = 13;
+/// ab 13 die Breite der Leiterbahn je Netzklasse und Lage (`layer_widths`),
+/// ab 14 die Höhe der Vias in der Leitungslänge (`top`, `bottom` je Lage)
+/// und Netze, die beim Schieben liegen bleiben (`spec.fixed`).
+pub const PROTOCOL: u32 = 14;
 
 #[derive(Debug, Deserialize)]
 pub struct Request {
