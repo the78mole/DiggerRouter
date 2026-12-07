@@ -801,6 +801,9 @@ struct Tune {
     via_costs: [u64; 3],
 }
 
+/// Größte Kosten eines Schritts von 1 nm, in Zehntausendsteln: das
+/// Tausendfache der Länge.
+const MAX_RATE: u64 = 10_000_000;
 /// Größte Kosten eines Vias: 1000 m Leiterbahn.
 const MAX_VIA_COST: u64 = 1_000_000_000_000;
 /// Aufschlag in Prozent für Lagen, die nicht bevorzugt sind, wenn es
@@ -817,7 +820,8 @@ const ACROSS: u64 = 200;
 const SLANTED: u64 = 150;
 
 /// Ein Anteil an den Kosten der Wegsuche (ARCH-012). Die Anteile wirken
-/// als Faktoren in Prozent: 100 ändert nichts. Ein neuer Anteil
+/// als Faktoren in Prozent: 100 ändert nichts, mehr verteuert. Zusammen
+/// kosten sie nie weniger als die Länge. Ein neuer Anteil
 /// kommt in die Liste von `cost_terms`, ohne dass sich die anderen ändern.
 ///
 /// @relation(ARCH-012, ARCH-009, scope=function)
@@ -953,9 +957,20 @@ impl Tune {
                 for (k, &dir) in DIRS.iter().enumerate() {
                     let slanted = dir.0 != 0 && dir.1 != 0;
                     let length = if slanted { 14_142 } else { 10_000 };
-                    rates[k] = terms
-                        .iter()
-                        .fold(length, |rate, term| rate * term.track(layer, dir) / 100);
+                    let factors = terms.iter().map(|term| term.track(layer, dir));
+                    let open = factors.clone().all(|factor| factor != 0);
+                    let rate = factors.fold(length, |rate: u64, factor| {
+                        rate.saturating_mul(factor) / 100
+                    });
+                    // Gesperrt ist die Richtung nur, wenn ein Anteil sie
+                    // sperrt. Sonst kostet sie mindestens ihre Länge: Darauf
+                    // baut die Schätzung der Suche. Nach oben begrenzt,
+                    // damit die Summe der Kosten nie überläuft.
+                    rates[k] = if open {
+                        rate.clamp(length, MAX_RATE)
+                    } else {
+                        0
+                    };
                 }
                 rates
             })
@@ -981,7 +996,7 @@ impl Tune {
         self.rate
             .iter()
             .enumerate()
-            .filter(|(_, rates)| rates[0] != 0)
+            .filter(|(_, rates)| rates.iter().any(|&rate| rate != 0))
             .fold(0, |mask, (layer, _)| mask | 1 << layer)
     }
 }
@@ -6899,6 +6914,28 @@ mod tests {
         }
         assert_eq!(dear.via_costs, [500, 1_000, 1_500]);
         assert_eq!(dear.via_cost, 500);
+        // Kleine Faktoren sperren nicht und kosten mindestens die Länge,
+        // große laufen nicht über.
+        struct Factor(u64);
+        impl CostTerm for Factor {
+            fn track(&self, layer: usize, dir: (i64, i64)) -> u64 {
+                if layer == 1 && dir == (1, 0) {
+                    0
+                } else {
+                    self.0
+                }
+            }
+        }
+        let tiny: [&dyn CostTerm; 3] = [&Factor(1), &Factor(1), &Factor(1)];
+        let tiny = Tune::from_terms(2, costs, &tiny);
+        assert_eq!(tiny.rate[0][0], 10_000);
+        assert_eq!(tiny.rate[0][1], 14_142);
+        let huge: [&dyn CostTerm; 2] = [&Factor(u64::MAX), &Factor(u64::MAX)];
+        let huge = Tune::from_terms(2, costs, &huge);
+        assert_eq!(huge.rate[0], [MAX_RATE; 8]);
+        // Eine gesperrte Richtung sperrt nicht die ganze Lage.
+        assert_eq!(tiny.rate[1][0], 0);
+        assert_eq!(tiny.open(), 0b11);
         // Die Anteile des Kerns: quer zur Vorzugsrichtung kostet doppelt.
         assert_eq!(plain.rate[0][0], 10_000);
         assert_eq!(plain.rate[0][2], 20_000);
