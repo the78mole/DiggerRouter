@@ -3320,6 +3320,47 @@ struct Swept {
     cleared_vias: Vec<Pt>,
 }
 
+/// Teilt eine neue Leiterbahn dort, wo ein kurzes neues Stück desselben
+/// Netzes mitten auf ihr endet, und nennt je Netz die Zahl der Teilungen.
+///
+/// Die Prüfung von KiCad zählt eine Leiterbahn, die beide Enden eines Stücks
+/// berührt, nur für das Ende, das einem ihrer eigenen Enden näher liegt.
+/// Liegt das andere Ende des Stücks näher, gilt das Ende auf der Leiterbahn
+/// als offen (`track_dangling`), obwohl es angeschlossen ist. Nach der
+/// Teilung endet die Leiterbahn selbst an dieser Stelle (UR-016).
+///
+/// @relation(RK-058, UR-016, scope=function)
+fn split_at_short_branches(result: &mut RouteResult) -> Vec<(String, usize)> {
+    let mut split: Vec<(String, usize)> = Vec::new();
+    let mut i = 0;
+    while i < result.tracks.len() {
+        let piece = result.tracks[i].clone();
+        for (at, other) in [(piece.start, piece.end), (piece.end, piece.start)] {
+            let hit = result.tracks.iter().position(|t| {
+                t.net == piece.net
+                    && t.layer == piece.layer
+                    && at != t.start
+                    && at != t.end
+                    && (t.start, t.end) != (piece.start, piece.end)
+                    && (t.start, t.end) != (piece.end, piece.start)
+                    && point_near_segment(at, t.start, t.end, 0)
+                    && point_near_segment(other, t.start, t.end, (t.width + piece.width) / 2)
+            });
+            let Some(j) = hit else { continue };
+            let mut rest = result.tracks[j].clone();
+            rest.start = at;
+            result.tracks[j].end = at;
+            result.tracks.push(rest);
+            match split.iter_mut().find(|(net, _)| *net == piece.net) {
+                Some((_, count)) => *count += 1,
+                None => split.push((piece.net.clone(), 1)),
+            }
+        }
+        i += 1;
+    }
+    split
+}
+
 /// Entfernt vom Kern gelegtes Kupfer des Netzes, das nichts verbindet: Vias,
 /// an denen nur auf einer Lage Kupfer des Netzes anschließt (RK-025), und
 /// Leiterbahnstücke mit einem Ende, das nirgends anschließt (RK-058). Ragt
@@ -6735,6 +6776,11 @@ impl Stage for Tidy {
                 .count();
         }
         router.sweep(jobs);
+        for (net, count) in split_at_short_branches(&mut router.result) {
+            if let Some(job) = jobs.iter_mut().find(|job| job.name == net) {
+                job.tracks += count;
+            }
+        }
         Ok(())
     }
 }
@@ -7238,6 +7284,49 @@ mod tests {
             vec![],
         );
         assert_eq!(tracks.len(), 3, "{tracks:?}");
+    }
+
+    /// UR-016: Endet ein kurzes Stück mitten auf einer Leiterbahn, die auch
+    /// sein anderes Ende berührt, wird die Leiterbahn dort geteilt. Sonst
+    /// meldet die Prüfung von KiCad das Ende als offen.
+    ///
+    /// @relation(RK-058, UR-016, scope=function)
+    #[test]
+    fn track_is_split_where_a_short_branch_ends_on_it() {
+        let mut feeder = track("F.Cu", (6, 1), (5, 0));
+        feeder.end = Pt::new(5 * MM + 280_000, 0);
+        let mut piece = track("F.Cu", (5, 0), (5, 0));
+        piece.start = feeder.end;
+        let mut result = RouteResult {
+            tracks: vec![track("F.Cu", (0, 5), (10, -5)), feeder, piece],
+            ..RouteResult::default()
+        };
+        let split = split_at_short_branches(&mut result);
+        assert_eq!(split, vec![("A".to_string(), 1)]);
+        assert_eq!(result.tracks.len(), 4, "{:?}", result.tracks);
+        let at = Pt::new(5 * MM, 0);
+        assert_eq!(result.tracks[0].end, at);
+        assert_eq!(
+            (result.tracks[3].start, result.tracks[3].end),
+            (at, Pt::new(10 * MM, -5 * MM))
+        );
+        // Ein zweiter Durchgang findet nichts mehr.
+        assert!(split_at_short_branches(&mut result).is_empty());
+    }
+
+    /// Ein langer Abzweig berührt die Leiterbahn nur mit einem Ende: Sie
+    /// bleibt ganz.
+    #[test]
+    fn track_with_a_long_branch_stays_whole() {
+        let mut result = RouteResult {
+            tracks: vec![
+                track("F.Cu", (0, 0), (10, 0)),
+                track("F.Cu", (5, 0), (5, 5)),
+            ],
+            ..RouteResult::default()
+        };
+        assert!(split_at_short_branches(&mut result).is_empty());
+        assert_eq!(result.tracks.len(), 2);
     }
 
     /// RK-058: Ragt eine Leiterbahn über ihren letzten Anschluss hinaus,
