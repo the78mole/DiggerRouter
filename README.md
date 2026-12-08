@@ -254,9 +254,12 @@ Sperrflächen und Kupferflächen:
   zum nächsten Pad billiger, nimmt der Kern den.
 - Trennte eine neue Leiterbahn nach dem nächsten Füllen Pads von einer
   fremden Kupferfläche ab, sucht der Kern einen Weg, der die Lage dieser
-  Fläche meidet. Gibt es keinen, geht die Verbindung vor, und die Aktion nennt
-  die abgetrennten Pads. Die Vorhersage rastert die Fläche mit 0,1 mm und
-  rechnet mit Abstand und Mindestbreite der Fläche.
+  Fläche meidet. Gibt es keinen, geht die Verbindung vor. Die abgetrennten
+  Pads gelten dann wieder als offen, und der Kern schließt sie im nächsten
+  Durchgang mit einer Leiterbahn an, auch wenn ihr Netz nicht gewählt war.
+  Nur Pads, für die er keinen Weg findet, nennt die Aktion. Die Vorhersage
+  rastert die Fläche mit 0,1 mm und rechnet mit Abstand und Mindestbreite der
+  Fläche.
   Das gilt auch für Pads, die erst der Lauf selbst mit einem Via oder einer
   Leiterbahn an eine Fläche angeschlossen hat.
 - Ein Anschluss an eine Fläche zählt nur, wenn die Stelle nach dem Füllen

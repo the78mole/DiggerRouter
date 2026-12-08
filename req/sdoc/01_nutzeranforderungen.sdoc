@@ -294,7 +294,7 @@ TITLE: Güte des Routings
 [REQUIREMENT]
 MID: 8cc56d16609142c6b57edc050ffd8177
 UID: UR-015
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Vollständiges Routing
 STATEMENT: >>>
@@ -304,20 +304,20 @@ RATIONALE: >>>
 Jede offene Verbindung muss der Nutzer von Hand nacharbeiten.
 <<<
 COMMENT: >>>
-[Claude] Am 07.12.2026 auf Wunsch von the78mole messbar formuliert. Vorher: "Der Nutzer muss sich darauf verlassen können, dass das Plugin jede Verbindung der gewählten Netze herstellt, für die es einen regelkonformen Weg gibt." Gemessen am 08.12.2026: Auf der dichten Platine sind nach einem Durchgang 174 von 209 Netzen vollständig (83 %). Auf der einfachen Platine sind alle 33 Netze geroutet, nach dem Füllen der Kupferflächen bleibt aber eine Verbindung von GND offen, weil eine neue Leiterbahn die Fläche zerteilt. Das Plugin meldet das Pad. Die Anforderung bleibt deshalb ``Abgestimmt``.
+[Claude] Am 07.12.2026 auf Wunsch von the78mole messbar formuliert. Vorher: "Der Nutzer muss sich darauf verlassen können, dass das Plugin jede Verbindung der gewählten Netze herstellt, für die es einen regelkonformen Weg gibt." Gemessen am 08.12.2026 mit ``tools/measure_quality.py`` über das Plugin: Auf der einfachen Platine sind alle 34 Netze verbunden, KiCad meldet keine offene Verbindung. Zerteilt eine neue Leiterbahn dort die Fläche von GND, schließt der Kern die abgetrennten Pads mit einer Leiterbahn wieder an. Auf der dichten Platine sind am Zeitlimit von 10 Minuten 175 von 209 Netzen vollständig (84 %). Die Messung braucht ein laufendes KiCad und läuft deshalb nicht im CI.
 <<<
 
 [REQUIREMENT]
 MID: ea43d42c5b0549c6851aca4c2f5fc13b
 UID: UR-016
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Sauberes Ergebnis
 STATEMENT: >>>
 Auf den Referenzplatinen aus [LINK: UR-015] darf die Länge eines fertig gerouteten Netzes im Median höchstens das 1,1-fache und bei 90 % der Netze höchstens das 1,35-fache seiner minimalen Länge betragen. Je Verbindung dürfen im Mittel höchstens 0,5 Vias entstehen. Kein Leiterbahnstück darf ohne Anschluss enden.
 <<<
 COMMENT: >>>
-[Claude] Am 07.12.2026 auf Wunsch von the78mole messbar formuliert. Vorher: "Der Nutzer muss ein Routing erhalten, das er ohne Nacharbeit übernehmen kann: kurze Leiterbahnen, wenige Vias, wenige Knicke und keine Kupferreste." Die minimale Länge ist der minimale Spannbaum über die Anschlüsse des Netzes. Gemessen am 08.12.2026: Median 1,05 (einfach) und 1,04 (dicht), 90 % der Netze bis 1,21 und 1,31, Vias je Verbindung 0 und 0,33. Auf der dichten Platine meldet der DRC von KiCad zwei Leiterbahnstücke mit offenem Ende (0,03 mm und 0,28 mm lang). Die Anforderung bleibt deshalb ``Abgestimmt``.
+[Claude] Am 07.12.2026 auf Wunsch von the78mole messbar formuliert. Vorher: "Der Nutzer muss ein Routing erhalten, das er ohne Nacharbeit übernehmen kann: kurze Leiterbahnen, wenige Vias, wenige Knicke und keine Kupferreste." Die minimale Länge ist der minimale Spannbaum über die Anschlüsse des Netzes. Gemessen am 08.12.2026 mit ``tools/measure_quality.py`` über das Plugin: Median 1,05 (einfach) und 1,04 (dicht), 97 % und 95 % der Netze bis zum 1,35-fachen, Vias je Verbindung 0 und 0,12, auf beiden Platinen kein Leiterbahnstück mit offenem Ende.
 <<<
 
 [REQUIREMENT]
