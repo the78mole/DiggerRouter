@@ -350,6 +350,19 @@ impl Plane {
         raster.isolated(&copper, self.half_width, at)
     }
 
+    /// Wie `isolated`, ohne das Raster anzulegen: Solange Pads abgetrennt
+    /// sind, besteht es schon.
+    pub fn isolated_now(&self, at: BBox) -> bool {
+        let Some(raster) = self.raster.as_ref() else {
+            return false;
+        };
+        if self.copper.is_empty() || self.pads.is_empty() {
+            return false;
+        }
+        let copper: Vec<&Copper> = self.copper.iter().collect();
+        raster.isolated(&copper, self.half_width, at)
+    }
+
     /// Hängt Pads an die Insel, die eine neue Leiterbahn oder ein neues Via
     /// an der Stelle `at` mit ihr verbindet.
     pub fn attach(&mut self, pads: &[usize], at: BBox) {
