@@ -1789,6 +1789,26 @@ fn pads_cut_off_a_plane_are_joined_again_with_a_track() {
     assert_clear(&b, &result);
 }
 
+/// @relation(RK-034, RK-043, scope=function)
+#[test]
+fn excluded_net_is_not_joined_again() {
+    // B gehört zu einer ausgeschlossenen Netzklasse: Der Kern legt für B
+    // keine Leiterbahn und meldet die abgetrennten Pads.
+    let mut b = strip(-8 * MM, 8 * MM);
+    b["keepouts"] = json!(fence(&["F.Cu"]));
+    b["nets"][1]["class"] = json!("Power");
+    let options = json!({"exclude_classes": ["Power"]});
+    let (result, _) = route_with(&b, &["A"], options, None);
+    assert_eq!(result["nets"].as_array().unwrap().len(), 1);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert!(result["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|track| track["net"] == "A"));
+    assert_eq!(result["cut_zones"][0]["net"], "B");
+}
+
 /// @relation(RK-034, scope=function)
 #[test]
 fn second_layer_spares_the_plane() {

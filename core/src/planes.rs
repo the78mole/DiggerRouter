@@ -69,6 +69,15 @@ pub struct Plane {
     pub cut: BTreeSet<usize>,
 }
 
+/// Stand einer Insel, siehe `Plane::state`.
+#[derive(Clone)]
+pub struct PlaneState {
+    copper: Vec<Copper>,
+    pub cut: BTreeSet<usize>,
+    pads: Vec<usize>,
+    pad_boxes: Vec<BBox>,
+}
+
 /// Die Inseln der Platine. Pads können sie erst verlieren, wenn mindestens
 /// zwei an ihnen hängen. Beim Routen kommen weitere dazu (`attach`).
 pub fn planes(board: &Board, copper: &BTreeMap<String, Vec<Item>>) -> Vec<Plane> {
@@ -350,15 +359,19 @@ impl Plane {
         raster.isolated(&copper, self.half_width, at)
     }
 
-    /// Wie `isolated`, ohne das Raster anzulegen: Solange Pads abgetrennt
-    /// sind, besteht es schon.
+    /// Wie `isolated`, ohne die Insel zu ändern.
     pub fn isolated_now(&self, at: BBox) -> bool {
-        let Some(raster) = self.raster.as_ref() else {
-            return false;
-        };
         if self.copper.is_empty() || self.pads.is_empty() {
             return false;
         }
+        let fresh;
+        let raster = match self.raster.as_ref() {
+            Some(raster) => raster,
+            None => {
+                fresh = Raster::new(&self.polygon, &self.pads, &self.pad_boxes);
+                &fresh
+            }
+        };
         let copper: Vec<&Copper> = self.copper.iter().collect();
         raster.isolated(&copper, self.half_width, at)
     }
@@ -378,14 +391,27 @@ impl Plane {
         self.cut = self.cut_with(&[]);
     }
 
-    /// Das gelegte Kupfer und was es abtrennt, zum späteren Zurücksetzen.
-    pub fn state(&self) -> (Vec<Copper>, BTreeSet<usize>) {
-        (self.copper.clone(), self.cut.clone())
+    /// Der Stand der Insel zum späteren Zurücksetzen: das gelegte Kupfer,
+    /// was es abtrennt, und die Pads, die an ihr hängen.
+    pub fn state(&self) -> PlaneState {
+        PlaneState {
+            copper: self.copper.clone(),
+            cut: self.cut.clone(),
+            pads: self.pads.clone(),
+            pad_boxes: self.pad_boxes.clone(),
+        }
     }
 
     /// Setzt die Insel auf einen Stand aus `state` zurück.
-    pub fn restore(&mut self, state: (Vec<Copper>, BTreeSet<usize>)) {
-        (self.copper, self.cut) = state;
+    pub fn restore(&mut self, state: PlaneState) {
+        // Mit anderen Pads gilt das Raster nicht mehr.
+        if self.pads != state.pads {
+            self.raster = None;
+        }
+        self.copper = state.copper;
+        self.cut = state.cut;
+        self.pads = state.pads;
+        self.pad_boxes = state.pad_boxes;
     }
 
     /// Vergisst Kupfer, das wieder entfernt wurde: je Stück Anfang und Ende.

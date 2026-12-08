@@ -41,19 +41,46 @@ def test_vias_are_counted_per_connection():
     assert values["vias_per_connection"] == 0.5
 
 
+def message(kind, x=0.0):
+    return {
+        "type": kind,
+        "description": "Text",
+        "items": [{"description": "Track", "pos": {"x": x, "y": 1.0}}],
+    }
+
+
 def test_only_messages_the_run_added_count():
-    before = {"violations": [{"type": "clearance"}, {"type": "lib_footprint_issues"}]}
+    before = {"violations": [message("clearance"), message("lib_footprint_issues")]}
     after = {
         "violations": [
-            {"type": "clearance"},
-            {"type": "clearance"},
-            {"type": "track_dangling"},
-            {"type": "lib_footprint_issues"},
+            message("clearance"),
+            message("clearance", 2.0),
+            message("track_dangling"),
+            message("lib_footprint_issues"),
         ]
     }
     assert mq.new_messages(before, after, mq.RULE_ERRORS) == {"clearance": 1}
     assert mq.new_messages(before, after, mq.LOOSE_ENDS) == {"track_dangling": 1}
     assert mq.new_messages(after, after, mq.RULE_ERRORS) == {}
+
+
+def test_new_message_counts_even_if_an_old_one_of_its_kind_is_gone():
+    before = {"violations": [message("clearance", 1.0)]}
+    after = {"violations": [message("clearance", 2.0)]}
+    assert mq.new_messages(before, after, mq.RULE_ERRORS) == {"clearance": 1}
+
+
+def test_script_only_touches_the_board_it_measures(tmp_path):
+    pcb = tmp_path / "kopie" / "a.kicad_pcb"
+    assert "gibt es nicht" in mq.wrong_board("a.kicad_pcb", pcb)
+    pcb.parent.mkdir()
+    pcb.write_text("")
+    assert mq.wrong_board("a.kicad_pcb", pcb) == ""
+    assert "Nichts geändert" in mq.wrong_board("b.kicad_pcb", pcb)
+    demo = tmp_path / "demos" / "a.kicad_pcb"
+    demo.parent.mkdir()
+    demo.write_text("")
+    assert "Kopie" in mq.wrong_board("a.kicad_pcb", demo)
 
 
 def test_thresholds_of_the_reference_boards():

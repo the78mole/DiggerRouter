@@ -88,15 +88,31 @@ def figures(status: list[dict]) -> dict:
     }
 
 
+def _message(item: dict) -> tuple:
+    """Eine Meldung des DRC, so dass sich dieselbe vor und nach dem Lauf gleicht."""
+    places = sorted(
+        (part.get("description", ""), part.get("pos", {}).get("x"), part.get("pos", {}).get("y"))
+        for part in item.get("items", [])
+    )
+    return (item["type"], item.get("description", ""), tuple(places))
+
+
 def new_messages(before: dict, after: dict, kinds: frozenset[str]) -> dict[str, int]:
-    """Meldungen der Arten ``kinds``, die der DRC erst nach dem Lauf zeigt."""
-    def count(report: dict) -> collections.Counter:
+    """Meldungen der Arten ``kinds``, die der DRC erst nach dem Lauf zeigt.
+
+    Verglichen wird jede Meldung einzeln: Verschwindet eine alte und kommt
+    eine neue derselben Art dazu, zählt die neue.
+    """
+    def messages(report: dict) -> collections.Counter:
         return collections.Counter(
-            item["type"] for item in report.get("violations", []) if item["type"] in kinds
+            _message(item) for item in report.get("violations", []) if item["type"] in kinds
         )
 
-    was, now = count(before), count(after)
-    return {kind: now[kind] - was[kind] for kind in sorted(now) if now[kind] > was[kind]}
+    added = messages(after) - messages(before)
+    count: collections.Counter = collections.Counter()
+    for message, times in added.items():
+        count[message[0]] += times
+    return dict(sorted(count.items()))
 
 
 def evaluate(values: dict, rule_errors: dict, loose_ends: dict, board: str) -> list[tuple]:
@@ -128,6 +144,25 @@ def evaluate(values: dict, rule_errors: dict, loose_ends: dict, board: str) -> l
     ]
 
 
+def wrong_board(open_name: str, pcb: Path) -> str:
+    """Grund, die offene Platine nicht anzufassen, sonst ein leerer Text.
+
+    Das Skript löscht und speichert die in KiCad offene Platine und misst an
+    der Datei ``pcb``. Beides muss dieselbe Platine sein, und es muss eine
+    Kopie sein: Die Datei darf nicht unter den Demos von KiCad liegen.
+    """
+    if not pcb.is_file():
+        return f"Die Datei {pcb} gibt es nicht."
+    if Path(open_name).name != pcb.name:
+        return (
+            f"In KiCad ist {Path(open_name).name} offen, gemessen werden soll {pcb.name}. "
+            "Nichts geändert."
+        )
+    if "demos" in pcb.resolve().parts:
+        return f"{pcb} liegt in einem Ordner mit Demos. Bitte mit einer Kopie arbeiten."
+    return ""
+
+
 def drc(pcb: Path) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         report = Path(folder) / "drc.json"
@@ -155,6 +190,10 @@ def main() -> int:
     from diggerrouter.kicad_board import read_board
 
     board = KiCad(timeout_ms=300_000).get_board()
+    problem = wrong_board(board.name, args.pcb)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 2
     board.remove_items(list(board.get_tracks()) + list(board.get_vias()))
     board.refill_zones()
     time.sleep(5)

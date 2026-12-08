@@ -801,6 +801,10 @@ struct Tune {
     via_costs: [u64; 3],
 }
 
+/// Spielraum, mit dem ein Leiterbahnende als ganz im Kupfer einer Fläche
+/// liegend gilt.
+const FIT_SLACK: i64 = 1_000;
+
 /// Größte Kosten eines Schritts von 1 nm, in Zehntausendsteln: das
 /// Tausendfache der Länge.
 const MAX_RATE: u64 = 10_000_000;
@@ -4871,10 +4875,9 @@ impl<'a> Router<'a> {
             return connectivity::group(items);
         }
         let plane_of = |item: &connectivity::Item| {
-            let (layer, polygon) = item.island()?;
             cut.iter()
                 .copied()
-                .find(|plane| plane.layer == layer && plane.polygon.outline() == polygon.outline())
+                .find(|plane| self.is_island(mini, item, plane))
         };
         let (islands, rest): (Vec<_>, Vec<_>) =
             items.into_iter().partition(|item| plane_of(item).is_some());
@@ -4882,8 +4885,10 @@ impl<'a> Router<'a> {
         for island in islands {
             let plane = plane_of(&island).expect("eben geprüft");
             // Ein Ende im Hauptteil der Insel verbindet mit ihr.
+            // Wie beim Anschluss an eine Fläche muss das Ende mit seiner
+            // ganzen Breite im Kupfer liegen.
             let lands = |at: Pt, r: i64| {
-                plane.polygon.contains(at)
+                plane.polygon.holds_disc(at, (r - FIT_SLACK).max(0))
                     && !plane.isolated_now(BBox { min: at, max: at }.expanded(r))
             };
             let mut merge: BTreeSet<usize> = BTreeSet::new();
@@ -4901,7 +4906,9 @@ impl<'a> Router<'a> {
                         let via = &mini.vias[i];
                         item.touches(&island) && lands(via.position, via.diameter / 2)
                     }
-                    _ => false,
+                    // Anderes Kupfer des Netzes, das die Insel berührt:
+                    // eine weitere Fläche oder Grafik auf Kupfer.
+                    Source::Zone(_) | Source::Graphic(_) => item.touches(&island),
                 };
                 if joined {
                     merge.insert(group);
@@ -4920,6 +4927,18 @@ impl<'a> Router<'a> {
             copper.group.push(id);
         }
         copper
+    }
+
+    /// Ist das Element die Insel `plane`? Die Fläche muss dieselbe sein:
+    /// Zwei Flächen können Inseln mit gleichem Umriss haben.
+    fn is_island(&self, mini: &Board, item: &connectivity::Item, plane: &Plane) -> bool {
+        let Source::Zone(zone) = item.source else {
+            return false;
+        };
+        mini.zones[zone].id == self.board.zones[plane.zone].id
+            && item.island().is_some_and(|(layer, polygon)| {
+                layer == plane.layer && polygon.outline() == plane.polygon.outline()
+            })
     }
 
     /// Pads des Netzes, die im Ergebnis des Laufs mit den meisten Pads der
@@ -4965,11 +4984,7 @@ impl<'a> Router<'a> {
             .items
             .iter()
             .zip(&copper.group)
-            .find_map(|(item, group)| {
-                let (layer, polygon) = item.island()?;
-                (layer == plane.layer && polygon.outline() == plane.polygon.outline())
-                    .then_some(*group)
-            });
+            .find_map(|(item, group)| self.is_island(&mini, item, plane).then_some(*group));
         let mut count: BTreeMap<usize, usize> = BTreeMap::new();
         for (item, &group) in copper.items.iter().zip(&copper.group) {
             if matches!(item.source, Source::Pad(i) if plane.pads.contains(&i)) {
@@ -5796,13 +5811,13 @@ impl<'a> Router<'a> {
                 .sum::<Option<u64>>();
             let better = self.stop().is_none()
                 && ends(&job.parts) <= open
-                // Keine Kupferfläche verliert mehr Pads als vorher, und es
-                // werden nicht mehr Vias.
+                // Keine Kupferfläche verliert ein Pad, das vorher an ihr
+                // hing, und es werden nicht mehr Vias.
                 && self
                     .planes
                     .iter()
                     .zip(&planes)
-                    .all(|(plane, before)| plane.cut.len() <= before.1.len())
+                    .all(|(plane, before)| plane.cut.is_subset(&before.cut))
                 && job.vias - counts.1 <= job.laid[k].vias.1 - job.laid[k].vias.0
                 && after.is_some_and(|after| after + MIN_GAIN <= price);
             if better {
@@ -6533,6 +6548,13 @@ impl Stage for Passes {
             );
             for net in reopened {
                 let name = &router.names[net as usize];
+                // Ausgeschlossene Netze bleiben, wie sie sind: Ihre
+                // abgetrennten Pads meldet der Kern nur.
+                if !router.dissolved.contains(&net)
+                    && in_classes(board, &options.exclude_classes, name)
+                {
+                    continue;
+                }
                 if jobs.iter().any(|job| &job.name == name) {
                     continue;
                 }
