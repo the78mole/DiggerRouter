@@ -155,14 +155,17 @@ Der Nutzer legt einige Layer bereits für die Versorgungsspannung fest, um eine 
 [REQUIREMENT]
 MID: 32ae6fdf99f54f5e832a47e7f8e96f5d
 UID: UR-009
-STATUS: Abgestimmt
+STATUS: Umgesetzt
 AUSBAUSTUFE: Basis
 TITLE: Regelkonformes Ergebnis
 STATEMENT: >>>
-Der Nutzer muss sich darauf verlassen können, dass vom Plugin verlegte Leiterbahnen und Vias die Design Rules der Platine einhalten.
+Nach einem Lauf des Plugins darf der DRC von KiCad für das vom Plugin verlegte Kupfer keinen Fehler zu Abstand, Kurzschluss, Leiterbahnbreite, Via-Maßen oder Randabstand melden, den es vor dem Lauf nicht gab.
 <<<
 RATIONALE: >>>
 Ein Routing mit DRC-Fehlern muss der Nutzer von Hand nacharbeiten.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 auf Wunsch von the78mole messbar formuliert. Vorher: "Der Nutzer muss sich darauf verlassen können, dass vom Plugin verlegte Leiterbahnen und Vias die Design Rules der Platine einhalten." Gemessen am 08.12.2026 mit KiCad 10.0.8 auf beiden Referenzplatinen aus [LINK: UR-015]: Der DRC meldet nach dem Lauf keinen solchen Fehler. Die Messung ist von Hand gelaufen, ein automatischer Test dazu fehlt noch.
 <<<
 
 [REQUIREMENT]
@@ -295,10 +298,13 @@ STATUS: Abgestimmt
 AUSBAUSTUFE: Basis
 TITLE: Vollständiges Routing
 STATEMENT: >>>
-Der Nutzer muss sich darauf verlassen können, dass das Plugin jede Verbindung der gewählten Netze herstellt, für die es einen regelkonformen Weg gibt.
+Das Plugin muss auf der einfachen Referenzplatine alle Verbindungen herstellen und auf der dichten Referenzplatine mindestens 80 % der Netze vollständig verbinden. Jede offene Verbindung muss es dem Nutzer melden. Bezug sind die Referenzplatinen: die Demo ``pic_programmer`` von KiCad als einfache und die Demo ``kit-dev-coldfire-xilinx_5213`` als dichte Platine, jeweils ohne Leiterbahnen und Vias.
 <<<
 RATIONALE: >>>
 Jede offene Verbindung muss der Nutzer von Hand nacharbeiten.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 auf Wunsch von the78mole messbar formuliert. Vorher: "Der Nutzer muss sich darauf verlassen können, dass das Plugin jede Verbindung der gewählten Netze herstellt, für die es einen regelkonformen Weg gibt." Gemessen am 08.12.2026: Auf der dichten Platine sind nach einem Durchgang 174 von 209 Netzen vollständig (83 %). Auf der einfachen Platine sind alle 33 Netze geroutet, nach dem Füllen der Kupferflächen bleibt aber eine Verbindung von GND offen, weil eine neue Leiterbahn die Fläche zerteilt. Das Plugin meldet das Pad. Die Anforderung bleibt deshalb ``Abgestimmt``.
 <<<
 
 [REQUIREMENT]
@@ -308,7 +314,10 @@ STATUS: Abgestimmt
 AUSBAUSTUFE: Basis
 TITLE: Sauberes Ergebnis
 STATEMENT: >>>
-Der Nutzer muss ein Routing erhalten, das er ohne Nacharbeit übernehmen kann: kurze Leiterbahnen, wenige Vias, wenige Knicke und keine Kupferreste.
+Auf den Referenzplatinen aus [LINK: UR-015] darf die Länge eines fertig gerouteten Netzes im Median höchstens das 1,1-fache und bei 90 % der Netze höchstens das 1,35-fache seiner minimalen Länge betragen. Je Verbindung dürfen im Mittel höchstens 0,5 Vias entstehen. Kein Leiterbahnstück darf ohne Anschluss enden.
+<<<
+COMMENT: >>>
+[Claude] Am 07.12.2026 auf Wunsch von the78mole messbar formuliert. Vorher: "Der Nutzer muss ein Routing erhalten, das er ohne Nacharbeit übernehmen kann: kurze Leiterbahnen, wenige Vias, wenige Knicke und keine Kupferreste." Die minimale Länge ist der minimale Spannbaum über die Anschlüsse des Netzes. Gemessen am 08.12.2026: Median 1,05 (einfach) und 1,04 (dicht), 90 % der Netze bis 1,21 und 1,31, Vias je Verbindung 0 und 0,33. Auf der dichten Platine meldet der DRC von KiCad zwei Leiterbahnstücke mit offenem Ende (0,03 mm und 0,28 mm lang). Die Anforderung bleibt deshalb ``Abgestimmt``.
 <<<
 
 [REQUIREMENT]
