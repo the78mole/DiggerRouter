@@ -1737,9 +1737,14 @@ fn crossing_a_plane_is_fine_while_its_pads_stay_together() {
 #[test]
 fn unavoidable_cut_is_reported_with_its_pads() {
     // Sperrflächen über und unter dem Streifen: Es gibt nur den Weg durch
-    // die Fläche. Die Verbindung geht vor, die Insel wird gemeldet.
+    // die Fläche. Die Verbindung geht vor, die Insel wird gemeldet. Zwei
+    // weitere Sperrflächen nehmen B den Weg um A herum.
     let mut b = strip(-8 * MM, 8 * MM);
-    b["keepouts"] = json!(fence(&["F.Cu"]));
+    let mut keepouts = fence(&["F.Cu"]);
+    for x in [-12 * MM / 10, 112 * MM / 10] {
+        keepouts.push(keepout(&["F.Cu"], rect(x, 0, MM, 20 * MM), true, true));
+    }
+    b["keepouts"] = json!(keepouts);
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], true);
     let cut = result["cut_zones"].as_array().unwrap();
@@ -1754,6 +1759,54 @@ fn unavoidable_cut_is_reported_with_its_pads() {
         .map(|pad| pad["component"].as_str().unwrap())
         .collect();
     assert_eq!(pads, ["C1", "C2"]);
+}
+
+/// @relation(RK-034, UR-015, scope=function)
+#[test]
+fn pads_cut_off_a_plane_are_joined_again_with_a_track() {
+    // Der einzige Weg von A zerteilt die Fläche von B. Die Pads von B
+    // gelten danach als offen, und der Kern verbindet sie mit einer
+    // Leiterbahn um A herum, auch wenn B nicht gewählt war. Dann bleibt
+    // kein Hinweis.
+    let mut b = strip(-8 * MM, 8 * MM);
+    b["keepouts"] = json!(fence(&["F.Cu"]));
+    let result = route(&b, &["A"]);
+    assert_eq!(result["nets"].as_array().unwrap().len(), 2);
+    for net in result["nets"].as_array().unwrap() {
+        assert_eq!(net["complete"], true, "{net}");
+    }
+    assert_eq!(result["end"], "complete");
+    assert_eq!(result["cut_zones"], json!([]));
+    assert!(
+        result["tracks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|track| track["net"] == "B"),
+        "{}",
+        result["tracks"]
+    );
+    assert_clear(&b, &result);
+}
+
+/// @relation(RK-034, RK-043, scope=function)
+#[test]
+fn excluded_net_is_not_joined_again() {
+    // B gehört zu einer ausgeschlossenen Netzklasse: Der Kern legt für B
+    // keine Leiterbahn und meldet die abgetrennten Pads.
+    let mut b = strip(-8 * MM, 8 * MM);
+    b["keepouts"] = json!(fence(&["F.Cu"]));
+    b["nets"][1]["class"] = json!("Power");
+    let options = json!({"exclude_classes": ["Power"]});
+    let (result, _) = route_with(&b, &["A"], options, None);
+    assert_eq!(result["nets"].as_array().unwrap().len(), 1);
+    assert_eq!(result["nets"][0]["complete"], true);
+    assert!(result["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|track| track["net"] == "A"));
+    assert_eq!(result["cut_zones"][0]["net"], "B");
 }
 
 /// @relation(RK-034, scope=function)

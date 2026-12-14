@@ -406,6 +406,14 @@ impl Polygon {
                 .any(|(a, b)| point_near_segment(center, a, b, r))
     }
 
+    /// Liegt der Kreis um `center` mit Radius `r` ganz im Polygon?
+    pub fn holds_disc(&self, center: Pt, r: i64) -> bool {
+        self.contains(center)
+            && !self
+                .edges_in(center.y - r, center.y + r)
+                .any(|(a, b)| point_near_segment(center, a, b, r))
+    }
+
     /// Ist die Strecke `a`-`b` höchstens `r` vom Polygon entfernt?
     pub fn near_segment(&self, a: Pt, b: Pt, r: i64) -> bool {
         let seg = BBox { min: a, max: a }

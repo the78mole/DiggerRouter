@@ -801,6 +801,10 @@ struct Tune {
     via_costs: [u64; 3],
 }
 
+/// Spielraum, mit dem ein Leiterbahnende als ganz im Kupfer einer Fläche
+/// liegend gilt.
+const FIT_SLACK: i64 = 1_000;
+
 /// Größte Kosten eines Schritts von 1 nm, in Zehntausendsteln: das
 /// Tausendfache der Länge.
 const MAX_RATE: u64 = 10_000_000;
@@ -3316,6 +3320,47 @@ struct Swept {
     cleared_vias: Vec<Pt>,
 }
 
+/// Teilt eine neue Leiterbahn dort, wo ein kurzes neues Stück desselben
+/// Netzes mitten auf ihr endet, und nennt je Netz die Zahl der Teilungen.
+///
+/// Die Prüfung von KiCad zählt eine Leiterbahn, die beide Enden eines Stücks
+/// berührt, nur für das Ende, das einem ihrer eigenen Enden näher liegt.
+/// Liegt das andere Ende des Stücks näher, gilt das Ende auf der Leiterbahn
+/// als offen (`track_dangling`), obwohl es angeschlossen ist. Nach der
+/// Teilung endet die Leiterbahn selbst an dieser Stelle (UR-016).
+///
+/// @relation(RK-058, UR-016, scope=function)
+fn split_at_short_branches(result: &mut RouteResult) -> Vec<(String, usize)> {
+    let mut split: Vec<(String, usize)> = Vec::new();
+    let mut i = 0;
+    while i < result.tracks.len() {
+        let piece = result.tracks[i].clone();
+        for (at, other) in [(piece.start, piece.end), (piece.end, piece.start)] {
+            let hit = result.tracks.iter().position(|t| {
+                t.net == piece.net
+                    && t.layer == piece.layer
+                    && at != t.start
+                    && at != t.end
+                    && (t.start, t.end) != (piece.start, piece.end)
+                    && (t.start, t.end) != (piece.end, piece.start)
+                    && point_near_segment(at, t.start, t.end, 0)
+                    && point_near_segment(other, t.start, t.end, (t.width + piece.width) / 2)
+            });
+            let Some(j) = hit else { continue };
+            let mut rest = result.tracks[j].clone();
+            rest.start = at;
+            result.tracks[j].end = at;
+            result.tracks.push(rest);
+            match split.iter_mut().find(|(net, _)| *net == piece.net) {
+                Some((_, count)) => *count += 1,
+                None => split.push((piece.net.clone(), 1)),
+            }
+        }
+        i += 1;
+    }
+    split
+}
+
 /// Entfernt vom Kern gelegtes Kupfer des Netzes, das nichts verbindet: Vias,
 /// an denen nur auf einer Lage Kupfer des Netzes anschließt (RK-025), und
 /// Leiterbahnstücke mit einem Ende, das nirgends anschließt (RK-058). Ragt
@@ -3395,12 +3440,19 @@ fn sweep_net(
                     .map(|&(j, _)| &laid.tracks[j])
             };
             let via_at = |p: Pt| vias.iter().any(|&v| laid.vias[v].position == p);
-            let joined = |p: Pt| {
+            // Eine Leiterbahn, in deren Kupfer das ganze Stück liegt, hält
+            // keines seiner Enden: Sonst bliebe ein Rest stehen, der kürzer
+            // ist als ihre halbe Breite, und mit ihm alles, was nur an ihm
+            // hängt (UR-016).
+            let joined = |p: Pt, other: Pt| {
                 old(p, layer)
                     || via_at(p)
-                    || others().any(|t| point_near_segment(p, t.start, t.end, t.width / 2))
+                    || others().any(|t| {
+                        point_near_segment(p, t.start, t.end, t.width / 2)
+                            && !point_near_segment(other, t.start, t.end, t.width / 2)
+                    })
             };
-            let (first, last) = (joined(start), joined(end));
+            let (first, last) = (joined(start, end), joined(end, start));
             if first && last {
                 at += 1;
                 continue;
@@ -3682,6 +3734,10 @@ struct Router<'a> {
     /// Gruppen zuletzt neu bestimmt wurden.
     moved: BTreeSet<u32>,
     touched: BTreeSet<u32>,
+    /// Abgetrennte Pads je Insel beim letzten `refresh` und die Netze,
+    /// deren Gruppen sich dadurch geändert haben.
+    cut_seen: Vec<BTreeSet<usize>>,
+    cut_nets: BTreeSet<u32>,
     /// Netze, deren Kupfer aufgelöst wurde und die neu zu routen sind.
     dissolved: BTreeSet<u32>,
     /// Wie oft ein Netz das Kupfer eines anderen aufgelöst hat (RK-053).
@@ -4241,8 +4297,23 @@ impl<'a> Router<'a> {
     /// Die Insel des eigenen Netzes, in der der Weg endet, wenn schon
     /// gelegtes Kupfer diese Stelle vom Rest der Insel trennt: Lage und
     /// umschließendes Rechteck.
-    fn choked(&mut self, params: Params, path: &[(Pt, usize)]) -> Option<(usize, BBox)> {
+    fn choked(
+        &mut self,
+        params: Params,
+        parts: &[Component],
+        path: &[(Pt, usize)],
+    ) -> Option<(usize, BBox)> {
         for &(at, layer) in path.first().into_iter().chain(path.last()) {
+            // Ein Ende an Kupfer einer Gruppe schließt an dieses Kupfer an,
+            // nicht an die Insel um es herum.
+            let copper = parts.iter().any(|part| {
+                part.anchors
+                    .iter()
+                    .any(|anchor| anchor.at == at && anchor.layers & (1 << layer) != 0)
+            });
+            if copper {
+                continue;
+            }
             let r = params.width(layer) / 2;
             for i in 0..self.planes.len() {
                 let plane = &mut self.planes[i];
@@ -4273,7 +4344,7 @@ impl<'a> Router<'a> {
         let mut skip = Vec::new();
         // Mehr als ein paar Flächen hat ein Netz selten in Reichweite.
         for _ in 0..4 {
-            let Some(area) = self.choked(job.params, &found.0) else {
+            let Some(area) = self.choked(job.params, &job.parts, &found.0) else {
                 return Some(found);
             };
             skip.push(area);
@@ -4281,7 +4352,9 @@ impl<'a> Router<'a> {
             // Auch der neue Weg darf keine fremde Fläche zerteilen.
             found = self.spare(job, source, next, &skip);
         }
-        self.choked(job.params, &found.0).is_none().then_some(found)
+        self.choked(job.params, &job.parts, &found.0)
+            .is_none()
+            .then_some(found)
     }
 
     /// Endet der Weg in einer Insel des eigenen Netzes, hängen die Pads
@@ -4818,11 +4891,168 @@ impl<'a> Router<'a> {
         let items = without_planes(items, &params);
         components(
             &mini,
-            &connectivity::group(items),
+            &self.group_cut(net, &mini, items),
             &layers,
             &self.world,
             params,
         )
+    }
+
+    /// Gruppiert das Kupfer des Netzes. Hat der Lauf Pads von einer Insel
+    /// des Netzes abgetrennt, verbindet die Insel nur noch, was an ihrem
+    /// Hauptteil hängt: Die abgetrennten Pads sind wieder offen, und der Kern
+    /// schließt sie mit einer Leiterbahn an (RK-034).
+    ///
+    /// @relation(RK-034, scope=function)
+    fn group_cut(&self, net: u32, mini: &Board, items: Vec<connectivity::Item>) -> NetCopper {
+        let cut: Vec<&Plane> = self
+            .planes
+            .iter()
+            .zip(&self.plane_rules)
+            .filter(|(plane, rule)| rule.0 == net && !plane.cut.is_empty())
+            .map(|(plane, _)| plane)
+            .collect();
+        if cut.is_empty() {
+            return connectivity::group(items);
+        }
+        let plane_of = |item: &connectivity::Item| {
+            cut.iter()
+                .copied()
+                .find(|plane| self.is_island(mini, item, plane))
+        };
+        let (islands, rest): (Vec<_>, Vec<_>) =
+            items.into_iter().partition(|item| plane_of(item).is_some());
+        let mut copper = connectivity::group(rest);
+        for island in islands {
+            let plane = plane_of(&island).expect("eben geprüft");
+            // Ein Ende im Hauptteil der Insel verbindet mit ihr.
+            // Wie beim Anschluss an eine Fläche muss das Ende mit seiner
+            // ganzen Breite im Kupfer liegen.
+            let lands = |at: Pt, r: i64| {
+                plane.polygon.holds_disc(at, (r - FIT_SLACK).max(0))
+                    && !plane.isolated_now(BBox { min: at, max: at }.expanded(r))
+            };
+            let mut merge: BTreeSet<usize> = BTreeSet::new();
+            for (item, &group) in copper.items.iter().zip(&copper.group) {
+                let joined = match item.source {
+                    Source::Pad(i) => plane.pads.contains(&i) && !plane.cut.contains(&i),
+                    Source::Track(i) => {
+                        let track = &mini.tracks[i];
+                        item.touches(&island)
+                            && [track.start, track.end]
+                                .into_iter()
+                                .any(|at| lands(at, track.width / 2))
+                    }
+                    Source::Via(i) => {
+                        let via = &mini.vias[i];
+                        item.touches(&island) && lands(via.position, via.diameter / 2)
+                    }
+                    // Anderes Kupfer des Netzes, das die Insel berührt:
+                    // eine weitere Fläche oder Grafik auf Kupfer.
+                    Source::Zone(_) | Source::Graphic(_) => item.touches(&island),
+                };
+                if joined {
+                    merge.insert(group);
+                }
+            }
+            let id = merge
+                .first()
+                .copied()
+                .unwrap_or_else(|| copper.group.iter().max().map_or(0, |max| max + 1));
+            for group in &mut copper.group {
+                if merge.contains(group) {
+                    *group = id;
+                }
+            }
+            copper.items.push(island);
+            copper.group.push(id);
+        }
+        copper
+    }
+
+    /// Ist das Element die Insel `plane`? Die Fläche muss dieselbe sein:
+    /// Zwei Flächen können Inseln mit gleichem Umriss haben.
+    fn is_island(&self, mini: &Board, item: &connectivity::Item, plane: &Plane) -> bool {
+        let Source::Zone(zone) = item.source else {
+            return false;
+        };
+        mini.zones[zone].id == self.board.zones[plane.zone].id
+            && item.island().is_some_and(|(layer, polygon)| {
+                layer == plane.layer && polygon.outline() == plane.polygon.outline()
+            })
+    }
+
+    /// Pads des Netzes, die im Ergebnis des Laufs mit den meisten Pads der
+    /// Insel verbunden sind: über die Insel selbst oder über Leiterbahnen.
+    fn joined_to(&self, net: u32, plane: &Plane) -> BTreeSet<usize> {
+        let name = &self.names[net as usize];
+        let mut mini = self.remaining(Some(net), false);
+        for (i, track) in self.result.tracks.iter().enumerate() {
+            if &track.net == name {
+                mini.tracks.push(crate::model::Track {
+                    id: format!("new-track-{i}"),
+                    net: track.net.clone(),
+                    layer: track.layer.clone(),
+                    start: track.start,
+                    end: track.end,
+                    width: track.width,
+                    ..Default::default()
+                });
+            }
+        }
+        for (i, via) in self.result.vias.iter().enumerate() {
+            if &via.net == name {
+                mini.vias.push(crate::model::Via {
+                    id: format!("new-via-{i}"),
+                    net: via.net.clone(),
+                    position: via.position,
+                    diameter: via.diameter,
+                    drill: via.drill,
+                    layers: via.layers.clone(),
+                    locked: false,
+                });
+            }
+        }
+        let Some(items) = connectivity::collect(&mini)
+            .ok()
+            .and_then(|mut copper| copper.remove(name))
+        else {
+            return BTreeSet::new();
+        };
+        let copper = self.group_cut(net, &mini, items);
+        // Hauptteil ist die Gruppe mit den meisten Pads der Insel.
+        let island = copper
+            .items
+            .iter()
+            .zip(&copper.group)
+            .find_map(|(item, group)| self.is_island(&mini, item, plane).then_some(*group));
+        let mut count: BTreeMap<usize, usize> = BTreeMap::new();
+        for (item, &group) in copper.items.iter().zip(&copper.group) {
+            if matches!(item.source, Source::Pad(i) if plane.pads.contains(&i)) {
+                *count.entry(group).or_default() += 1;
+            }
+        }
+        let most = count.values().copied().max().unwrap_or(0);
+        let mut largest = count.iter().filter(|&(_, &pads)| pads == most);
+        let main = match (largest.next(), largest.next()) {
+            (Some((&group, _)), None) => group,
+            // Gleich große Teile: Hängt keiner an der Insel, gibt es keinen
+            // Hauptteil.
+            _ => match island.filter(|group| count.get(group) == Some(&most)) {
+                Some(group) => group,
+                None => return BTreeSet::new(),
+            },
+        };
+        copper
+            .items
+            .iter()
+            .zip(&copper.group)
+            .filter(|(_, group)| **group == main)
+            .filter_map(|(item, _)| match item.source {
+                Source::Pad(i) => Some(i),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Darf das Stück weichen, wenn ein anderes Netz Platz braucht?
@@ -4935,7 +5165,18 @@ impl<'a> Router<'a> {
 
     /// Bestimmt die Gruppen der Netze neu, deren Kupfer verschoben wurde.
     fn refresh(&mut self, jobs: &mut [Job]) {
+        // Trennt neues Kupfer Pads von einer Insel ab oder gibt es sie wieder
+        // frei, ändern sich die Gruppen ihres Netzes.
+        for (i, plane) in self.planes.iter().enumerate() {
+            if self.cut_seen[i] != plane.cut {
+                self.cut_seen[i] = plane.cut.clone();
+                self.cut_nets.insert(self.plane_rules[i].0);
+            }
+        }
         for job in jobs {
+            if self.cut_nets.remove(&job.params.net) && !self.touched.contains(&job.params.net) {
+                job.parts = self.parts_of(job.params.net);
+            }
             if self.touched.remove(&job.params.net) {
                 job.parts = self.parts_of(job.params.net);
                 job.shoved = true;
@@ -5611,13 +5852,13 @@ impl<'a> Router<'a> {
                 .sum::<Option<u64>>();
             let better = self.stop().is_none()
                 && ends(&job.parts) <= open
-                // Keine Kupferfläche verliert mehr Pads als vorher, und es
-                // werden nicht mehr Vias.
+                // Keine Kupferfläche verliert ein Pad, das vorher an ihr
+                // hing, und es werden nicht mehr Vias.
                 && self
                     .planes
                     .iter()
                     .zip(&planes)
-                    .all(|(plane, before)| plane.cut.len() <= before.1.len())
+                    .all(|(plane, before)| plane.cut.is_subset(&before.cut))
                 && job.vias - counts.1 <= job.laid[k].vias.1 - job.laid[k].vias.0
                 && after.is_some_and(|after| after + MIN_GAIN <= price);
             if better {
@@ -6115,6 +6356,7 @@ fn route_once<'a>(
             || listed(&options.exclude_classes, name)
             || params.via_drill >= params.via_diameter;
     }
+    let plane_count = planes.len();
     let router = Router {
         board,
         world,
@@ -6135,6 +6377,8 @@ fn route_once<'a>(
         taken: Vec::new(),
         moved: BTreeSet::new(),
         touched: BTreeSet::new(),
+        cut_seen: vec![BTreeSet::new(); plane_count],
+        cut_nets: BTreeSet::new(),
         dissolved: BTreeSet::new(),
         ripped: BTreeMap::new(),
         may_dissolve: false,
@@ -6332,8 +6576,26 @@ impl Stage for Passes {
         while end.is_none() {
             // Aufgelöste Netze, die nicht gewählt waren, routet der Kern
             // selbst neu (RTE-034).
-            for &net in &router.dissolved {
+            // Ebenso Netze, von deren Fläche der Lauf Pads abgetrennt hat:
+            // Die Lücke hat der Kern gerissen, also schließt er sie (RK-034).
+            let mut reopened: BTreeSet<u32> = router.dissolved.iter().copied().collect();
+            reopened.extend(
+                router
+                    .planes
+                    .iter()
+                    .zip(&router.plane_rules)
+                    .filter(|(plane, _)| !plane.cut.is_empty())
+                    .map(|(_, rule)| rule.0),
+            );
+            for net in reopened {
                 let name = &router.names[net as usize];
+                // Ausgeschlossene Netze bleiben, wie sie sind: Ihre
+                // abgetrennten Pads meldet der Kern nur.
+                if !router.dissolved.contains(&net)
+                    && in_classes(board, &options.exclude_classes, name)
+                {
+                    continue;
+                }
                 if jobs.iter().any(|job| &job.name == name) {
                     continue;
                 }
@@ -6514,6 +6776,11 @@ impl Stage for Tidy {
                 .count();
         }
         router.sweep(jobs);
+        for (net, count) in split_at_short_branches(&mut router.result) {
+            if let Some(job) = jobs.iter_mut().find(|job| job.name == net) {
+                job.tracks += count;
+            }
+        }
         Ok(())
     }
 }
@@ -6596,10 +6863,20 @@ impl Stage for ZoneCheck {
         router.result.cut_zones = router
             .planes
             .iter()
-            .filter(|plane| !plane.cut.is_empty())
-            .map(|plane| {
+            .zip(&router.plane_rules)
+            .filter(|(plane, _)| !plane.cut.is_empty())
+            .filter_map(|(plane, rule)| {
+                // Abgetrennte Pads, die inzwischen eine Leiterbahn mit dem
+                // Hauptteil der Insel verbindet, sind kein Hinweis mehr.
+                let joined = router.joined_to(rule.0, plane);
+                let pads: Vec<_> = plane
+                    .cut
+                    .iter()
+                    .filter(|pad| !joined.contains(pad))
+                    .map(|&pad| pad_ref(board, pad))
+                    .collect();
                 let zone = &board.zones[plane.zone];
-                CutZone {
+                (!pads.is_empty()).then(|| CutZone {
                     net: zone.net.clone(),
                     zone: if zone.name.is_empty() {
                         zone.id.clone()
@@ -6607,8 +6884,8 @@ impl Stage for ZoneCheck {
                         zone.name.clone()
                     },
                     layer: board.layers[plane.layer].name.clone(),
-                    pads: plane.cut.iter().map(|&pad| pad_ref(board, pad)).collect(),
-                }
+                    pads,
+                })
             })
             .collect();
         Ok(())
@@ -6969,6 +7246,87 @@ mod tests {
         );
         assert_eq!(tracks.len(), 1, "{tracks:?}");
         assert_eq!(tracks[0].2, Pt::new(10 * MM, 0));
+    }
+
+    /// UR-016: Ein Rest, der kürzer ist als die halbe Breite der Leiterbahn
+    /// vor ihm, hält sie nicht: Der ganze Abzweig ohne Anschluss fällt weg.
+    ///
+    /// @relation(UR-016, RK-058, scope=function)
+    #[test]
+    fn branch_ending_in_a_tiny_rest_is_removed() {
+        let mut rest = track("F.Cu", (5, 3), (5, 3));
+        rest.end = Pt::new(5 * MM + 18_000, 3 * MM + 18_000);
+        let (tracks, _) = swept(
+            &two_pads(),
+            vec![
+                track("F.Cu", (0, 0), (10, 0)),
+                track("F.Cu", (5, 0), (5, 3)),
+                rest,
+            ],
+            vec![],
+        );
+        assert_eq!(tracks.len(), 1, "{tracks:?}");
+        assert_eq!(tracks[0].2, Pt::new(10 * MM, 0));
+    }
+
+    /// Ein ebenso kurzes Stück zwischen zwei Leiterbahnen bleibt: An beiden
+    /// Enden schließt etwas an.
+    #[test]
+    fn tiny_piece_between_two_tracks_stays() {
+        let mut jog = track("F.Cu", (5, 0), (5, 0));
+        jog.end = Pt::new(5 * MM + 18_000, 18_000);
+        let mut second = track("F.Cu", (5, 0), (10, 0));
+        second.start = jog.end;
+        second.end = Pt::new(10 * MM, 0);
+        let (tracks, _) = swept(
+            &two_pads(),
+            vec![track("F.Cu", (0, 0), (5, 0)), jog, second],
+            vec![],
+        );
+        assert_eq!(tracks.len(), 3, "{tracks:?}");
+    }
+
+    /// UR-016: Endet ein kurzes Stück mitten auf einer Leiterbahn, die auch
+    /// sein anderes Ende berührt, wird die Leiterbahn dort geteilt. Sonst
+    /// meldet die Prüfung von KiCad das Ende als offen.
+    ///
+    /// @relation(RK-058, UR-016, scope=function)
+    #[test]
+    fn track_is_split_where_a_short_branch_ends_on_it() {
+        let mut feeder = track("F.Cu", (6, 1), (5, 0));
+        feeder.end = Pt::new(5 * MM + 280_000, 0);
+        let mut piece = track("F.Cu", (5, 0), (5, 0));
+        piece.start = feeder.end;
+        let mut result = RouteResult {
+            tracks: vec![track("F.Cu", (0, 5), (10, -5)), feeder, piece],
+            ..RouteResult::default()
+        };
+        let split = split_at_short_branches(&mut result);
+        assert_eq!(split, vec![("A".to_string(), 1)]);
+        assert_eq!(result.tracks.len(), 4, "{:?}", result.tracks);
+        let at = Pt::new(5 * MM, 0);
+        assert_eq!(result.tracks[0].end, at);
+        assert_eq!(
+            (result.tracks[3].start, result.tracks[3].end),
+            (at, Pt::new(10 * MM, -5 * MM))
+        );
+        // Ein zweiter Durchgang findet nichts mehr.
+        assert!(split_at_short_branches(&mut result).is_empty());
+    }
+
+    /// Ein langer Abzweig berührt die Leiterbahn nur mit einem Ende: Sie
+    /// bleibt ganz.
+    #[test]
+    fn track_with_a_long_branch_stays_whole() {
+        let mut result = RouteResult {
+            tracks: vec![
+                track("F.Cu", (0, 0), (10, 0)),
+                track("F.Cu", (5, 0), (5, 5)),
+            ],
+            ..RouteResult::default()
+        };
+        assert!(split_at_short_branches(&mut result).is_empty());
+        assert_eq!(result.tracks.len(), 2);
     }
 
     /// RK-058: Ragt eine Leiterbahn über ihren letzten Anschluss hinaus,
