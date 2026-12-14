@@ -191,5 +191,7 @@ def test_logo_erscheint_auf_der_uebersichtsseite(repo: Path) -> None:
     assert 'src="logo.png"' not in (build(repo) / "index.html").read_text(encoding="utf-8")
     (repo / "docs" / "logo.png").write_bytes(b"png")
     out = build(repo)
-    assert 'src="logo.png"' in (out / "index.html").read_text(encoding="utf-8")
+    index = (out / "index.html").read_text(encoding="utf-8")
+    header = index[index.index("<header>") : index.index("</header>")]
+    assert '<img class="logo" src="logo.png" alt="Logo von DiggerRouter">' in header
     assert (out / "logo.png").read_bytes() == b"png"
