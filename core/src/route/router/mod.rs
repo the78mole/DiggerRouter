@@ -13,9 +13,9 @@ mod stubs;
 use super::anchors::{components, without_planes, Component, Stuck};
 use super::cost::{Params, Tune};
 use super::job::{pad_ref, Job, Laid};
-use super::options::{End, Level, NetReport, OpenConnection, RouteResult};
+use super::options::{End, Level, NetReport, NewTrack, NewVia, OpenConnection, RouteResult};
 use super::setup::Layers;
-use super::sweep::sweep_net;
+use super::sweep::{sweep_net, Swept};
 use super::world::{Origin, World};
 use super::{via_heights, DIRS};
 use crate::connectivity::{self, ModelError};
@@ -103,6 +103,32 @@ pub(super) struct Router<'a> {
 }
 
 /// Zahl der Gruppen mit Endpunkten.
+/// Die neue Leiterbahn Nummer `i` des Ergebnisses als Leiterbahn der Platine.
+pub(super) fn board_track(i: usize, track: &NewTrack) -> crate::model::Track {
+    crate::model::Track {
+        id: format!("new-track-{i}"),
+        net: track.net.clone(),
+        layer: track.layer.clone(),
+        start: track.start,
+        end: track.end,
+        width: track.width,
+        ..Default::default()
+    }
+}
+
+/// Das neue Via Nummer `i` des Ergebnisses als Via der Platine.
+pub(super) fn board_via(i: usize, via: &NewVia) -> crate::model::Via {
+    crate::model::Via {
+        id: format!("new-via-{i}"),
+        net: via.net.clone(),
+        position: via.position,
+        diameter: via.diameter,
+        drill: via.drill,
+        layers: via.layers.clone(),
+        locked: false,
+    }
+}
+
 fn ends(parts: &[Component]) -> usize {
     parts.iter().filter(|c| !c.pads.is_empty()).count()
 }
@@ -133,15 +159,19 @@ impl Router<'_> {
             let swept = sweep_net(self.board, &job.copper, &job.name, &mut self.result);
             job.tracks -= swept.tracks;
             job.vias -= swept.vias;
-            // Auch die Flächen vergessen das Kupfer, sonst meldeten sie
-            // Pads als abgetrennt, die es nicht sind.
-            let vias: Vec<(Pt, Pt)> = swept.cleared_vias.iter().map(|&at| (at, at)).collect();
-            for plane in &mut self.planes {
-                for &(a, b) in &swept.cleared {
-                    plane.remove_within(a, b);
-                }
-                plane.remove_all(&vias);
+            self.forget(&swept);
+        }
+    }
+
+    /// Auch die Flächen vergessen das aufgeräumte Kupfer, sonst meldeten sie
+    /// Pads als abgetrennt, die es nicht sind.
+    pub(super) fn forget(&mut self, swept: &Swept) {
+        let vias: Vec<(Pt, Pt)> = swept.cleared_vias.iter().map(|&at| (at, at)).collect();
+        for plane in &mut self.planes {
+            for &(a, b) in &swept.cleared {
+                plane.remove_within(a, b);
             }
+            plane.remove_all(&vias);
         }
     }
 
@@ -298,28 +328,10 @@ impl Router<'_> {
                     continue;
                 }
                 for i in t.0..t.1 {
-                    let track = &self.result.tracks[i];
-                    tracks.push(crate::model::Track {
-                        id: format!("new-track-{i}"),
-                        net: track.net.clone(),
-                        layer: track.layer.clone(),
-                        start: track.start,
-                        end: track.end,
-                        width: track.width,
-                        ..Default::default()
-                    });
+                    tracks.push(board_track(i, &self.result.tracks[i]));
                 }
                 for i in v.0..v.1 {
-                    let via = &self.result.vias[i];
-                    vias.push(crate::model::Via {
-                        id: format!("new-via-{i}"),
-                        net: via.net.clone(),
-                        position: via.position,
-                        diameter: via.diameter,
-                        drill: via.drill,
-                        layers: via.layers.clone(),
-                        locked: false,
-                    });
+                    vias.push(board_via(i, &self.result.vias[i]));
                 }
             }
         }
@@ -357,14 +369,7 @@ impl Router<'_> {
     /// Wie `parts_of`, meldet aber, wenn sich der Stand nicht lesen lässt.
     pub(super) fn try_parts_of(&self, net: u32) -> Result<Vec<Component>, ModelError> {
         let mini = self.remaining(Some(net), true);
-        let layers = Layers {
-            index: mini
-                .layers
-                .iter()
-                .enumerate()
-                .map(|(i, l)| (l.name.as_str(), i))
-                .collect(),
-        };
+        let layers = Layers::of(&mini);
         let mut copper = connectivity::collect(&mini)?;
         let Some(items) = copper.remove(&self.names[net as usize]) else {
             return Ok(Vec::new());

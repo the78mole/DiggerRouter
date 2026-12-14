@@ -428,16 +428,22 @@ impl Polygon {
                 .any(|(c, d)| segments_near(a, b, c, d, r))
     }
 
+    /// Die beiden Polygone, das mit weniger Kanten zuerst: Es fragt das
+    /// andere ab.
+    fn by_size<'a>(&'a self, other: &'a Polygon) -> (&'a Polygon, &'a Polygon) {
+        if self.edges.len() <= other.edges.len() {
+            (self, other)
+        } else {
+            (other, self)
+        }
+    }
+
     /// Sind die beiden Polygone höchstens `r` voneinander entfernt?
     pub fn near(&self, other: &Polygon, r: i64) -> bool {
         if !self.bbox.expanded(r).intersects(&other.bbox) {
             return false;
         }
-        let (small, large) = if self.edges.len() <= other.edges.len() {
-            (self, other)
-        } else {
-            (other, self)
-        };
+        let (small, large) = self.by_size(other);
         self.intersects(other)
             || small
                 .edges
@@ -450,12 +456,7 @@ impl Polygon {
         if !self.bbox.intersects(&other.bbox) {
             return false;
         }
-        // Das Polygon mit weniger Kanten fragt das andere ab.
-        let (small, large) = if self.edges.len() <= other.edges.len() {
-            (self, other)
-        } else {
-            (other, self)
-        };
+        let (small, large) = self.by_size(other);
         if small
             .edges
             .iter()

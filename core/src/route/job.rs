@@ -8,7 +8,7 @@ use super::cost::Params;
 use super::options::PadRef;
 use super::search::Anchor;
 use super::MAX_TRIES;
-use crate::connectivity;
+use crate::connectivity::{self, UnionFind};
 use crate::geom::Pt;
 use crate::model::Board;
 use std::collections::BTreeMap;
@@ -68,14 +68,7 @@ pub(super) fn regroup(job: &Job, without: usize) -> Option<Vec<Component>> {
     let alive: Vec<usize> = (0..job.laid.len())
         .filter(|&j| j != without && !job.laid[j].dead)
         .collect();
-    let mut root: Vec<usize> = (0..base + alive.len()).collect();
-    fn find(root: &mut [usize], mut i: usize) -> usize {
-        while root[i] != i {
-            root[i] = root[root[i]];
-            i = root[i];
-        }
-        i
-    }
+    let mut groups_of = UnionFind::new(base + alive.len());
     for (n, &j) in alive.iter().enumerate() {
         let path = &job.laid[j].path;
         for &(at, layer) in [path[0], path[path.len() - 1]].iter() {
@@ -97,16 +90,13 @@ pub(super) fn regroup(job: &Job, without: usize) -> Option<Vec<Component>> {
                         .map(|m| base + m)
                 });
             if let Some(owner) = owner {
-                let (a, b) = (find(&mut root, base + n), find(&mut root, owner));
-                // Die kleinere Nummer gewinnt: So steht eine Gruppe mit
-                // Kupfer der Platine unter einer Nummer von ihm.
-                root[a.max(b)] = a.min(b);
+                groups_of.union(base + n, owner);
             }
         }
     }
     let mut groups: BTreeMap<usize, Component> = BTreeMap::new();
     for (i, part) in job.base.iter().enumerate() {
-        let group = find(&mut root, i);
+        let group = groups_of.find(i);
         match groups.get_mut(&group) {
             Some(merged) => {
                 merged.anchors.extend(part.anchors.iter().copied());
@@ -130,7 +120,7 @@ pub(super) fn regroup(job: &Job, without: usize) -> Option<Vec<Component>> {
         }
     }
     for (n, &j) in alive.iter().enumerate() {
-        let group = find(&mut root, base + n);
+        let group = groups_of.find(base + n);
         let merged = groups.get_mut(&group)?;
         merged.anchors.extend(job.laid[j].anchors.iter().copied());
     }

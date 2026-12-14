@@ -8,6 +8,8 @@ mod dissolve;
 mod options;
 mod pads;
 mod passes;
+#[path = "../shared/mod.rs"]
+mod shared;
 mod shove;
 mod tidy;
 mod vias;

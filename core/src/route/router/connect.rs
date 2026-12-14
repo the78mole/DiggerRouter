@@ -23,6 +23,52 @@ const BUDGET_BOARD: usize = 1_000_000;
 /// So weit um ein Hindernis bilden seine Linien Knoten der Suche.
 const LOCAL: i64 = 2_000_000;
 
+/// Ein Abschnitt eines Wegs auf einer Lage, von `begin` bis `end`.
+struct Stretch {
+    layer: usize,
+    begin: usize,
+    end: usize,
+    /// Das erste Stück gehört zu einem Anschlusspunkt mit fester
+    /// Austrittsrichtung und bleibt, wie es ist (RK-010).
+    keep_first: bool,
+    /// Dasselbe für das letzte Stück.
+    keep_last: bool,
+}
+
+/// Zerlegt den Weg in seine Abschnitte je Lage. Beim Nachziehen behält ein
+/// Anschlusspunkt mit fester Austrittsrichtung sein erstes Stück (RK-010).
+///
+/// @relation(RK-010, scope=function)
+fn stretches(path: &[(Pt, usize)], sources: &[Anchor], goals: &[Anchor]) -> Vec<Stretch> {
+    let fixed = |anchors: &[Anchor], (at, layer): (Pt, usize)| {
+        let mut here = anchors
+            .iter()
+            .filter(|a| a.at == at && a.layers & 1 << layer != 0)
+            .peekable();
+        here.peek().is_some() && here.all(|a| a.dirs != ANY)
+    };
+    let last = path.len() - 1;
+    let (keep_start, keep_end) = (fixed(sources, path[0]), fixed(goals, path[last]));
+    let mut out = Vec::new();
+    let mut begin = 0;
+    while begin <= last {
+        let layer = path[begin].1;
+        let mut end = begin;
+        while end < last && path[end + 1].1 == layer {
+            end += 1;
+        }
+        out.push(Stretch {
+            layer,
+            begin,
+            end,
+            keep_first: keep_start && begin == 0,
+            keep_last: keep_end && end == last && end > begin,
+        });
+        begin = end + 1;
+    }
+    out
+}
+
 impl Router<'_> {
     /// @relation(RK-022, RK-032, RK-012, RK-050, scope=function)
     pub(in crate::route) fn connect(
@@ -247,34 +293,17 @@ impl Router<'_> {
         sources: &[Anchor],
         goals: &[Anchor],
     ) -> Vec<(Pt, usize)> {
-        let fixed = |anchors: &[Anchor], (at, layer): (Pt, usize)| {
-            let mut here = anchors
-                .iter()
-                .filter(|a| a.at == at && a.layers & 1 << layer != 0)
-                .peekable();
-            here.peek().is_some() && here.all(|a| a.dirs != ANY)
-        };
-        let last = path.len() - 1;
-        let (keep_start, keep_end) = (fixed(sources, path[0]), fixed(goals, path[last]));
-        let costly: Vec<&Costly> = self
-            .world
-            .costly
-            .iter()
-            .filter(|zone| zone.net != params.net)
-            .collect();
+        let costly: Vec<&Costly> = self.world.foreign_zones(params.net).collect();
         let mut out: Vec<(Pt, usize)> = Vec::with_capacity(path.len());
-        let mut begin = 0;
-        while begin <= last {
-            let layer = path[begin].1;
-            let mut end = begin;
-            while end < last && path[end + 1].1 == layer {
-                end += 1;
-            }
+        for stretch in stretches(&path, sources, goals) {
+            let Stretch {
+                layer, begin, end, ..
+            } = stretch;
             let rates = tune.rate[layer];
             let directed = rates[0] != rates[2];
             // Erster und letzter Punkt, zwischen denen gekürzt werden darf.
-            let lo = begin + usize::from(keep_start && begin == 0);
-            let hi = end - usize::from(keep_end && end == last && end > begin);
+            let lo = begin + usize::from(stretch.keep_first);
+            let hi = end - usize::from(stretch.keep_last);
             if directed || lo >= hi {
                 out.extend_from_slice(&path[begin..=end]);
             } else {
@@ -309,7 +338,6 @@ impl Router<'_> {
                 }
                 out.extend_from_slice(&path[hi + 1..=end]);
             }
-            begin = end + 1;
         }
         out
     }
@@ -332,32 +360,15 @@ impl Router<'_> {
         sources: &[Anchor],
         goals: &[Anchor],
     ) -> Vec<(Pt, usize)> {
-        let fixed = |anchors: &[Anchor], (at, layer): (Pt, usize)| {
-            let mut here = anchors
-                .iter()
-                .filter(|a| a.at == at && a.layers & 1 << layer != 0)
-                .peekable();
-            here.peek().is_some() && here.all(|a| a.dirs != ANY)
-        };
-        let last = path.len() - 1;
-        let (keep_start, keep_end) = (fixed(sources, path[0]), fixed(goals, path[last]));
-        let costly: Vec<&Costly> = self
-            .world
-            .costly
-            .iter()
-            .filter(|zone| zone.net != params.net)
-            .collect();
+        let costly: Vec<&Costly> = self.world.foreign_zones(params.net).collect();
         let mut out: Vec<(Pt, usize)> = Vec::with_capacity(path.len());
-        let mut begin = 0;
-        while begin <= last {
-            let layer = path[begin].1;
-            let mut end = begin;
-            while end < last && path[end + 1].1 == layer {
-                end += 1;
-            }
-            let lo = usize::from(keep_start && begin == 0);
+        for stretch in stretches(&path, sources, goals) {
+            let Stretch {
+                layer, begin, end, ..
+            } = stretch;
+            let lo = usize::from(stretch.keep_first);
             let len = end - begin + 1;
-            let hi = len - 1 - usize::from(keep_end && end == last && end > begin);
+            let hi = len - 1 - usize::from(stretch.keep_last);
             let mut run: Vec<Pt> = path[begin..=end].iter().map(|&(at, _)| at).collect();
             if lo < hi {
                 // Kosten einer Strecke wie in der Suche, `None` für eine,
@@ -451,7 +462,6 @@ impl Router<'_> {
                 }
             }
             out.extend(run.into_iter().map(|at| (at, layer)));
-            begin = end + 1;
         }
         out
     }

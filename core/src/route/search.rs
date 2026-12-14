@@ -205,9 +205,8 @@ impl<'a> Search<'a> {
         // Um eine Fläche mit Aufschlag herum führen Linien, damit die Suche
         // auch den Weg außen herum kennt.
         let costly: Vec<&Costly> = world
-            .costly
-            .iter()
-            .filter(|zone| zone.net != params.net && zone.polygon.bbox().intersects(&window))
+            .foreign_zones(params.net)
+            .filter(|zone| zone.polygon.bbox().intersects(&window))
             .collect();
         for zone in &costly {
             let half = params.half(zone.layer);

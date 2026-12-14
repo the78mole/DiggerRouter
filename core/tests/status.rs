@@ -3,14 +3,9 @@
 use digger_core::protocol::handle;
 use serde_json::{json, Value};
 
-const MM: i64 = 1_000_000;
+mod shared;
 
-fn rect(cx: i64, cy: i64, w: i64, h: i64) -> Value {
-    json!({"outline": [
-        [cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2],
-        [cx + w / 2, cy + h / 2], [cx - w / 2, cy + h / 2]
-    ]})
-}
+use shared::{rect, track, MM};
 
 /// SMD-Pad von 1 mm x 1 mm auf einer Lage.
 fn pad(id: &str, net: &str, x: i64, y: i64, layer: &str) -> Value {
@@ -18,10 +13,6 @@ fn pad(id: &str, net: &str, x: i64, y: i64, layer: &str) -> Value {
         "id": id, "net": net, "component": "U1", "number": id, "position": [x, y],
         "shapes": [{"layer": layer, "polygons": [rect(x, y, MM, MM)]}]
     })
-}
-
-fn track(id: &str, net: &str, layer: &str, a: (i64, i64), b: (i64, i64)) -> Value {
-    json!({"id": id, "net": net, "layer": layer, "start": [a.0, a.1], "end": [b.0, b.1], "width": MM / 4})
 }
 
 fn via(id: &str, net: &str, x: i64, y: i64) -> Value {

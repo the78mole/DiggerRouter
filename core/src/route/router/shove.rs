@@ -217,13 +217,7 @@ impl Router<'_> {
     ) {
         for (name, items) in guests {
             let swept = sweep_net(self.board, &items, &name, &mut self.result);
-            let vias: Vec<(Pt, Pt)> = swept.cleared_vias.iter().map(|&at| (at, at)).collect();
-            for plane in &mut self.planes {
-                for &(a, b) in &swept.cleared {
-                    plane.remove_within(a, b);
-                }
-                plane.remove_all(&vias);
-            }
+            self.forget(&swept);
         }
     }
 
@@ -332,32 +326,9 @@ impl Router<'_> {
         let Some((path, reached, hit)) = self.ghost_path(job, source, ghost) else {
             return false;
         };
-        let mut kill: Vec<usize> = Vec::new();
-        for unit in hit {
-            for unit in self.chain(unit as usize) {
-                if !kill.contains(&unit) {
-                    kill.push(unit);
-                }
-            }
-        }
-        let mut nets: Vec<u32> = kill
-            .iter()
-            .map(|&unit| self.world.units[unit].net)
-            .collect();
-        nets.sort_unstable();
-        nets.dedup();
+        let (kill, nets) = self.in_the_way(&hit);
         let before: Vec<Vec<Component>> = nets.iter().map(|&net| self.parts_of(net)).collect();
-        let mark = self.taken.len();
-        for &unit in &kill {
-            self.world.take(unit);
-            self.taken.push(unit);
-            let pieces = std::mem::take(&mut self.world.units[unit].pieces);
-            for plane in &mut self.planes {
-                plane.remove_all(&pieces);
-            }
-            self.world.units[unit].pieces = pieces;
-        }
-        self.take_loose(&nets, mark);
+        self.take_out(&kill, &nets);
         self.commit(job, source, &path, reached);
         for (&net, before) in nets.iter().zip(&before) {
             self.moved.insert(net);
@@ -400,6 +371,42 @@ impl Router<'_> {
             }
         }
         true
+    }
+
+    /// Was weichen muss, wenn ein Weg die Stücke `hit` trifft: die Einheiten
+    /// samt allem, was an ihnen hängt, und ihre Netze.
+    pub(in crate::route) fn in_the_way(&self, hit: &[u32]) -> (Vec<usize>, Vec<u32>) {
+        let mut kill: Vec<usize> = Vec::new();
+        for &unit in hit {
+            for unit in self.chain(unit as usize) {
+                if !kill.contains(&unit) {
+                    kill.push(unit);
+                }
+            }
+        }
+        let mut nets: Vec<u32> = kill
+            .iter()
+            .map(|&unit| self.world.units[unit].net)
+            .collect();
+        nets.sort_unstable();
+        nets.dedup();
+        (kill, nets)
+    }
+
+    /// Nimmt die Einheiten `kill` der Netze `nets` aus der Welt und aus den
+    /// Flächen, samt dem, was danach lose endet.
+    pub(in crate::route) fn take_out(&mut self, kill: &[usize], nets: &[u32]) {
+        let mark = self.taken.len();
+        for &unit in kill {
+            self.world.take(unit);
+            self.taken.push(unit);
+            let pieces = std::mem::take(&mut self.world.units[unit].pieces);
+            for plane in &mut self.planes {
+                plane.remove_all(&pieces);
+            }
+            self.world.units[unit].pieces = pieces;
+        }
+        self.take_loose(nets, mark);
     }
 
     /// Nimmt die Leiterbahnen der Platine mit heraus, die an dem Gewichenen

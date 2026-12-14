@@ -4,18 +4,11 @@
 use digger_core::protocol::handle;
 use serde_json::{json, Value};
 
-pub const MM: i64 = 1_000_000;
+pub use crate::shared::{rect, track, MM, WIDTH};
+
 pub const CLEARANCE: i64 = 200_000;
-pub const WIDTH: i64 = 250_000;
 pub const VIA: i64 = 600_000;
 pub const EDGE: i64 = 300_000;
-
-pub fn rect(cx: i64, cy: i64, w: i64, h: i64) -> Value {
-    json!({"outline": [
-        [cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2],
-        [cx + w / 2, cy + h / 2], [cx - w / 2, cy + h / 2]
-    ]})
-}
 
 /// SMD-Pad von 1 mm x 1 mm. Die ID ist `<Bauteil>.<Pin>`.
 pub fn pad(id: &str, net: &str, x: i64, y: i64, layer: &str) -> Value {
@@ -40,10 +33,6 @@ pub fn tht(id: &str, net: &str, x: i64, y: i64) -> Value {
     })
 }
 
-pub fn track(id: &str, net: &str, layer: &str, a: (i64, i64), b: (i64, i64)) -> Value {
-    json!({"id": id, "net": net, "layer": layer, "start": [a.0, a.1], "end": [b.0, b.1], "width": WIDTH})
-}
-
 pub fn board(layers: &[&str], pads: Vec<Value>, tracks: Vec<Value>) -> Value {
     json!({
         "layers": layers.iter().map(|l| json!({"name": l})).collect::<Vec<_>>(),
@@ -59,6 +48,30 @@ pub fn board(layers: &[&str], pads: Vec<Value>, tracks: Vec<Value>) -> Value {
         "pads": pads,
         "tracks": tracks,
     })
+}
+
+/// Eine Platine von 20 mm x 12 mm, die eine fremde Leiterbahn des Netzes B
+/// auf F.Cu bei x = 5 mm von Rand zu Rand teilt.
+pub fn walled(layers: &[&str], pads: Vec<Value>) -> Value {
+    let wall = track("t1", "B", "F.Cu", (5 * MM, -6 * MM), (5 * MM, 6 * MM));
+    let mut b = board(layers, pads, vec![wall]);
+    b["outline"] = json!([{"points": [[-5 * MM, -6 * MM], [15 * MM, -6 * MM], [15 * MM, 6 * MM],
+                                      [-5 * MM, 6 * MM], [-5 * MM, -6 * MM]], "width": 0}]);
+    b
+}
+
+/// Zwei Stiftleisten mit je sechs Pins, die Netze A und B im Wechsel. Die
+/// zweite Leiste ist gespiegelt, die Verbindungen kreuzen sich also.
+pub fn crossed_headers() -> Vec<Value> {
+    (0..6)
+        .flat_map(|i| {
+            let net = if i % 2 == 0 { "A" } else { "B" };
+            [
+                tht(&format!("J1.{i}"), net, i * 2_540_000, 0),
+                tht(&format!("J2.{i}"), net, (5 - i) * 2_540_000, 12 * MM),
+            ]
+        })
+        .collect()
 }
 
 pub fn route(board: &Value, nets: &[&str]) -> Value {

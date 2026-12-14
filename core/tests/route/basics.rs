@@ -2,8 +2,8 @@
 //! Meldungen.
 
 use super::common::{
-    assert_clear, board, connected_after, length, pad, pad_ring, point, point_segment, rect, route,
-    segment_ring, tht, track, CLEARANCE, MM, VIA, WIDTH,
+    assert_clear, board, connected_after, crossed_headers, length, pad, pad_ring, point,
+    point_segment, rect, route, segment_ring, tht, track, walled, CLEARANCE, MM, VIA, WIDTH,
 };
 use digger_core::protocol::handle;
 use serde_json::{json, Value};
@@ -112,22 +112,13 @@ fn layer_change_uses_a_via_outside_the_pads() {
 #[test]
 fn via_crosses_a_foreign_track() {
     // Eine fremde Leiterbahn teilt die Platine. Nur ein Lagenwechsel hilft.
-    let mut b = board(
+    let b = walled(
         &["F.Cu", "B.Cu"],
         vec![
             pad("R1.1", "A", 0, 0, "F.Cu"),
             pad("R2.1", "A", 10 * MM, 0, "F.Cu"),
         ],
-        vec![track(
-            "t1",
-            "B",
-            "F.Cu",
-            (5 * MM, -6 * MM),
-            (5 * MM, 6 * MM),
-        )],
     );
-    b["outline"] = json!([{"points": [[-5 * MM, -6 * MM], [15 * MM, -6 * MM], [15 * MM, 6 * MM],
-                                      [-5 * MM, 6 * MM], [-5 * MM, -6 * MM]], "width": 0}]);
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], true, "{result}");
     assert_eq!(result["vias"].as_array().unwrap().len(), 2);
@@ -139,22 +130,13 @@ fn via_crosses_a_foreign_track() {
 #[test]
 fn blocked_net_reports_the_open_connection() {
     // Wie oben, aber mit nur einer Lage: kein Weg.
-    let mut b = board(
+    let b = walled(
         &["F.Cu"],
         vec![
             pad("R1.1", "A", 0, 0, "F.Cu"),
             pad("R2.2", "A", 10 * MM, 0, "F.Cu"),
         ],
-        vec![track(
-            "t1",
-            "B",
-            "F.Cu",
-            (5 * MM, -6 * MM),
-            (5 * MM, 6 * MM),
-        )],
     );
-    b["outline"] = json!([{"points": [[-5 * MM, -6 * MM], [15 * MM, -6 * MM], [15 * MM, 6 * MM],
-                                      [-5 * MM, 6 * MM], [-5 * MM, -6 * MM]], "width": 0}]);
     let result = route(&b, &["A"]);
     let report = &result["nets"][0];
     assert_eq!(report["complete"], false);
@@ -171,23 +153,14 @@ fn blocked_net_reports_the_open_connection() {
 #[test]
 fn partial_net_keeps_the_routed_part() {
     // RTE-006: Drei Pads, das dritte ist abgeschnitten.
-    let mut b = board(
+    let b = walled(
         &["F.Cu"],
         vec![
             pad("R1.1", "A", 0, 0, "F.Cu"),
             pad("R2.1", "A", 3 * MM, 0, "F.Cu"),
             pad("R3.1", "A", 10 * MM, 0, "F.Cu"),
         ],
-        vec![track(
-            "t1",
-            "B",
-            "F.Cu",
-            (5 * MM, -6 * MM),
-            (5 * MM, 6 * MM),
-        )],
     );
-    b["outline"] = json!([{"points": [[-5 * MM, -6 * MM], [15 * MM, -6 * MM], [15 * MM, 6 * MM],
-                                      [-5 * MM, 6 * MM], [-5 * MM, -6 * MM]], "width": 0}]);
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], false);
     assert_eq!(result["tracks"].as_array().unwrap().len(), 1);
@@ -429,22 +402,13 @@ fn pad_with_copper_beside_its_origin_is_reached_in_the_copper() {
 /// @relation(RK-072, scope=function)
 #[test]
 fn blocked_search_is_not_a_search_limit() {
-    let mut b = board(
+    let b = walled(
         &["F.Cu"],
         vec![
             pad("R1.1", "A", 0, 0, "F.Cu"),
             pad("R2.2", "A", 10 * MM, 0, "F.Cu"),
         ],
-        vec![track(
-            "t1",
-            "B",
-            "F.Cu",
-            (5 * MM, -6 * MM),
-            (5 * MM, 6 * MM),
-        )],
     );
-    b["outline"] = json!([{"points": [[-5 * MM, -6 * MM], [15 * MM, -6 * MM], [15 * MM, 6 * MM],
-                                      [-5 * MM, 6 * MM], [-5 * MM, -6 * MM]], "width": 0}]);
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], false);
     assert_eq!(result["nets"][0]["search_limit"], false);
@@ -453,16 +417,7 @@ fn blocked_search_is_not_a_search_limit() {
 /// @relation(RK-075, scope=function)
 #[test]
 fn result_is_reproducible() {
-    let pads = (0..6)
-        .flat_map(|i| {
-            let net = if i % 2 == 0 { "A" } else { "B" };
-            [
-                tht(&format!("J1.{i}"), net, i * 2_540_000, 0),
-                tht(&format!("J2.{i}"), net, (5 - i) * 2_540_000, 12 * MM),
-            ]
-        })
-        .collect();
-    let b = board(&["F.Cu", "B.Cu"], pads, vec![]);
+    let b = board(&["F.Cu", "B.Cu"], crossed_headers(), vec![]);
     let first = route(&b, &["A", "B"]);
     let second = route(&b, &["A", "B"]);
     assert_eq!(first, second);
@@ -540,22 +495,13 @@ fn track_through_a_foreign_zone_is_reported() {
 fn track_width_follows_the_layer() {
     // RK-040: Die Netzklasse gibt für B.Cu eine andere Breite vor. Eine
     // fremde Leiterbahn zwingt den Weg auf die andere Lage.
-    let mut b = board(
+    let mut b = walled(
         &["F.Cu", "B.Cu"],
         vec![
             pad("R1.1", "A", 0, 0, "F.Cu"),
             pad("R2.1", "A", 10 * MM, 0, "F.Cu"),
         ],
-        vec![track(
-            "t1",
-            "B",
-            "F.Cu",
-            (5 * MM, -6 * MM),
-            (5 * MM, 6 * MM),
-        )],
     );
-    b["outline"] = json!([{"points": [[-5 * MM, -6 * MM], [15 * MM, -6 * MM], [15 * MM, 6 * MM],
-                                      [-5 * MM, 6 * MM], [-5 * MM, -6 * MM]], "width": 0}]);
     b["classes"][0]["layer_widths"] = json!({"B.Cu": 600_000});
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], true, "{result}");

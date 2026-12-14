@@ -1,8 +1,8 @@
 //! Mehrere Netze, Durchgänge und Abbruch.
 
 use super::common::{
-    assert_clear, board, connected_after, pad, rect, route, route_with, three_nets, tht, track,
-    CLEARANCE, EDGE, MM, VIA, WIDTH,
+    assert_clear, board, connected_after, crossed_headers, pad, rect, route, route_with,
+    three_nets, track, walled, CLEARANCE, EDGE, MM, VIA, WIDTH,
 };
 use serde_json::{json, Value};
 
@@ -451,16 +451,7 @@ fn violations_of_the_board_are_reported_and_not_increased() {
 #[test]
 fn input_order_does_not_change_the_result() {
     // RK-075: KiCad darf die Netze in anderer Reihenfolge liefern.
-    let pads = (0..6)
-        .flat_map(|i| {
-            let net = if i % 2 == 0 { "A" } else { "B" };
-            [
-                tht(&format!("J1.{i}"), net, i * 2_540_000, 0),
-                tht(&format!("J2.{i}"), net, (5 - i) * 2_540_000, 12 * MM),
-            ]
-        })
-        .collect();
-    let b = board(&["F.Cu", "B.Cu"], pads, vec![]);
+    let b = board(&["F.Cu", "B.Cu"], crossed_headers(), vec![]);
     let forward = route(&b, &["A", "B"]);
     let backward = route(&b, &["B", "A"]);
     assert_eq!(forward["tracks"], backward["tracks"]);
@@ -470,7 +461,7 @@ fn input_order_does_not_change_the_result() {
 /// Ein Netz ohne Weg (Leiterbahn quer über die einlagige Platine) und eines
 /// mit Weg.
 fn blocked_and_free() -> Value {
-    let mut b = board(
+    walled(
         &["F.Cu"],
         vec![
             pad("R1.1", "A", 0, 0, "F.Cu"),
@@ -478,17 +469,7 @@ fn blocked_and_free() -> Value {
             pad("R3.1", "P", 0, 3 * MM, "F.Cu"),
             pad("R3.2", "P", 3 * MM, 3 * MM, "F.Cu"),
         ],
-        vec![track(
-            "t1",
-            "B",
-            "F.Cu",
-            (5 * MM, -6 * MM),
-            (5 * MM, 6 * MM),
-        )],
-    );
-    b["outline"] = json!([{"points": [[-5 * MM, -6 * MM], [15 * MM, -6 * MM], [15 * MM, 6 * MM],
-                                      [-5 * MM, 6 * MM], [-5 * MM, -6 * MM]], "width": 0}]);
-    b
+    )
 }
 
 /// @relation(RK-050, RK-073, scope=function)
