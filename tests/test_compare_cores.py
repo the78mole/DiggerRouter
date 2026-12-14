@@ -135,3 +135,52 @@ def test_aufruf_mit_fertigen_kernen(tmp_path, capsys):
     out = capsys.readouterr().out
     assert f"UNTERSCHIED: {hit}" in out and "1 von 2 Antworten gleich." in out
     assert compare_cores.main(["--old", str(echo), "--new", str(echo), "--no-tests"]) == 2
+
+
+def test_nur_cargo_und_git_werden_gestartet(tmp_path, monkeypatch):
+    """@relation(ARCH-014, scope=function)"""
+    assert compare_cores.PROGRAMS == ("cargo", "git")
+    with pytest.raises(ValueError):
+        compare_cores.program("sh")
+    with pytest.raises(ValueError):
+        compare_cores.run("rm", ["-rf", str(tmp_path)], tmp_path)
+    # Der Pfad kommt einmal aus PATH und ist dann fest und vollständig.
+    fake_core(tmp_path / "git", "cat\n")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert compare_cores.program("git") == str(tmp_path / "git")
+    # Eine Verknüpfung bleibt stehen: cargo ist oft eine auf rustup.
+    (tmp_path / "cargo").symlink_to(tmp_path / "git")
+    assert compare_cores.program("cargo") == str(tmp_path / "cargo")
+    (tmp_path / "cargo").unlink()
+    with pytest.raises(SystemExit, match="cargo ist nicht installiert"):
+        compare_cores.program("cargo")
+
+
+@pytest.mark.parametrize("ref", ["", "-h", "--upload-pack=touch x", "--output=x", "gibt-es-nicht", "HEAD:README.md"])
+def test_stand_fuer_base_muss_ein_commit_sein(ref):
+    """@relation(ARCH-014, scope=function)"""
+    with pytest.raises(SystemExit, match="kein Stand in git"):
+        compare_cores.resolve_commit(ref)
+    if ref:
+        with pytest.raises(SystemExit, match="kein Stand in git"):
+            compare_cores.main([f"--base={ref}", "--no-tests"])
+
+
+def test_stand_fuer_base_wird_zur_id_des_commits():
+    """@relation(ARCH-014, scope=function)"""
+    commit = compare_cores.resolve_commit("HEAD")
+    assert compare_cores.COMMIT_ID.fullmatch(commit)
+    assert compare_cores.resolve_commit(commit) == commit
+
+
+def test_fertiger_kern_muss_eine_ausfuehrbare_datei_sein(tmp_path):
+    """@relation(ARCH-014, scope=function)"""
+    core = fake_core(tmp_path / "a", "cat\n")
+    assert compare_cores.core_path(Path(os.path.relpath(core))) == core.resolve()
+    plain = tmp_path / "text"
+    plain.write_text("kein Programm", encoding="utf-8")
+    for wrong in (tmp_path / "fehlt", tmp_path, plain):
+        with pytest.raises(SystemExit, match="kein ausführbarer Kern"):
+            compare_cores.core_path(wrong)
+    with pytest.raises(SystemExit, match="kein ausführbarer Kern"):
+        compare_cores.main(["--old", str(plain), "--new", str(core), "--no-tests"])

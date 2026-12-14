@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -55,34 +56,83 @@ sys.path.insert(0, str(ROOT / "plugin"))
 #: (``core/tests/shared/mod.rs``).
 RECORD_ENV = "DIGGER_RECORD_REQUESTS"
 WORK = ROOT / "target" / "compare"
+COMMIT_ID = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
 
 
 def executable_name() -> str:
     return "digger-core.exe" if os.name == "nt" else "digger-core"
 
 
-def run(command: list[str], cwd: Path, env: dict | None = None) -> None:
-    print("$", " ".join(command), flush=True)
-    subprocess.run(command, cwd=cwd, env=env, check=True)
+#: Die einzigen Programme, die das Skript neben den Kernen startet.
+PROGRAMS = ("cargo", "git")
+
+
+def program(name: str) -> str:
+    """Der volle Pfad eines der erlaubten Programme.
+
+    Der Pfad wird einmal aus ``PATH`` aufgelöst und danach fest verwendet.
+    """
+    if name not in PROGRAMS:
+        raise ValueError(f"{name} gehört nicht zu den erlaubten Programmen")
+    path = shutil.which(name)
+    if path is None:
+        raise SystemExit(f"{name} ist nicht installiert oder nicht im PATH.")
+    # Verknüpfungen bleiben stehen: cargo ist oft eine auf rustup, das am
+    # Namen erkennt, als was es gerufen wurde.
+    return os.path.abspath(path)
+
+
+def run(name: str, arguments: list[str], cwd: Path, env: dict | None = None) -> None:
+    """Startet eines der erlaubten Programme ohne Shell, mit einzelnen Argumenten."""
+    command = [program(name), *arguments]
+    print("$", name, " ".join(arguments), flush=True)
+    subprocess.run(command, cwd=cwd, env=env, check=True, shell=False)
+
+
+def resolve_commit(ref: str) -> str:
+    """Der Commit hinter ``ref`` als volle ID.
+
+    Nur diese ID geht an die weiteren Aufrufe von git: Ein Wert, der wie eine
+    Option aussieht oder keinen Commit nennt, kommt nicht durch.
+    """
+    if not ref or ref.startswith("-"):
+        raise SystemExit(f"{ref!r} ist kein Stand in git.")
+    result = subprocess.run(
+        [program("git"), "rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}"],
+        cwd=ROOT, capture_output=True, text=True, check=False, shell=False,
+    )
+    commit = result.stdout.strip()
+    if result.returncode != 0 or not COMMIT_ID.fullmatch(commit):
+        raise SystemExit(f"{ref!r} ist kein Stand in git.")
+    return commit
+
+
+def core_path(path: Path) -> Path:
+    """Der volle Pfad eines fertigen Kerns. Er muss eine ausführbare Datei sein."""
+    full = path.resolve()
+    if not full.is_file() or not os.access(full, os.X_OK):
+        raise SystemExit(f"{path} ist kein ausführbarer Kern.")
+    return full
 
 
 def build_core(source: Path, target: Path) -> Path:
     """Baut den Kern aus ``source`` in den Ordner ``target``."""
-    run(["cargo", "build", "--release", "--locked", "--target-dir", str(target)], source)
-    return target / "release" / executable_name()
+    run("cargo", ["build", "--release", "--locked", "--target-dir", str(target)], source)
+    return core_path(target / "release" / executable_name())
 
 
 def build_base(ref: str) -> Path:
     """Baut den Kern des Standes ``ref`` in einem eigenen Arbeitsbaum."""
+    commit = resolve_commit(ref)
     tree = WORK / "base"
     if tree.exists():
-        run(["git", "worktree", "remove", "--force", str(tree)], ROOT)
+        run("git", ["worktree", "remove", "--force", "--", str(tree)], ROOT)
     WORK.mkdir(parents=True, exist_ok=True)
-    run(["git", "worktree", "add", "--detach", str(tree), ref], ROOT)
+    run("git", ["worktree", "add", "--detach", "--", str(tree), commit], ROOT)
     try:
         return build_core(tree, WORK / "base-target")
     finally:
-        run(["git", "worktree", "remove", "--force", str(tree)], ROOT)
+        run("git", ["worktree", "remove", "--force", "--", str(tree)], ROOT)
 
 
 def record_requests(folder: Path) -> None:
@@ -90,8 +140,8 @@ def record_requests(folder: Path) -> None:
     if folder.exists():
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
-    command = ["cargo", "test", "--locked", "--test", "route", "--test", "status"]
-    run(command, ROOT, {**os.environ, RECORD_ENV: str(folder)})
+    arguments = ["test", "--locked", "--test", "route", "--test", "status"]
+    run("cargo", arguments, ROOT, {**os.environ, RECORD_ENV: str(folder)})
 
 
 def save_board(path: Path, options: dict) -> int:
@@ -121,7 +171,7 @@ def answer(core: Path, request: Path, timeout: float | None) -> bytes | None:
     try:
         with request.open("rb") as stream:
             result = subprocess.run(
-                [str(core), "run"], stdin=stream, capture_output=True, timeout=timeout, check=False
+                [str(core), "run"], stdin=stream, capture_output=True, timeout=timeout, check=False, shell=False
             )
     except subprocess.TimeoutExpired:
         return None
@@ -182,8 +232,8 @@ def main(argv: list[str] | None = None) -> int:
     if bool(args.base) == bool(args.old):
         parser.error("genau eines von --base und --old angeben")
 
-    old = args.old or build_base(args.base)
-    new = args.new or build_core(ROOT, ROOT / "target")
+    old = core_path(args.old) if args.old else build_base(args.base)
+    new = core_path(args.new) if args.new else build_core(ROOT, ROOT / "target")
     folders = list(args.requests)
     if not args.no_tests:
         record_requests(WORK / "requests")
