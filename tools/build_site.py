@@ -44,6 +44,7 @@ from defusedxml import ElementTree
 ROOT = Path(__file__).resolve().parent.parent
 REPO_URL = "https://github.com/the78mole/DiggerRouter"
 PCM_URL = "https://the78mole.github.io/DiggerRouter/pcm/repository.json"
+LOGO = Path("docs") / "logo.png"
 
 #: Reihenfolge der Status vom Ziel her. Sie bestimmt Balken und Legende.
 STATUS_ORDER = ("Verifiziert", "Umgesetzt", "Abgestimmt", "Vorschlag")
@@ -297,6 +298,9 @@ body {
 }
 main { max-width: 1120px; margin: 0 auto; padding: 40px 24px 56px; }
 header h1 { margin: 0; font-size: 32px; line-height: 1.2; }
+header { display: flow-root; }
+header .logo { float: right; width: 160px; height: 160px; margin: 0 0 16px 24px; }
+@media (max-width: 600px) { header .logo { float: none; display: block; margin: 0 0 16px; } }
 header p { margin: 8px 0 0; color: var(--text-secondary); max-width: 70ch; }
 a { color: var(--link); }
 .tiles {
@@ -499,8 +503,9 @@ def landing_page(metrics: dict, has: dict) -> str:
             "Plugin und Werkzeuge",
         ),
     ]
+    logo = '<img class="logo" src="logo.png" alt="Logo von DiggerRouter">\n' if has.get("logo") else ""
     body = f"""<header>
-<h1>DiggerRouter</h1>
+{logo}<h1>DiggerRouter</h1>
 <p>Plugin für KiCad, das Leiterbahnen direkt im PCB-Editor routet. Diese Seite zeigt
 den Stand von <code>main</code>. Jede Kachel führt zu den Einzelheiten.</p>
 </header>
@@ -655,7 +660,10 @@ def build(args: argparse.Namespace) -> dict:
     has = {
         "rust_html": copy_tree(args.rust_coverage_html, out / "coverage" / "rust"),
         "python_html": copy_tree(args.python_coverage_html, out / "coverage" / "python"),
+        "logo": (args.root / LOGO).is_file(),
     }
+    if has["logo"]:
+        shutil.copyfile(args.root / LOGO, out / "logo.png")
     metrics = {
         "version": args.version,
         "commit": args.commit,

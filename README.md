@@ -1,5 +1,7 @@
 # DiggerRouter
 
+<img src="docs/logo.png" alt="Logo von DiggerRouter" width="280" align="right">
+
 [![Build](https://github.com/the78mole/DiggerRouter/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/the78mole/DiggerRouter/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/the78mole/DiggerRouter?label=release)](https://github.com/the78mole/DiggerRouter/releases/latest)
 [![GitHub Pages](https://img.shields.io/github/deployments/the78mole/DiggerRouter/github-pages?label=pages)](https://the78mole.github.io/DiggerRouter/)
@@ -81,6 +83,7 @@ Drei Dinge sind anders:
 | [`plugin`](plugin) | Python-Plugin für die IPC-API, wird im Paket zu `plugins/` |
 | [`core`](core) | Routing-Kern in Rust, das Programm `digger-core` |
 | [`pcm`](pcm) | Metadaten und Icon für den Plugin-Manager |
+| [`docs/logo.png`](docs/logo.png) | Logo, daraus sind `pcm/resources/icon.png` und `plugin/icons/icon-*.png` ausgeschnitten |
 | [`tools/build_pcm.py`](tools/build_pcm.py) | Baut Paket, `packages.json` und `repository.json` |
 | [`tools/compare_connectivity.py`](tools/compare_connectivity.py) | Vergleicht den Routing-Stand des Kerns mit einer laufenden KiCad-Instanz |
 | [`tests`](tests) | Tests für Paketierung, Auslesen der Platine, Aufruf des Kerns und Signalliste |
