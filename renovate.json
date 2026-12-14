@@ -4,8 +4,10 @@
       "config:recommended",
       "helpers:pinGitHubActionDigests"
   ],
-  "dependencyDashboard": true,
-  "dependencyDashboardTitle": "📦 Dependency Dashboard",
+  "dependencyDashboard": {
+    "enabled": true,
+    "title": "📦 Dependency Dashboard"
+  },
   "packageRules": [
     {
       "matchUpdateTypes": [
