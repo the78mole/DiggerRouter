@@ -99,31 +99,8 @@ impl Router<'_> {
         let Some((path, reached, hit)) = found else {
             return false;
         };
-        let mut kill: Vec<usize> = Vec::new();
-        for unit in hit {
-            for unit in self.chain(unit as usize) {
-                if !kill.contains(&unit) {
-                    kill.push(unit);
-                }
-            }
-        }
-        let mut nets: Vec<u32> = kill
-            .iter()
-            .map(|&unit| self.world.units[unit].net)
-            .collect();
-        nets.sort_unstable();
-        nets.dedup();
-        let mark = self.taken.len();
-        for &unit in &kill {
-            self.world.take(unit);
-            self.taken.push(unit);
-            let pieces = std::mem::take(&mut self.world.units[unit].pieces);
-            for plane in &mut self.planes {
-                plane.remove_all(&pieces);
-            }
-            self.world.units[unit].pieces = pieces;
-        }
-        self.take_loose(&nets, mark);
+        let (kill, nets) = self.in_the_way(&hit);
+        self.take_out(&kill, &nets);
         self.commit(job, source, &path, reached);
         let own = job.params.net;
         for net in nets {

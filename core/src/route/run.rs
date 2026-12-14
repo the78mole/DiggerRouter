@@ -77,14 +77,7 @@ pub(super) fn route_once<'a>(
     stages: &[Box<dyn Stage>],
 ) -> Result<RouteResult, ModelError> {
     connectivity::check_layers(board)?;
-    let layers = Layers {
-        index: board
-            .layers
-            .iter()
-            .enumerate()
-            .map(|(i, l)| (l.name.as_str(), i))
-            .collect(),
-    };
+    let layers = Layers::of(board);
     // Das Zeitlimit gilt für den ganzen Lauf, auch für die Vorbereitung.
     let deadline = options
         .time_limit_ms

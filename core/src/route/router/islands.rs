@@ -3,7 +3,7 @@
 //!
 //! @relation(RK-034, scope=file)
 
-use super::Router;
+use super::{board_track, board_via, Router};
 use crate::connectivity::{self, NetCopper, Source};
 use crate::geom::{BBox, Pt};
 use crate::model::Board;
@@ -109,6 +109,22 @@ impl Router<'_> {
         }
     }
 
+    /// Die Inseln des Netzes, die auf der Lage den Punkt `at` enthalten.
+    fn own_planes_at(
+        &mut self,
+        net: u32,
+        at: Pt,
+        layer: usize,
+    ) -> impl Iterator<Item = &mut Plane> + '_ {
+        self.planes
+            .iter_mut()
+            .zip(&self.plane_rules)
+            .filter(move |(plane, rule)| {
+                rule.0 == net && plane.layer == layer && plane.polygon.contains(at)
+            })
+            .map(|(plane, _)| plane)
+    }
+
     /// Die Insel des eigenen Netzes, in der der Weg endet, wenn schon
     /// gelegtes Kupfer diese Stelle vom Rest der Insel trennt: Lage und
     /// umschließendes Rechteck.
@@ -129,14 +145,9 @@ impl Router<'_> {
             if copper {
                 continue;
             }
-            let r = params.width(layer) / 2;
-            for i in 0..self.planes.len() {
-                let plane = &mut self.planes[i];
-                if self.plane_rules[i].0 == params.net
-                    && plane.layer == layer
-                    && plane.polygon.contains(at)
-                    && plane.isolated(BBox { min: at, max: at }.expanded(r))
-                {
+            let spot = BBox { min: at, max: at }.expanded(params.width(layer) / 2);
+            for plane in self.own_planes_at(params.net, at, layer) {
+                if plane.isolated(spot) {
                     return Some((layer, plane.polygon.bbox()));
                 }
             }
@@ -183,15 +194,9 @@ impl Router<'_> {
         pads: &[usize],
     ) {
         for &(at, layer) in path.first().into_iter().chain(path.last()) {
-            let r = params.width(layer) / 2;
-            for i in 0..self.planes.len() {
-                let plane = &mut self.planes[i];
-                if self.plane_rules[i].0 == params.net
-                    && plane.layer == layer
-                    && plane.polygon.contains(at)
-                {
-                    plane.attach(pads, BBox { min: at, max: at }.expanded(r));
-                }
+            let spot = BBox { min: at, max: at }.expanded(params.width(layer) / 2);
+            for plane in self.own_planes_at(params.net, at, layer) {
+                plane.attach(pads, spot);
             }
         }
     }
@@ -302,28 +307,12 @@ impl Router<'_> {
         let mut mini = self.remaining(Some(net), false);
         for (i, track) in self.result.tracks.iter().enumerate() {
             if &track.net == name {
-                mini.tracks.push(crate::model::Track {
-                    id: format!("new-track-{i}"),
-                    net: track.net.clone(),
-                    layer: track.layer.clone(),
-                    start: track.start,
-                    end: track.end,
-                    width: track.width,
-                    ..Default::default()
-                });
+                mini.tracks.push(board_track(i, track));
             }
         }
         for (i, via) in self.result.vias.iter().enumerate() {
             if &via.net == name {
-                mini.vias.push(crate::model::Via {
-                    id: format!("new-via-{i}"),
-                    net: via.net.clone(),
-                    position: via.position,
-                    diameter: via.diameter,
-                    drill: via.drill,
-                    layers: via.layers.clone(),
-                    locked: false,
-                });
+                mini.vias.push(board_via(i, via));
             }
         }
         let Some(items) = connectivity::collect(&mini)

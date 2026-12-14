@@ -8,8 +8,7 @@ use super::router::Router;
 use super::sweep::split_at_short_branches;
 use super::world::Origin;
 use super::EXIT_BASE;
-use crate::connectivity::{self, ModelError};
-use crate::geom::Polygon;
+use crate::connectivity::{self, build_polygons, ModelError};
 use crate::model::Board;
 use std::collections::BTreeSet;
 
@@ -242,10 +241,7 @@ impl Stage for Passes {
                     net: &jobs[i].name,
                     index: index + 1,
                     count: order.len(),
-                    complete: jobs
-                        .iter()
-                        .filter(|job| !job.excluded && job.complete())
-                        .count(),
+                    complete: completed(jobs),
                     total: *total,
                     optimizing: false,
                 });
@@ -305,10 +301,7 @@ impl Stage for Optimize {
                     net: &jobs[i].name,
                     index,
                     count,
-                    complete: jobs
-                        .iter()
-                        .filter(|job| !job.excluded && job.complete())
-                        .count(),
+                    complete: completed(jobs),
                     total: *total,
                     optimizing: true,
                 });
@@ -467,6 +460,13 @@ impl Stage for ZoneCheck {
     }
 }
 
+/// Zahl der fertig verbundenen Netze, die der Lauf routet.
+fn completed(jobs: &[Job]) -> usize {
+    jobs.iter()
+        .filter(|job| !job.excluded && job.complete())
+        .count()
+}
+
 fn crossed_zones(board: &Board, result: &RouteResult) -> Vec<String> {
     let mut crossed = std::collections::BTreeSet::new();
     for zone in &board.zones {
@@ -474,15 +474,7 @@ fn crossed_zones(board: &Board, result: &RouteResult) -> Vec<String> {
             continue;
         }
         let hit = zone.fills.iter().any(|fill| {
-            let islands: Vec<Polygon> = fill
-                .polygons
-                .iter()
-                .filter_map(|p| {
-                    let mut rings = vec![p.outline.clone()];
-                    rings.extend(p.holes.iter().cloned());
-                    Polygon::new(&rings)
-                })
-                .collect();
+            let islands = build_polygons(&fill.polygons);
             let tracks = result
                 .tracks
                 .iter()

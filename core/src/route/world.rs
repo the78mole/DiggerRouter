@@ -436,30 +436,48 @@ impl World {
         })
     }
 
+    /// Die Inseln fremder Kupferflächen mit Aufschlag, aus Sicht des Netzes.
+    pub(super) fn foreign_zones(&self, net: u32) -> impl Iterator<Item = &Costly> + '_ {
+        self.costly.iter().filter(move |zone| zone.net != net)
+    }
+
+    /// Trifft `hits` eines der Hindernisse im Rechteck `bbox` auf den Lagen
+    /// `layers`? Kupfer, das dem Netz gerade weicht, zählt nicht.
+    fn any_obstacle(
+        &self,
+        p: &Params,
+        bbox: BBox,
+        layers: u32,
+        mut hits: impl FnMut(&Obstacle) -> bool,
+    ) -> bool {
+        for cell in self.cells(bbox) {
+            for &id in cell {
+                let obstacle = &self.obstacles[id as usize];
+                // Herausgenommenes Kupfer liegt auf keiner Lage mehr.
+                if obstacle.layers & layers == 0 {
+                    continue;
+                }
+                if self.ghost.is_some() && self.soft(self.unit_of[id as usize], p) {
+                    continue;
+                }
+                if hits(obstacle) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     pub(super) fn track_blocked(&self, p: &Params, layer: usize, a: Pt, b: Pt) -> bool {
         let n = (b.x - a.x).abs().max((b.y - a.y).abs());
         let (dx, dy) = ((b.x - a.x).signum(), (b.y - a.y).signum());
         let rate = [dx, dy, dx + dy, dx - dy];
         let c = coords(a);
         let bbox = BBox::of_points([a, b]).expect("zwei Punkte");
-        let bit = 1u32 << layer;
-        for cell in self.cells(bbox) {
-            for &id in cell {
-                let obstacle = &self.obstacles[id as usize];
-                if obstacle.layers & bit == 0 {
-                    continue;
-                }
-                if self.ghost.is_some() && self.soft(self.unit_of[id as usize], p) {
-                    continue;
-                }
-                if let Some(d) = self.track_reach(obstacle, p, layer) {
-                    if obstacle.oct.inflated(d).hit_by(c, rate, n) {
-                        return true;
-                    }
-                }
-            }
-        }
-        false
+        self.any_obstacle(p, bbox, 1u32 << layer, |obstacle| {
+            self.track_reach(obstacle, p, layer)
+                .is_some_and(|d| obstacle.oct.inflated(d).hit_by(c, rate, n))
+        })
     }
 
     /// Aufschlag für die Strecke von `a` nach `b` in fremden Kupferflächen,
@@ -508,24 +526,10 @@ impl World {
     /// Wie `track_blocked`, für eine Strecke in beliebigem Winkel.
     pub(super) fn segment_blocked(&self, p: &Params, layer: usize, a: Pt, b: Pt) -> bool {
         let bbox = BBox::of_points([a, b]).expect("zwei Punkte");
-        let bit = 1u32 << layer;
-        for cell in self.cells(bbox) {
-            for &id in cell {
-                let obstacle = &self.obstacles[id as usize];
-                if obstacle.layers & bit == 0 {
-                    continue;
-                }
-                if self.ghost.is_some() && self.soft(self.unit_of[id as usize], p) {
-                    continue;
-                }
-                if let Some(d) = self.track_reach(obstacle, p, layer) {
-                    if obstacle.oct.inflated(d).crossed_by(a, b) {
-                        return true;
-                    }
-                }
-            }
-        }
-        false
+        self.any_obstacle(p, bbox, 1u32 << layer, |obstacle| {
+            self.track_reach(obstacle, p, layer)
+                .is_some_and(|d| obstacle.oct.inflated(d).crossed_by(a, b))
+        })
     }
 
     /// Das günstigste Via des Netzes, das an dieser Stelle von der einen
@@ -587,23 +591,9 @@ impl World {
     /// Ein Via belegt die Lagen von `layers`, ein durchgehendes alle.
     fn via_blocked(&self, p: &Params, at: Pt, layers: u32) -> bool {
         let c = coords(at);
-        for cell in self.cells(BBox { min: at, max: at }) {
-            for &id in cell {
-                let obstacle = &self.obstacles[id as usize];
-                // Herausgenommenes Kupfer liegt auf keiner Lage mehr.
-                if obstacle.layers & layers == 0 {
-                    continue;
-                }
-                if self.ghost.is_some() && self.soft(self.unit_of[id as usize], p) {
-                    continue;
-                }
-                if let Some(d) = self.via_reach(obstacle, p) {
-                    if obstacle.oct.inflated(d).contains(c) {
-                        return true;
-                    }
-                }
-            }
-        }
-        false
+        self.any_obstacle(p, BBox { min: at, max: at }, layers, |obstacle| {
+            self.via_reach(obstacle, p)
+                .is_some_and(|d| obstacle.oct.inflated(d).contains(c))
+        })
     }
 }

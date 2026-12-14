@@ -21,12 +21,7 @@ impl Router<'_> {
     /// Aufschläge der Einstellungen. `None`, wenn die Suche sie so nicht
     /// ginge, etwa über eine Lage, die zu meiden ist.
     pub(in crate::route) fn price(&self, params: Params, path: &[(Pt, usize)]) -> Option<u64> {
-        let costly: Vec<&Costly> = self
-            .world
-            .costly
-            .iter()
-            .filter(|zone| zone.net != params.net)
-            .collect();
+        let costly: Vec<&Costly> = self.world.foreign_zones(params.net).collect();
         let mut sum = 0;
         let mut before: Option<(u8, usize)> = None;
         for pair in path.windows(2) {

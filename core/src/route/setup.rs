@@ -9,7 +9,7 @@ use super::oct::{area_octs, capsules, polygon_oct, Oct};
 use super::options::{Angles, ViaKind};
 use super::world::{FxMap, Kind, Obstacle, Origin, World, NO_UNIT};
 use super::{range_mask, ARC_ERROR_NM, MARGIN, NO_NET};
-use crate::connectivity::ModelError;
+use crate::connectivity::{self, ModelError};
 use crate::geom::flatten_arc;
 use crate::model::Board;
 use std::collections::{BTreeSet, HashMap};
@@ -29,14 +29,14 @@ pub(super) struct Layers<'a> {
 }
 
 impl<'a> Layers<'a> {
+    pub(super) fn of(board: &'a Board) -> Layers<'a> {
+        Layers {
+            index: connectivity::layer_map(board),
+        }
+    }
+
     pub(super) fn get(&self, name: &str, item: &str) -> Result<usize, ModelError> {
-        self.index
-            .get(name)
-            .copied()
-            .ok_or_else(|| ModelError::UnknownLayer {
-                layer: name.to_string(),
-                item: item.to_string(),
-            })
+        connectivity::layer_index(&self.index, name, item)
     }
 }
 

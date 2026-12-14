@@ -9,7 +9,7 @@ use super::search::{arrives, direction, exit_dirs, Anchor, Area, ANY};
 use super::setup::Layers;
 use super::world::World;
 use super::{ARC_ERROR_NM, NO_DIR};
-use crate::connectivity::{self, ModelError, NetCopper, Source};
+use crate::connectivity::{self, build_polygons, ModelError, NetCopper, Source};
 use crate::geom::{flatten_arc, BBox, Polygon, Pt};
 use crate::model::Board;
 
@@ -236,19 +236,24 @@ fn pad_anchor(position: Pt, polygons: &[crate::model::PolygonData]) -> Option<Pt
     })
 }
 
-/// Das umschließende Rechteck des Vielecks, wenn es dieses zu mindestens
-/// drei Vierteln ausfüllt. Gedrehte und verwinkelte Formen tun das nicht.
-pub(super) fn rect_like(outline: &[Pt]) -> Option<BBox> {
-    let b = BBox::of_points(outline.iter().copied())?;
-    let (w, h) = (b.max.x - b.min.x, b.max.y - b.min.y);
+/// Die doppelte Fläche des Vielecks.
+fn area2(outline: &[Pt]) -> i128 {
     let n = outline.len();
-    let area: i128 = (0..n)
+    let sum: i128 = (0..n)
         .map(|i| {
             let (p, q) = (outline[i], outline[(i + 1) % n]);
             p.x as i128 * q.y as i128 - q.x as i128 * p.y as i128
         })
         .sum();
-    (area.abs() / 2 * 4 >= w as i128 * h as i128 * 3).then_some(b)
+    sum.abs()
+}
+
+/// Das umschließende Rechteck des Vielecks, wenn es dieses zu mindestens
+/// drei Vierteln ausfüllt. Gedrehte und verwinkelte Formen tun das nicht.
+pub(super) fn rect_like(outline: &[Pt]) -> Option<BBox> {
+    let b = BBox::of_points(outline.iter().copied())?;
+    let (w, h) = (b.max.x - b.min.x, b.max.y - b.min.y);
+    (area2(outline) / 2 * 4 >= w as i128 * h as i128 * 3).then_some(b)
 }
 
 /// Ein gedrehtes Rechteck: Mitte, Richtung der langen Seite als
@@ -286,13 +291,7 @@ fn slanted_rect(outline: &[Pt]) -> Option<Slanted> {
             })
     };
     let ((u0, u1), (v0, v1)) = (span(u), span(v));
-    let area: i128 = (0..n)
-        .map(|i| {
-            let (p, q) = (outline[i], outline[(i + 1) % n]);
-            p.x as i128 * q.y as i128 - q.x as i128 * p.y as i128
-        })
-        .sum();
-    if (area.abs() / 2) as f64 * 4.0 < (u1 - u0) * (v1 - v0) * 3.0 {
+    if (area2(outline) / 2) as f64 * 4.0 < (u1 - u0) * (v1 - v0) * 3.0 {
         return None;
     }
     let (mu, mv) = ((u0 + u1) / 2.0, (v0 + v1) / 2.0);
@@ -350,15 +349,7 @@ fn pad_anchors(
         return Vec::new();
     };
     // Ein Anschlusspunkt muss im Kupfer liegen, auch bei Löchern und Kerben.
-    let shapes: Vec<Polygon> = shape
-        .polygons
-        .iter()
-        .filter_map(|p| {
-            let mut rings = vec![p.outline.clone()];
-            rings.extend(p.holes.iter().cloned());
-            Polygon::new(&rings)
-        })
-        .collect();
+    let shapes = build_polygons(&shape.polygons);
     let copper = |at: Pt| shapes.iter().any(|s| s.contains(at));
     let free = |at: Pt| !world.track_blocked(params, layer, at, at);
     let mut anchors = Vec::new();

@@ -156,29 +156,7 @@ impl Item {
                 if !a.bbox.expanded(gap).intersects(&b.bbox) {
                     continue;
                 }
-                let near = match (&a.shape, &b.shape) {
-                    (Shape::Polygons(pa), Shape::Polygons(pb)) => {
-                        pa.iter().any(|x| pb.iter().any(|y| x.near(y, reach)))
-                    }
-                    (
-                        Shape::Stroke {
-                            points: pa,
-                            radius: ra,
-                        },
-                        Shape::Stroke {
-                            points: pb,
-                            radius: rb,
-                        },
-                    ) => polylines_near(pa, pb, ra + rb + reach),
-                    (Shape::Stroke { points, radius }, Shape::Polygons(polygons))
-                    | (Shape::Polygons(polygons), Shape::Stroke { points, radius }) => {
-                        polygons.iter().any(|polygon| {
-                            segments(points)
-                                .any(|(p, q)| polygon.near_segment(p, q, radius + reach))
-                        })
-                    }
-                };
-                if near {
+                if within(a, b, reach) {
                     return Some(a.layers.0.max(b.layers.0));
                 }
             }
@@ -226,7 +204,23 @@ pub struct NetCopper {
     pub group: Vec<usize>,
 }
 
-fn layer_index(layers: &HashMap<&str, usize>, name: &str, item: &str) -> Result<usize, ModelError> {
+/// Die Nummer jeder Kupferlage der Platine nach ihrem Namen.
+pub(crate) fn layer_map(board: &Board) -> HashMap<&str, usize> {
+    board
+        .layers
+        .iter()
+        .enumerate()
+        .map(|(i, l)| (l.name.as_str(), i))
+        .collect()
+}
+
+/// Die Nummer der Lage `name`. `item` nennt im Fehler das Element, das sie
+/// verwendet.
+pub(crate) fn layer_index(
+    layers: &HashMap<&str, usize>,
+    name: &str,
+    item: &str,
+) -> Result<usize, ModelError> {
     layers
         .get(name)
         .copied()
@@ -236,7 +230,8 @@ fn layer_index(layers: &HashMap<&str, usize>, name: &str, item: &str) -> Result<
         })
 }
 
-fn build_polygons(data: &[PolygonData]) -> Vec<Polygon> {
+/// Die Polygone der Platine mit ihren Löchern. Entartete fallen weg.
+pub(crate) fn build_polygons(data: &[PolygonData]) -> Vec<Polygon> {
     data.iter()
         .filter_map(|p| {
             let mut rings = Vec::with_capacity(1 + p.holes.len());
@@ -251,15 +246,21 @@ fn polygons_bbox(polygons: &[Polygon]) -> Option<BBox> {
     polygons.iter().map(Polygon::bbox).reduce(BBox::union)
 }
 
+/// Die Polygone als Kupfer auf einer Lage. `None`, wenn keines übrig bleibt.
+fn polygon_part(data: &[PolygonData], layer: usize) -> Option<Part> {
+    let polygons = build_polygons(data);
+    let bbox = polygons_bbox(&polygons)?;
+    Some(Part {
+        layers: (layer, layer),
+        shape: Shape::Polygons(polygons),
+        bbox,
+    })
+}
+
 /// Sammelt das Kupfer aller Netze. Elemente ohne Netz entfallen.
 pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError> {
     check_layers(board)?;
-    let layers: HashMap<&str, usize> = board
-        .layers
-        .iter()
-        .enumerate()
-        .map(|(i, l)| (l.name.as_str(), i))
-        .collect();
+    let layers = layer_map(board);
     let mut nets: BTreeMap<String, Vec<Item>> = BTreeMap::new();
 
     for (index, pad) in board.pads.iter().enumerate() {
@@ -269,14 +270,7 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
         let mut parts = Vec::new();
         for shape in &pad.shapes {
             let layer = layer_index(&layers, &shape.layer, &pad.id)?;
-            let polygons = build_polygons(&shape.polygons);
-            if let Some(bbox) = polygons_bbox(&polygons) {
-                parts.push(Part {
-                    layers: (layer, layer),
-                    shape: Shape::Polygons(polygons),
-                    bbox,
-                });
-            }
+            parts.extend(polygon_part(&shape.polygons, layer));
         }
         let bbox = parts.iter().map(|p| p.bbox).fold(
             BBox {
@@ -385,14 +379,7 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
         let layer = layer_index(&layers, &graphic.layer, &graphic.id)?;
         let mut parts = Vec::new();
         let mut anchors = Vec::new();
-        let polygons = build_polygons(&graphic.polygons);
-        if let Some(bbox) = polygons_bbox(&polygons) {
-            parts.push(Part {
-                layers: (layer, layer),
-                shape: Shape::Polygons(polygons),
-                bbox,
-            });
-        }
+        parts.extend(polygon_part(&graphic.polygons, layer));
         for stroke in &graphic.strokes {
             let Some(bbox) = BBox::of_points(stroke.points.iter().copied()) else {
                 continue;
@@ -440,10 +427,20 @@ fn hits(anchor: Pt, part: &Part) -> bool {
 /// Leiterbahnen und Vias nicht an. Polygone, die aneinanderstoßen, zählen als
 /// verbunden: So liegen benachbarte Kupferflächen desselben Netzes.
 fn collide(a: &Part, b: &Part) -> bool {
+    within(a, b, -1)
+}
+
+/// Liegt das Kupfer der beiden Stücke höchstens `reach` auseinander? Mit
+/// -1 muss es sich berühren oder überlappen: Linienzüge dürfen sich dann
+/// nicht nur streifen, Polygone zählen schon, wenn sie aneinanderstoßen.
+fn within(a: &Part, b: &Part, reach: i64) -> bool {
     match (&a.shape, &b.shape) {
-        (Shape::Polygons(pa), Shape::Polygons(pb)) => {
-            pa.iter().any(|x| pb.iter().any(|y| x.intersects(y)))
-        }
+        (Shape::Polygons(pa), Shape::Polygons(pb)) => pa.iter().any(|x| {
+            pb.iter().any(|y| match reach {
+                ..0 => x.intersects(y),
+                _ => x.near(y, reach),
+            })
+        }),
         (
             Shape::Stroke {
                 points: pa,
@@ -453,13 +450,13 @@ fn collide(a: &Part, b: &Part) -> bool {
                 points: pb,
                 radius: rb,
             },
-        ) => polylines_near(pa, pb, (ra + rb - 1).max(0)),
+        ) => polylines_near(pa, pb, (ra + rb + reach).max(0)),
         (Shape::Stroke { points, radius }, Shape::Polygons(polygons))
         | (Shape::Polygons(polygons), Shape::Stroke { points, radius }) => {
-            let reach = (radius - 1).max(0);
+            let r = (radius + reach).max(0);
             polygons
                 .iter()
-                .any(|polygon| segments(points).any(|(p, q)| polygon.near_segment(p, q, reach)))
+                .any(|polygon| segments(points).any(|(p, q)| polygon.near_segment(p, q, r)))
         }
     }
 }
@@ -507,10 +504,15 @@ fn connected(a: &Item, b: &Item) -> bool {
     false
 }
 
-struct UnionFind(Vec<usize>);
+/// Disjunkte Mengen über den Nummern 0 bis `len` - 1.
+pub(crate) struct UnionFind(Vec<usize>);
 
 impl UnionFind {
-    fn find(&mut self, mut i: usize) -> usize {
+    pub(crate) fn new(len: usize) -> UnionFind {
+        UnionFind((0..len).collect())
+    }
+
+    pub(crate) fn find(&mut self, mut i: usize) -> usize {
         while self.0[i] != i {
             self.0[i] = self.0[self.0[i]];
             i = self.0[i];
@@ -518,10 +520,11 @@ impl UnionFind {
         i
     }
 
-    fn union(&mut self, a: usize, b: usize) {
+    pub(crate) fn union(&mut self, a: usize, b: usize) {
         let (a, b) = (self.find(a), self.find(b));
         // Die kleinere Nummer gewinnt, damit das Ergebnis nicht von der
-        // Reihenfolge der Vergleiche abhängt.
+        // Reihenfolge der Vergleiche abhängt. Beim Routen steht so eine
+        // Gruppe mit Kupfer der Platine unter einer Nummer von ihm.
         if a != b {
             self.0[a.max(b)] = a.min(b);
         }
@@ -530,7 +533,7 @@ impl UnionFind {
 
 /// Fasst das Kupfer eines Netzes zu verbundenen Gruppen zusammen.
 pub fn group(items: Vec<Item>) -> NetCopper {
-    let mut uf = UnionFind((0..items.len()).collect());
+    let mut uf = UnionFind::new(items.len());
     // Nach linkem Rand sortiert muss jedes Element nur mit denen verglichen
     // werden, die vor seinem rechten Rand beginnen.
     let mut order: Vec<usize> = (0..items.len()).collect();
