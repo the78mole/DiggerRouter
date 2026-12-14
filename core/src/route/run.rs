@@ -6,10 +6,12 @@ use super::anchors::{components, without_planes};
 use super::cost::{CostTerm, ForeignPlanes, LayerUsage, Params, PreferredDirection, Tune};
 use super::job::Job;
 use super::oct::area_octs_with_holes;
-use super::options::{Control, Direction, NetReport, Options, RouteResult, Usage};
+use super::options::{
+    Control, Direction, NetReport, Options, RouteResult, Usage, DEFAULT_FALLBACK_RUNS,
+};
 use super::router::Router;
 use super::setup::{build_world, net_params, Layers};
-use super::stages::{Phase, Run, Stage};
+use super::stages::{in_classes, Phase, Plan, Run, Stage};
 use super::world::{Kind, Obstacle};
 use super::NO_NET;
 use crate::connectivity::{self, ModelError};
@@ -35,6 +37,9 @@ pub(super) enum Fallback {
 /// Die Ausweichstrategien in der Reihenfolge, in der der Kern sie versucht.
 pub(super) const FALLBACKS: [Fallback; 2] = [Fallback::FailedFirst, Fallback::Relaxed];
 
+// Die Vorgabe der Einstellungen nutzt jede Strategie einmal.
+const _: () = assert!(FALLBACKS.len() == DEFAULT_FALLBACK_RUNS as usize);
+
 impl Fallback {
     /// Stellt den Lauf ein. `false`, wenn die Strategie an ihm nichts
     /// ändern würde.
@@ -58,27 +63,6 @@ impl Fallback {
             }
         }
     }
-}
-
-/// Was ein Lauf von `route_nets_with` vorgibt.
-#[derive(Default)]
-pub(super) struct Plan {
-    /// Nummer des Laufs, ab 1.
-    pub(super) attempt: u32,
-    /// Netze, die vor allen anderen an die Reihe kommen (RK-059).
-    pub(super) first: BTreeSet<String>,
-}
-
-/// Das Netz gehört zu einer der genannten Netzklassen. Ohne Klasse zählt
-/// es zu `Default`.
-pub(super) fn in_classes(board: &Board, classes: &[String], name: &str) -> bool {
-    let class = board
-        .nets
-        .iter()
-        .find(|net| net.name == name)
-        .and_then(|net| net.class.as_deref())
-        .unwrap_or("Default");
-    classes.iter().any(|c| c == class)
 }
 
 /// Ein Lauf mit genau der Eingriffstiefe der Einstellungen.

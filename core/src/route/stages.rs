@@ -5,7 +5,6 @@
 use super::job::{pad_ref, Job};
 use super::options::{CutZone, End, NetReport, Options, Progress, RouteResult};
 use super::router::Router;
-use super::run::{in_classes, Plan};
 use super::sweep::split_at_short_branches;
 use super::world::Origin;
 use super::EXIT_BASE;
@@ -13,6 +12,27 @@ use crate::connectivity::{self, ModelError};
 use crate::geom::Polygon;
 use crate::model::Board;
 use std::collections::BTreeSet;
+
+/// Was ein Lauf von `route_nets_with` vorgibt.
+#[derive(Default)]
+pub(super) struct Plan {
+    /// Nummer des Laufs, ab 1.
+    pub(super) attempt: u32,
+    /// Netze, die vor allen anderen an die Reihe kommen (RK-059).
+    pub(super) first: BTreeSet<String>,
+}
+
+/// Das Netz gehört zu einer der genannten Netzklassen. Ohne Klasse zählt
+/// es zu `Default`.
+pub(super) fn in_classes(board: &Board, classes: &[String], name: &str) -> bool {
+    let class = board
+        .nets
+        .iter()
+        .find(|net| net.name == name)
+        .and_then(|net| net.class.as_deref())
+        .unwrap_or("Default");
+    classes.iter().any(|c| c == class)
+}
 
 /// Der Stand eines Laufs, den die Stufen miteinander teilen (ARCH-012).
 ///

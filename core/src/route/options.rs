@@ -3,7 +3,6 @@
 //!
 //! @relation(RTE-030, RK-072, scope=file)
 
-use super::run::FALLBACKS;
 use super::world::PRIORITY_RIP_COST;
 use super::VIA_COST;
 use crate::geom::Pt;
@@ -364,6 +363,12 @@ impl Default for ViaOptions {
     }
 }
 
+/// Vorgabe für `Options::fallback_runs`: jede Ausweichstrategie des Kerns
+/// einmal (RK-059).
+///
+/// @relation(RK-059, scope=function)
+pub(super) const DEFAULT_FALLBACK_RUNS: u32 = 2;
+
 impl Default for Options {
     fn default() -> Options {
         Options {
@@ -386,7 +391,7 @@ impl Default for Options {
             shove_depth: 3,
             fixed_classes: Vec::new(),
             shove_locked: false,
-            fallback_runs: FALLBACKS.len() as u32,
+            fallback_runs: DEFAULT_FALLBACK_RUNS,
         }
     }
 }
