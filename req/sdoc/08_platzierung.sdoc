@@ -1,0 +1,465 @@
+[DOCUMENT]
+MID: 9d9c4268bdbe42a0acb4fc234ea76899
+TITLE: DiggerRouter: Bauteile platzieren
+UID: DR-SYS-PLA
+VERSION: @GIT_VERSION (Git-Branch: @GIT_BRANCH)
+DATE: @GIT_COMMIT_DATETIME
+PREFIX: PLA-
+OPTIONS:
+  ENABLE_MID: True
+  VIEW_STYLE: Table
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: @diggerrouter
+
+[TEXT]
+MID: 6fea6e4474464fe2965fe422193faa00
+STATEMENT: >>>
+Dieses Dokument beschreibt, wie das Plugin Bauteile auf der Platine platziert (Auto-Placer). Die Platzierung gehört nicht zum ersten Umfang. Alle Anforderungen sind ein erster Entwurf von Claude und tragen den Status ``Vorschlag``, bis der Nutzer sie bestätigt.
+
+Der Begriff "Bauteil" bezeichnet einen Footprint auf der Platine in KiCad.
+<<<
+
+[[SECTION]]
+MID: a26369e33997473a8bc152436cda2b33
+TITLE: Umfang
+
+[REQUIREMENT]
+MID: 1b7fcd067183453d813f5211601f1eea
+UID: PLA-001
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Umfang der Platzierung
+STATEMENT: >>>
+Das Plugin muss wahlweise die im PCB-Editor ausgewählten Bauteile, alle noch nicht platzierten Bauteile oder alle nicht gesperrten Bauteile der Platine platzieren.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-025
+
+[REQUIREMENT]
+MID: e68af77ff05e46e3a4a97591b1ef5b44
+UID: PLA-002
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Noch nicht platzierte Bauteile
+STATEMENT: >>>
+Ein Bauteil gilt als noch nicht platziert, wenn sein Courtyard vollständig außerhalb der Platinenkontur liegt.
+<<<
+RATIONALE: >>>
+KiCad legt neue Bauteile beim Abgleich mit dem Schaltplan als Block ab, den der Nutzer üblicherweise neben der Platine absetzt. Ein eigenes Merkmal für "platziert" kennt KiCad nicht.
+<<<
+COMMENT: >>>
+[Claude] Offen: Genügt dieses Merkmal? Bei einer Platine ohne Kontur gäbe es keine platzierten Bauteile.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-025
+
+[REQUIREMENT]
+MID: c595ecd5f72049cdb1446b60ef499896
+UID: PLA-003
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Gesperrte Bauteile bleiben
+STATEMENT: >>>
+Das Plugin darf ein gesperrtes Bauteil weder verschieben noch drehen noch auf die andere Seite der Platine setzen.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-026
+
+[REQUIREMENT]
+MID: c3ad21d02139494aaa069f137b3c05a6
+UID: PLA-004
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Bauteile außerhalb des Umfangs bleiben
+STATEMENT: >>>
+Das Plugin darf Bauteile außerhalb des gewählten Umfangs nicht verändern. Es muss sie beim Platzieren als Hindernis und als Ziel der Verbindungen berücksichtigen.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-026
+
+[REQUIREMENT]
+MID: c35387a93b714a93bae9050fbed68d76
+UID: PLA-005
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Bauteile mit Leiterbahnen
+STATEMENT: >>>
+Enden an den Pads eines Bauteils im gewählten Umfang Leiterbahnen oder Vias, muss das Plugin den Nutzer fragen, bevor es dieses Bauteil bewegt. Der Nutzer muss wählen können, ob das Plugin solche Bauteile an ihrem Platz lässt oder sie bewegt und das Routing ihrer Netze auflöst.
+<<<
+RATIONALE: >>>
+Ein bewegtes Bauteil reißt seine Leiterbahnen ab. Das darf nicht ohne Erlaubnis des Nutzers geschehen.
+<<<
+COMMENT: >>>
+[Claude] Offen: Soll das Plugin die aufgelösten Netze danach selbst neu routen, wie bei der Eingriffstiefe "auflösen" in [LINK: RTE-034]?
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-026
+- TYPE: Parent
+  VALUE: UR-004
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 3e3f3eb1566346629b1f0b91752def93
+TITLE: Regeln
+
+[REQUIREMENT]
+MID: 705103bb71704207bba7af399e7a82b7
+UID: PLA-010
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Innerhalb der Platinenkontur
+STATEMENT: >>>
+Das Plugin muss jedes Bauteil so platzieren, dass sein Courtyard vollständig innerhalb der Platinenkontur liegt und seine Pads den Abstand zur Platinenkante aus den Design Rules einhalten.
+<<<
+COMMENT: >>>
+[Claude] Offen: Stecker ragen oft bewusst über die Kante. Vorschlag: Solche Bauteile setzt der Nutzer von Hand und sperrt sie.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-027
+
+[REQUIREMENT]
+MID: 7e10b881f51e40ddba6d7466f7bc6fa4
+UID: PLA-011
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Keine Überlappung
+STATEMENT: >>>
+Das Plugin muss Bauteile so platzieren, dass sich die Courtyards zweier Bauteile auf derselben Seite der Platine nicht überlappen und der Abstand zwischen Courtyards aus den Design Rules eingehalten ist.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-027
+
+[REQUIREMENT]
+MID: 97c2ff50d3f94483840760094cc260f7
+UID: PLA-012
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Sperrflächen beachten
+STATEMENT: >>>
+Das Plugin darf kein Bauteil in eine Regelfläche setzen, die Footprints ausschließt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-027
+
+[REQUIREMENT]
+MID: 77b04bfa2cee4c68aa58e03dfa1e1097
+UID: PLA-013
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Durchsteckbauteile und Bohrungen
+STATEMENT: >>>
+Das Plugin muss beim Platzieren die Bohrungen von Durchsteckbauteilen und Befestigungslöchern auf beiden Seiten der Platine als belegt behandeln und die Abstände der Design Rules zu ihnen einhalten.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-027
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 0aa3aba72d4741f79ac2d27bf4722050
+TITLE: Vorgaben
+
+[REQUIREMENT]
+MID: abada1d03e7f46c89863c2699b6696c7
+UID: PLA-020
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Bereich der Platzierung
+STATEMENT: >>>
+Der Nutzer muss den Bereich der Platine vorgeben können, in dem das Plugin die Bauteile platziert. Ohne Vorgabe gilt die gesamte Fläche innerhalb der Platinenkontur.
+<<<
+COMMENT: >>>
+[Claude] Offen: Wie gibt der Nutzer den Bereich vor? Denkbar sind eine Regelfläche mit einem bestimmten Namen oder ein Rechteck, das er im PCB-Editor zeichnet und auswählt. KiCad kennt ab Version 9 Regelflächen für die Platzierung je Schaltplanblatt oder Bauteilklasse, die sich dafür anbieten.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-030
+
+[REQUIREMENT]
+MID: fed9971aa1b84dc69d43e52de096eafe
+UID: PLA-021
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Bestückungsseite
+STATEMENT: >>>
+In der Voreinstellung muss das Plugin jedes Bauteil auf der Seite der Platine belassen, auf der es liegt. Der Nutzer muss erlauben können, dass das Plugin SMD-Bauteile auf die andere Seite setzt.
+<<<
+RATIONALE: >>>
+Einseitige Bestückung ist günstiger. Ob eine Platine beidseitig bestückt wird, entscheidet der Nutzer.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-030
+
+[REQUIREMENT]
+MID: 797385b234bc4e1e8d97c74bd4df6c66
+UID: PLA-022
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Drehung
+STATEMENT: >>>
+In der Voreinstellung darf das Plugin Bauteile nur in Schritten von 90 Grad drehen. Der Nutzer muss andere Schrittweiten einstellen und die Drehung ganz verbieten können.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-030
+
+[REQUIREMENT]
+MID: aceaf90060c849b9afd873ee0e01ceef
+UID: PLA-023
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Raster
+STATEMENT: >>>
+Das Plugin muss den Ursprung jedes platzierten Bauteils auf ein Raster setzen, das der Nutzer einstellt.
+<<<
+COMMENT: >>>
+[Claude] Offen: Welche Voreinstellung? Vorschlag: das Raster, das im PCB-Editor eingestellt ist, falls die IPC-API es liefert, sonst 0,5 mm.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-030
+
+[REQUIREMENT]
+MID: 953adeacf6334884856c3589f4cccaf5
+UID: PLA-024
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Gleiche Ausrichtung gepolter Bauteile
+STATEMENT: >>>
+Das Plugin soll gleichartige gepolte Bauteile gleich ausrichten, soweit die Leitungslänge dadurch nicht wesentlich steigt.
+<<<
+RATIONALE: >>>
+Eine einheitliche Ausrichtung erleichtert Bestückung, Sichtprüfung und Fehlersuche.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-030
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: cba2fbca2d3543498dfc0da07cf11688
+TITLE: Güte
+
+[REQUIREMENT]
+MID: 65d32c593afb42d4927d8d16b696967a
+UID: PLA-030
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Kurze Verbindungen
+STATEMENT: >>>
+Das Plugin muss die Bauteile so platzieren, dass die Summe der minimalen Längen aller Netze nach [LINK: SIG-019] möglichst klein ist.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-028
+
+[REQUIREMENT]
+MID: 2a2e4bfbaa1341e98813c29c7647646b
+UID: PLA-031
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Wenige Kreuzungen
+STATEMENT: >>>
+Das Plugin muss die Bauteile so platzieren und drehen, dass sich möglichst wenige Luftlinien kreuzen.
+<<<
+RATIONALE: >>>
+Jede Kreuzung braucht beim Routen einen Lagenwechsel oder einen Umweg.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-028
+
+[REQUIREMENT]
+MID: 8c1f80df19b64adeb5cd0f9d825c8155
+UID: PLA-032
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Platz für Leiterbahnen
+STATEMENT: >>>
+Das Plugin muss zwischen den Bauteilen so viel Platz lassen, wie die Leiterbahnen brauchen, die dort voraussichtlich verlaufen. Es muss dafür die Breiten und Abstände der Netzklassen und die Zahl der nutzbaren Lagen berücksichtigen.
+<<<
+COMMENT: >>>
+[Claude] Offen: Soll das Plugin die Routbarkeit nur schätzen oder die Platzierung mit einem Probelauf des Routing-Kerns prüfen?
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-028
+
+[REQUIREMENT]
+MID: 0fc2f7e171e0419ea76edc66cc1effc2
+UID: PLA-033
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Gewichtung der Netze
+STATEMENT: >>>
+Das Plugin muss Netze mit Vorgaben stärker gewichten als andere: Netze mit Längenvorgabe, Differenzialpaare und Netze, die der Nutzer als kritisch kennzeichnet. Versorgungsnetze, die über eine Kupferfläche angeschlossen werden, darf es bei der Leitungslänge geringer gewichten.
+<<<
+RATIONALE: >>>
+Ein Netz, das über eine Kupferfläche angeschlossen ist, braucht keine kurze Luftlinie. Ein kritisches Signal braucht sie umso mehr.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-028
+
+[REQUIREMENT]
+MID: 8dcd8ba93f0f4d4184579c8354f88e96
+UID: PLA-034
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Bauteile eines Schaltplanblatts
+STATEMENT: >>>
+Das Plugin muss Bauteile, die im selben hierarchischen Schaltplanblatt liegen, auf der Platine als Gruppe beieinander platzieren.
+<<<
+COMMENT: >>>
+[Claude] Zu prüfen: Liefert die IPC-API von KiCad 10 den Blattpfad eines Footprints? Offen: Soll das Plugin auch die Gruppen von KiCad und die Bauteilklassen als Zusammengehörigkeit werten?
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-029
+
+[REQUIREMENT]
+MID: 491ab9a028494865af1bd94450997a73
+UID: PLA-035
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Stützkondensatoren am Versorgungspin
+STATEMENT: >>>
+Das Plugin muss einen Stützkondensator, den der Nutzer nach [LINK: RK-080] einem Bauteil zugeordnet hat, so nahe wie möglich an den Versorgungspin dieses Bauteils setzen.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-029
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: 01708437941849648ce39c43487280ee
+UID: PLA-036
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Ziele als Kosten
+STATEMENT: >>>
+Das Plugin muss die Ziele dieses Abschnitts als gewichtete Kosten gegeneinander abwägen. Der Nutzer muss die Gewichte einstellen können. Die Regeln des Abschnitts "Regeln" sind keine Kosten, das Plugin muss sie immer einhalten.
+<<<
+RATIONALE: >>>
+Die Ziele widersprechen sich teilweise. Der Routing-Kern wägt seine Ziele ebenfalls über Kosten ab, siehe [LINK: ARCH-012].
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-028
+- TYPE: Parent
+  VALUE: UR-029
+
+[REQUIREMENT]
+MID: 0ed52c451a0849c88ebb48d4b52bcde0
+UID: PLA-037
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Vergleichbares Ergebnis
+STATEMENT: >>>
+Bei gleicher Platine und gleichen Einstellungen muss das Plugin eine Platzierung vergleichbarer Güte liefern. Dieselbe Platzierung ist nicht gefordert.
+<<<
+RATIONALE: >>>
+Verfahren für die Platzierung arbeiten oft mit Zufallsanteil, etwa Simulated Annealing.
+<<<
+COMMENT: >>>
+[Claude] [LINK: UR-018] spricht bisher nur vom Routing. Offen: UR-018 auf die Platzierung erweitern oder eine eigene Nutzeranforderung anlegen?
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-018
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 7362a6149287440181d2c3c38052c1eb
+TITLE: Ablauf und Rückmeldung
+
+[REQUIREMENT]
+MID: 6b012850b2844a5a87ed079ee4667707
+UID: PLA-040
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Ein Undo-Schritt je Platzierung
+STATEMENT: >>>
+Das Plugin muss eine Platzierung so ausführen, dass der Nutzer sie im PCB-Editor mit einem einzigen Undo-Schritt rückgängig machen kann.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-010
+
+[REQUIREMENT]
+MID: 4b69008bb7174b0c8ab5587bd93d4b23
+UID: PLA-041
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Platzierung abbrechen
+STATEMENT: >>>
+Der Nutzer muss eine laufende Platzierung abbrechen können. Nach dem Abbruch muss die Platine den Stand vor der Platzierung zeigen.
+<<<
+RATIONALE: >>>
+Ein Zwischenstand der Platzierung ist anders als ein teilweise geroutetes Netz nicht brauchbar.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-008
+- TYPE: Parent
+  VALUE: UR-010
+
+[REQUIREMENT]
+MID: d485151d6770427b80a4132a8dfab475
+UID: PLA-042
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Meldung bei nicht platzierbaren Bauteilen
+STATEMENT: >>>
+Findet das Plugin für ein Bauteil keinen regelkonformen Platz, muss es das Bauteil an seiner bisherigen Position lassen und dem Nutzer melden, welche Bauteile es nicht platziert hat.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-011
+
+[REQUIREMENT]
+MID: f06e80a214854c429011f361ca5f347a
+UID: PLA-043
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Kennzahlen vor und nach der Platzierung
+STATEMENT: >>>
+Nach einer Platzierung muss das Plugin die Summe der minimalen Längen aller Netze und die Zahl der Kreuzungen der Luftlinien vor und nach der Platzierung zeigen.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-031
+
+[REQUIREMENT]
+MID: 8c48466c38204859911c88c891244408
+UID: PLA-044
+STATUS: Vorschlag
+AUSBAUSTUFE: Später
+TITLE: Fortschritt anzeigen
+STATEMENT: >>>
+Während einer Platzierung muss das Plugin den Fortschritt anzeigen, und der Nutzer muss im PCB-Editor weiterarbeiten können.
+<<<
+COMMENT: >>>
+[Claude] Offen: Soll der PCB-Editor während der Platzierung Zwischenstände zeigen? Das ist anschaulich, kostet aber Zeit und füllt je nach Umsetzung die Undo-Liste.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-008
+
+[[/SECTION]]
