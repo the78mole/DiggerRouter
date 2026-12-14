@@ -3,7 +3,7 @@
 [![Build](https://github.com/the78mole/DiggerRouter/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/the78mole/DiggerRouter/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/the78mole/DiggerRouter?label=release)](https://github.com/the78mole/DiggerRouter/releases/latest)
 [![GitHub Pages](https://img.shields.io/github/deployments/the78mole/DiggerRouter/github-pages?label=pages)](https://the78mole.github.io/DiggerRouter/)
-[![KiCad PCM](https://img.shields.io/badge/KiCad%20PCM-repository.json-314CB0)](https://the78mole.github.io/DiggerRouter/pcm/repository.json)
+[![KiCad PCM](https://img.shields.io/badge/KiCad%20PCM-repository.json-314CB0)](https://the78mole.github.io/KiCAD-Mole-Library/repository.json)
 [![KiCad](https://img.shields.io/badge/KiCad-9%20%7C%2010-314CB0)](https://www.kicad.org/)
 [![License: MIT](https://img.shields.io/github/license/the78mole/DiggerRouter)](LICENSE)
 [![Renovate](https://img.shields.io/badge/renovate-enabled-brightgreen.svg)](https://renovatebot.com)
@@ -24,7 +24,16 @@ KiCad 10, das Plugin läuft auch mit [KiCad 9](#kicad-9).
 
 ## Installation in KiCad
 
-DiggerRouter hat ein eigenes Repository für den Plugin-Manager von KiCad:
+DiggerRouter wird zusammen mit den anderen KiCad-Plugins von the78mole
+(KopperDigger) im gemeinsamen Repository für den Plugin-Manager angeboten,
+gepflegt in [KiCAD-Mole-Library](https://github.com/the78mole/KiCAD-Mole-Library):
+
+```text
+https://the78mole.github.io/KiCAD-Mole-Library/repository.json
+```
+
+Wer nur DiggerRouter möchte, kann weiterhin das eigene Repository eintragen.
+Es enthält dieselben Pakete:
 
 ```text
 https://the78mole.github.io/DiggerRouter/pcm/repository.json
@@ -33,7 +42,8 @@ https://the78mole.github.io/DiggerRouter/pcm/repository.json
 1. In KiCad den **Plugin- und Inhaltsmanager** öffnen.
 2. **Verwalten...** wählen und die Adresse oben als neues Repository
    eintragen.
-3. Das Repository "DiggerRouter KiCad repository" in der Auswahlliste wählen.
+3. Das Repository "the78mole KiCad Plugins" (bzw. beim eigenen Repository
+   "DiggerRouter KiCad repository") in der Auswahlliste wählen.
 4. **DiggerRouter** installieren und die Änderungen anwenden.
 
 Der Plugin-Manager meldet danach neue Versionen von selbst. Das Plugin braucht
