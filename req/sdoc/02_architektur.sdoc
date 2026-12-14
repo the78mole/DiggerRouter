@@ -209,7 +209,7 @@ RATIONALE: >>>
 Mäander sind eine Nachbearbeitung, die Prüfung der Schutzbeschaltung ist eine Prüfung, kurze Stubs sind ein Kostenanteil.
 <<<
 COMMENT: >>>
-[Claude] Umgesetzt in ``core/src/route.rs``: Stufen (``Stage``) mit ihrem Abschnitt (``Phase``) in der Liste ``default_stages``, Kostenanteile (``CostTerm``) als Faktoren je Lage und Richtung, je Via-Typ und als Flächen mit Aufschlag. Ein Anteil, der vom Ort abhängt, wirkt über Flächen mit Aufschlag.
+[Claude] Umgesetzt in ``core/src/route/`` (``stages.rs``, ``cost.rs``): Stufen (``Stage``) mit ihrem Abschnitt (``Phase``) in der Liste ``default_stages``, Kostenanteile (``CostTerm``) als Faktoren je Lage und Richtung, je Via-Typ und als Flächen mit Aufschlag. Ein Anteil, der vom Ort abhängt, wirkt über Flächen mit Aufschlag.
 <<<
 RELATIONS:
 - TYPE: Parent
