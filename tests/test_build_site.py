@@ -185,3 +185,11 @@ def test_fehlender_export_bricht_ab(repo: Path) -> None:
     (repo / "export" / "index.html").unlink()
     with pytest.raises(SystemExit):
         build(repo)
+
+
+def test_logo_erscheint_auf_der_uebersichtsseite(repo: Path) -> None:
+    assert 'src="logo.png"' not in (build(repo) / "index.html").read_text(encoding="utf-8")
+    (repo / "docs" / "logo.png").write_bytes(b"png")
+    out = build(repo)
+    assert 'src="logo.png"' in (out / "index.html").read_text(encoding="utf-8")
+    assert (out / "logo.png").read_bytes() == b"png"
