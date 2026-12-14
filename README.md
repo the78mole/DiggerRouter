@@ -30,6 +30,14 @@ DiggerRouter hat ein eigenes Repository für den Plugin-Manager von KiCad:
 https://the78mole.github.io/DiggerRouter/pcm/repository.json
 ```
 
+Alternativ führt [KiCAD-Mole-Library](https://github.com/the78mole/KiCAD-Mole-Library)
+alle Plugins von the78mole (DiggerRouter, KopperDigger) in einem gemeinsamen
+Repository zusammen:
+
+```text
+https://the78mole.github.io/KiCAD-Mole-Library/repository.json
+```
+
 1. In KiCad den **Plugin- und Inhaltsmanager** öffnen.
 2. **Verwalten...** wählen und die Adresse oben als neues Repository
    eintragen.
