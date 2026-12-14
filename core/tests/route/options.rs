@@ -1,7 +1,8 @@
 //! Einstellungen des Laufs: Lagen, Vias und Netzklassen.
 
 use super::common::{
-    assert_clear, board, connected_after, pad, route, route_with, three_nets, tht, track, MM,
+    assert_clear, board, connected_after, pad, record, route, route_with, three_nets, tht, track,
+    MM,
 };
 use digger_core::protocol::handle;
 use serde_json::{json, Value};
@@ -132,6 +133,7 @@ fn unknown_layer_in_the_options_is_an_error() {
         "schema": 1, "command": "route", "board": two_layers(), "nets": ["A"],
         "options": {"layers": [{"name": "In7.Cu", "usage": "avoid"}]}
     });
+    record(&request);
     let response = serde_json::to_value(handle(&request.to_string())).unwrap();
     assert_eq!(response["ok"], false);
     assert_eq!(response["error"]["code"], "invalid_board");
@@ -295,6 +297,7 @@ fn more_than_32_copper_layers_are_refused() {
     );
     for command in ["route", "status"] {
         let request = json!({"schema": 1, "command": command, "board": b, "nets": ["A"]});
+        record(&request);
         let response = serde_json::to_value(handle(&request.to_string())).unwrap();
         assert_eq!(response["ok"], false, "{command}: {response}");
         assert_eq!(response["error"]["code"], "invalid_board", "{response}");

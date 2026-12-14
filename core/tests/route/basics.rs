@@ -3,7 +3,8 @@
 
 use super::common::{
     assert_clear, board, connected_after, crossed_headers, length, pad, pad_ring, point,
-    point_segment, rect, route, segment_ring, tht, track, walled, CLEARANCE, MM, VIA, WIDTH,
+    point_segment, record, rect, route, segment_ring, tht, track, walled, CLEARANCE, MM, VIA,
+    WIDTH,
 };
 use digger_core::protocol::handle;
 use serde_json::{json, Value};
@@ -375,6 +376,7 @@ fn via_drill_must_be_smaller_than_the_via() {
     );
     b["classes"][0]["via_drill"] = json!(VIA);
     let request = json!({"schema": 1, "command": "route", "board": b, "nets": ["A"]});
+    record(&request);
     let response = serde_json::to_value(handle(&request.to_string())).unwrap();
     assert_eq!(response["ok"], false);
     assert_eq!(response["error"]["code"], "invalid_board");

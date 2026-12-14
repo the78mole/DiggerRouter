@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 mod shared;
 
-use shared::{rect, track, MM};
+use shared::{record, rect, track, MM};
 
 /// SMD-Pad von 1 mm x 1 mm auf einer Lage.
 fn pad(id: &str, net: &str, x: i64, y: i64, layer: &str) -> Value {
@@ -24,6 +24,7 @@ fn status(board: Value) -> Value {
     let mut board = board;
     board["layers"] = json!([{"name": "F.Cu"}, {"name": "In1.Cu"}, {"name": "B.Cu"}]);
     let request = json!({"schema": 1, "command": "status", "board": board});
+    record(&request);
     let response = serde_json::to_value(handle(&request.to_string())).unwrap();
     assert_eq!(response["ok"], true, "{response}");
     response["result"].clone()
@@ -376,6 +377,7 @@ fn detail_nennt_die_gruppen() {
         "tracks": [track("t0", "N", "F.Cu", (0, 0), (10 * MM, 0))]
     });
     let request = json!({"schema": 1, "command": "status", "detail": true, "board": board});
+    record(&request);
     let response = serde_json::to_value(handle(&request.to_string())).unwrap();
     assert_eq!(
         response["result"]["nets"][0]["islands"],

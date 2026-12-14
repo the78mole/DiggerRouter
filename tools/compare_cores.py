@@ -3,14 +3,14 @@
 
 Gedacht für Umbauten, die das Verhalten nicht ändern sollen: Beide Kerne
 beantworten dieselben Anfragen, und jede Antwort samt den Meldungen zum Stand
-muss gleich sein. Der Kern rechnet ohne Zufall, gleiche Anfragen ergeben
+und der Fehlerausgabe muss gleich sein. Der Kern rechnet ohne Zufall, gleiche Anfragen ergeben
 gleiche Antworten.
 
     python tools/compare_cores.py --base origin/main
 
 baut den Kern des Arbeitsverzeichnisses und den Kern von ``origin/main``
 (in einem eigenen Arbeitsbaum unter ``target/compare``), zeichnet die Anfragen
-der Tests des Kerns auf (``cargo test``, etwa 450 Stück) und vergleicht. Das
+der Tests des Kerns auf (``cargo test``, knapp 500 Stück) und vergleicht. Das
 Skript endet mit 1, wenn sich eine Antwort unterscheidet, und nennt die
 Anfragen dazu.
 
@@ -26,6 +26,9 @@ eingeschalteter API und offener Platine. Es liest die Platine wie das Plugin
 und legt die Anfrage ab, alle Netze der leeren Platine zu routen. Die Platine
 in KiCad ändert es nicht. Mit ``--options`` lässt sich der Lauf kürzen, zum
 Beispiel ``--options '{"max_passes": 1, "fallback_runs": 0}'``.
+
+Das Skript arbeitet unter ``target/compare``: nicht zweimal zugleich im
+selben Arbeitsverzeichnis starten.
 
 Anfragen mit einem Zeitlimit über 0 hängen von der Uhr ab und eignen sich
 nicht zum Vergleich. ``--save-board`` setzt deshalb keines.
@@ -49,7 +52,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "plugin"))
 
 #: Umgebungsvariable, mit der die Tests des Kerns ihre Anfragen ablegen
-#: (``core/tests/route/common.rs``).
+#: (``core/tests/shared/mod.rs``).
 RECORD_ENV = "DIGGER_RECORD_REQUESTS"
 WORK = ROOT / "target" / "compare"
 
@@ -87,7 +90,8 @@ def record_requests(folder: Path) -> None:
     if folder.exists():
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
-    run(["cargo", "test", "--locked", "--test", "route"], ROOT, {**os.environ, RECORD_ENV: str(folder)})
+    command = ["cargo", "test", "--locked", "--test", "route", "--test", "status"]
+    run(command, ROOT, {**os.environ, RECORD_ENV: str(folder)})
 
 
 def save_board(path: Path, options: dict) -> int:
@@ -103,21 +107,25 @@ def save_board(path: Path, options: dict) -> int:
     nets = sorted(net["name"] for net in model.get("nets", []) if net.get("name"))
     request = {"schema": SCHEMA, "command": "route", "board": model, "nets": nets, "options": options}
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(request, separators=(",", ":")), encoding="utf-8")
+    # Erst daneben schreiben: Ein Abbruch lässt die alte Datei ganz.
+    part = path.with_name(path.name + ".part")
+    part.write_text(json.dumps(request, separators=(",", ":")), encoding="utf-8")
+    os.replace(part, path)
     print(f"{path}: {len(nets)} Netze, {len(model.get('pads', []))} Pads")
     return 0
 
 
-def answer(core: Path, request: Path, timeout: float | None) -> bytes:
-    """Alles, was der Kern auf die Anfrage ausgibt: Meldungen und Antwort."""
+def answer(core: Path, request: Path, timeout: float | None) -> bytes | None:
+    """Alles, was der Kern auf die Anfrage ausgibt: Meldungen, Antwort,
+    Fehlerausgabe und Rückgabewert. ``None``, wenn er nicht fertig wird."""
     try:
         with request.open("rb") as stream:
             result = subprocess.run(
                 [str(core), "run"], stdin=stream, capture_output=True, timeout=timeout, check=False
             )
     except subprocess.TimeoutExpired:
-        return b"<Zeit abgelaufen>"
-    return result.stdout + f"<Rückgabewert {result.returncode}>".encode()
+        return None
+    return b"\0".join([result.stdout, result.stderr, str(result.returncode).encode()])
 
 
 def depends_on_clock(request: Path) -> bool:
@@ -142,7 +150,9 @@ def compare(old: Path, new: Path, requests: list[Path], *, jobs: int = 1, timeou
     skipped = [request for request in requests if request not in usable]
 
     def differs(request: Path) -> bool:
-        return answer(old, request, timeout) != answer(new, request, timeout)
+        answers = (answer(old, request, timeout), answer(new, request, timeout))
+        # Ohne Antwort ist nichts verglichen, auch wenn beide Kerne hängen.
+        return None in answers or answers[0] != answers[1]
 
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
         results = list(pool.map(differs, usable))

@@ -19,7 +19,9 @@ pytestmark = pytest.mark.skipif(os.name == "nt", reason="braucht Shell-Skripte a
 
 def fake_core(path: Path, script: str) -> Path:
     """Ein Kern als Shell-Skript: ``$1`` ist ``run``, die Anfrage kommt von der Standardeingabe."""
-    path.write_text("#!/bin/sh\n" + script, encoding="utf-8")
+    # Wie der echte Kern: ohne das Kommando ``run`` keine Antwort.
+    guard = '[ "$1" = run ] || { echo "Aufruf: run" >&2; exit 2; }\n'
+    path.write_text("#!/bin/sh\n" + guard + script, encoding="utf-8")
     path.chmod(0o755)
     return path
 
@@ -61,6 +63,23 @@ def test_meldungen_und_rueckgabewert_zaehlen_mit(tmp_path):
     assert compare_cores.compare(plain, failing, requests).different == requests
 
 
+def test_fehlerausgabe_zaehlt_mit(tmp_path):
+    """@relation(ARCH-014, scope=function)"""
+    plain = fake_core(tmp_path / "a", "cat\n")
+    warning = fake_core(tmp_path / "b", "echo Hinweis >&2\ncat\n")
+    requests = [request(tmp_path / "r", "1.json", nets=["A"])]
+    assert compare_cores.compare(plain, warning, requests).different == requests
+    assert compare_cores.compare(warning, warning, requests).different == []
+
+
+def test_kern_ohne_das_kommando_run_antwortet_nicht(tmp_path):
+    """@relation(ARCH-014, scope=function)"""
+    core = fake_core(tmp_path / "a", "cat\n")
+    path = request(tmp_path / "r", "1.json", nets=["A"])
+    out, err, code = compare_cores.answer(core, path, None).split(b"\0")
+    assert (json.loads(out)["nets"], err, code) == (["A"], b"", b"0")
+
+
 def test_anfragen_mit_zeitlimit_bleiben_aussen_vor(tmp_path):
     """@relation(ARCH-014, scope=function)"""
     echo = fake_core(tmp_path / "a", "cat\n")
@@ -81,6 +100,9 @@ def test_kern_der_haengt_gilt_als_unterschied(tmp_path):
     stuck = fake_core(tmp_path / "b", "exec sleep 30\n")
     requests = [request(tmp_path / "r", "1.json", nets=["A"])]
     assert compare_cores.compare(echo, stuck, requests, timeout=0.5).different == requests
+    # Hängen beide, ist nichts verglichen: Auch das gilt nicht als gleich.
+    result = compare_cores.compare(stuck, stuck, requests, timeout=0.5)
+    assert (result.same, result.different) == (0, requests)
 
 
 def test_anfragen_aus_mehreren_ordnern(tmp_path):

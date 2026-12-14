@@ -177,6 +177,13 @@ def test_werte_der_anschlussart_stimmen_mit_der_ipc_api():
 
 def test_fehlerklassen_von_kicad_python():
     """@relation(ARCH-001, scope=function)"""
+    from kipy import errors
+    from kipy.proto.common import ApiStatusCode
+
     api_error, connection_error, busy = kicad_backend._kipy_errors()
+    assert api_error is errors.ApiError and connection_error is errors.ConnectionError
     assert issubclass(api_error, Exception) and issubclass(connection_error, Exception)
-    assert len(busy) == 3
+    assert set(busy) == {ApiStatusCode.AS_BUSY, ApiStatusCode.AS_NOT_READY, ApiStatusCode.AS_TIMEOUT}
+    assert len(set(busy)) == 3
+    # So meldet kicad-python den Code: Das Backend erkennt ihn daran.
+    assert errors.ApiError("beschäftigt", code=ApiStatusCode.AS_BUSY).code in busy

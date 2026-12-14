@@ -4,7 +4,7 @@
 use digger_core::protocol::handle;
 use serde_json::{json, Value};
 
-pub use crate::shared::{rect, track, MM, WIDTH};
+pub use crate::shared::{record, rect, track, MM, WIDTH};
 
 pub const CLEARANCE: i64 = 200_000;
 pub const VIA: i64 = 600_000;
@@ -72,28 +72,6 @@ pub fn crossed_headers() -> Vec<Value> {
             ]
         })
         .collect()
-}
-
-/// Legt die Anfrage als Datei ab, wenn `DIGGER_RECORD_REQUESTS` einen Ordner
-/// nennt. Mit diesen Anfragen vergleicht `tools/compare_cores.py` zwei
-/// Fassungen des Kerns. Der Name der Datei folgt aus dem Inhalt: Gleiche
-/// Anfragen landen in derselben Datei.
-pub fn record(request: &Value) {
-    use std::hash::{Hash, Hasher};
-
-    let Some(dir) = std::env::var_os("DIGGER_RECORD_REQUESTS") else {
-        return;
-    };
-    let dir = std::path::PathBuf::from(dir);
-    let text = request.to_string();
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    text.hash(&mut hasher);
-    let name = format!("{:016x}.json", hasher.finish());
-    std::fs::create_dir_all(&dir).expect("Ordner für die Anfragen");
-    // Erst unter eigenem Namen schreiben: Die Tests laufen nebeneinander.
-    let part = dir.join(format!("{name}.{:?}.part", std::thread::current().id()));
-    std::fs::write(&part, text).expect("Anfrage schreiben");
-    std::fs::rename(&part, dir.join(name)).expect("Anfrage ablegen");
 }
 
 pub fn route(board: &Value, nets: &[&str]) -> Value {
