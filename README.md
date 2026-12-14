@@ -41,7 +41,8 @@ https://the78mole.github.io/KiCAD-Mole-Library/repository.json
 1. In KiCad den **Plugin- und Inhaltsmanager** öffnen.
 2. **Verwalten...** wählen und die Adresse oben als neues Repository
    eintragen.
-3. Das Repository "DiggerRouter KiCad repository" in der Auswahlliste wählen.
+3. Das Repository "DiggerRouter KiCad repository" (bzw. beim gemeinsamen
+   Repository "the78mole KiCad Plugins") in der Auswahlliste wählen.
 4. **DiggerRouter** installieren und die Änderungen anwenden.
 
 Der Plugin-Manager meldet danach neue Versionen von selbst. Das Plugin braucht
