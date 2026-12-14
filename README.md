@@ -86,6 +86,7 @@ Drei Dinge sind anders:
 | [`docs/logo.png`](docs/logo.png) | Logo, daraus sind `pcm/resources/icon.png` und `plugin/icons/icon-*.png` ausgeschnitten |
 | [`tools/build_pcm.py`](tools/build_pcm.py) | Baut Paket, `packages.json` und `repository.json` |
 | [`tools/compare_connectivity.py`](tools/compare_connectivity.py) | Vergleicht den Routing-Stand des Kerns mit einer laufenden KiCad-Instanz |
+| [`tools/compare_cores.py`](tools/compare_cores.py) | Vergleicht zwei Fassungen des Routing-Kerns Byte für Byte, für Umbauten ohne geändertes Verhalten |
 | [`tests`](tests) | Tests für Paketierung, Auslesen der Platine, Aufruf des Kerns und Signalliste |
 | [`req`](req) | Anforderungen |
 

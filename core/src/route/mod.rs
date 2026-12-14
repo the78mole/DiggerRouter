@@ -53,6 +53,8 @@ mod sweep;
 #[cfg(test)]
 mod tests;
 mod world;
+#[cfg(test)]
+mod world_tests;
 
 pub use options::{
     Angles, Control, CutZone, Direction, End, LayerOption, Level, NetReport, NewTrack, NewVia,

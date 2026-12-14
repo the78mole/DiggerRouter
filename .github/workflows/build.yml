@@ -94,22 +94,41 @@ jobs:
       - name: Python-Tests
         # Die Tests des Protokolls starten den gebauten Kern. Fehlt er, schlagen
         # sie im Workflow fehl, statt übersprungen zu werden.
-        # Die Tests des Fensters laufen weiter unten mit wxPython. Hier würden
-        # sie nur als übersprungen im Testbericht stehen.
+        # Die Tests des Fensters und die Tests an kicad-python laufen weiter
+        # unten mit dem Python der Distribution. Hier würden sie nur als
+        # übersprungen im Testbericht stehen.
         run: >
           coverage run -m pytest tests --ignore=tests/test_signal_window.py
+          --ignore=tests/test_kicad_python.py
           --junitxml=reports/python.xml
       - name: wxPython der Distribution für die Tests des Fensters
         # Für Linux gibt es wxPython nicht auf PyPI. Die Tests des Fensters
         # laufen deshalb mit dem Python der Distribution, so wie das Plugin
         # unter Linux auch.
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-wxgtk4.0 python3-pytest python3-coverage xvfb
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-wxgtk4.0 python3-pytest python3-coverage python3-pip xvfb
       - name: Tests des Fensters
         env:
           DIGGERROUTER_REQUIRE_WX: "1"
         run: >
           xvfb-run -a /usr/bin/python3 -m coverage run -m pytest
           tests/test_signal_window.py --junitxml=reports/fenster.xml
+      - name: kicad-python für die Tests an der IPC-API
+        # In der Version, die KiCad für das Plugin installiert. Für das Python
+        # oben (3.15) gibt es das Paket pynng nicht fertig gebaut, deshalb
+        # auch hier das Python der Distribution.
+        if: ${{ !cancelled() }}
+        run: >
+          /usr/bin/python3 -m pip install --user --break-system-packages
+          "$(grep '^kicad-python==' plugin/requirements.txt)"
+      - name: Tests an kicad-python
+        # Sie prüfen, was das Plugin an die IPC-API übergibt. Fehlt
+        # kicad-python, schlagen sie hier fehl, statt übersprungen zu werden.
+        if: ${{ !cancelled() }}
+        env:
+          DIGGERROUTER_REQUIRE_KIPY: "1"
+        run: >
+          /usr/bin/python3 -m coverage run -m pytest
+          tests/test_kicad_python.py --junitxml=reports/kicad.xml
       - name: Coverage der Python-Tests
         # Führt die Messungen beider Python-Läufe zusammen.
         if: ${{ !cancelled() }}
@@ -318,6 +337,7 @@ jobs:
           --junit "Rust (Routing-Kern)=reports/rust.xml"
           --junit "Python (Plugin und Werkzeuge)=reports/python.xml"
           --junit "Python (Fenster mit wxPython)=reports/fenster.xml"
+          --junit "Python (IPC-API mit kicad-python)=reports/kicad.xml"
           --rust-coverage-json reports/coverage-rust.json
           --rust-coverage-html reports/coverage-rust/html
           --python-coverage-json reports/coverage-python.json

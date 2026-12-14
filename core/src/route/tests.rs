@@ -4,7 +4,7 @@
 
 use super::cost::{CostTerm, LayerUsage, PreferredDirection, Tune, MAX_RATE};
 use super::options::{Control, Direction, NewTrack, NewVia, Options, RouteResult, Usage, ViaKind};
-use super::run::route_once;
+use super::run::{route_once, Fallback, FALLBACKS};
 use super::stages::{default_stages, Phase, Plan, Run, Stage};
 use super::sweep::{split_at_short_branches, sweep_net};
 use super::world::{rip_cost, RIP_COST};
@@ -406,7 +406,10 @@ fn copper_of_the_user_stays_and_counts() {
                 "start": [6 * MM, 0], "end": [9 * MM, 0], "width": 250_000}]),
     );
     let (tracks, _) = swept(&board, vec![track("F.Cu", (0, 0), (6, 0))], vec![]);
-    assert_eq!(tracks.len(), 1);
+    assert_eq!(
+        tracks,
+        vec![("F.Cu".to_string(), Pt::new(0, 0), Pt::new(6 * MM, 0))]
+    );
     assert_eq!(board.tracks.len(), 1);
 }
 
@@ -421,7 +424,10 @@ fn via_without_function_is_removed() {
         vec![track("F.Cu", (0, 0), (10, 0))],
         vec![via(5, 0)],
     );
-    assert_eq!((tracks.len(), vias.len()), (1, 0));
+    // Die Leiterbahn zwischen den Pads bleibt, wie sie war.
+    let front = ("F.Cu".to_string(), Pt::new(0, 0), Pt::new(10 * MM, 0));
+    assert_eq!(tracks, vec![front.clone()]);
+    assert!(vias.is_empty(), "{vias:?}");
     // Das Stück auf der Rückseite endet lose: Mit ihm fällt das Via.
     let (tracks, vias) = swept(
         &two_pads(),
@@ -431,7 +437,8 @@ fn via_without_function_is_removed() {
         ],
         vec![via(5, 0)],
     );
-    assert_eq!((tracks.len(), vias.len()), (1, 0), "{tracks:?}");
+    assert_eq!(tracks, vec![front]);
+    assert!(vias.is_empty(), "{vias:?}");
 }
 
 /// RK-025: Ein Via, das zwei Lagen verbindet, bleibt.
@@ -451,5 +458,102 @@ fn via_between_two_layers_stays() {
         ],
         vec![via(5, 0)],
     );
-    assert_eq!((tracks.len(), vias.len()), (2, 1));
+    assert_eq!(
+        tracks,
+        vec![
+            ("F.Cu".to_string(), Pt::new(0, 0), Pt::new(5 * MM, 0)),
+            ("B.Cu".to_string(), Pt::new(5 * MM, 0), Pt::new(10 * MM, 0)),
+        ]
+    );
+    assert_eq!(vias, vec![Pt::new(5 * MM, 0)]);
+}
+
+fn options(value: serde_json::Value) -> Options {
+    serde_json::from_value(value).expect("gültige Einstellungen")
+}
+
+/// RK-059: Der erste Ausweichlauf ändert nur die Reihenfolge. Er lohnt
+/// sich nur, wenn es etwas umzustellen gibt.
+///
+/// @relation(RK-059, scope=function)
+#[test]
+fn failed_first_only_reorders() {
+    assert_eq!(FALLBACKS, [Fallback::FailedFirst, Fallback::Relaxed]);
+    let given = json!({
+        "layers": [{"name": "F.Cu", "direction": "horizontal"}],
+        "vias": {"cost": 3_000_000, "blind_cost": 5_000_000}
+    });
+    let mut run = options(given.clone());
+    assert!(Fallback::FailedFirst.apply(&mut run, true));
+    assert!(!Fallback::FailedFirst.apply(&mut run, false));
+    let same = options(given);
+    assert_eq!(run.layers[0].direction, same.layers[0].direction);
+    assert_eq!(
+        (run.vias.cost, run.vias.blind_cost, run.vias.micro_cost),
+        (3_000_000, Some(5_000_000), None)
+    );
+}
+
+/// RK-059: Der zweite Ausweichlauf lässt die Vorzugsrichtungen fallen und
+/// halbiert die Kosten jedes Via-Typs.
+///
+/// @relation(RK-059, scope=function)
+#[test]
+fn relaxed_drops_directions_and_halves_via_costs() {
+    let mut run = options(json!({
+        "layers": [{"name": "F.Cu", "direction": "horizontal"},
+                   {"name": "B.Cu", "direction": "vertical", "usage": "avoid"}],
+        "vias": {"cost": 3_000_001, "blind_cost": 5_000_000, "micro_cost": 700_000}
+    }));
+    assert!(Fallback::Relaxed.apply(&mut run, false));
+    assert!(run.layers.iter().all(|l| l.direction == Direction::None));
+    // Die Nutzung der Lagen bleibt.
+    assert_eq!(run.layers[1].usage, Usage::Avoid);
+    assert_eq!(run.layers[1].name, "B.Cu");
+    assert_eq!(
+        (run.vias.cost, run.vias.blind_cost, run.vias.micro_cost),
+        (1_500_000, Some(2_500_000), Some(350_000))
+    );
+    // Typen ohne eigene Kosten bleiben ohne: Sie folgen dem durchgehenden Via.
+    let mut run = options(json!({"vias": {"cost": 3_000_000}}));
+    assert!(Fallback::Relaxed.apply(&mut run, false));
+    assert_eq!(
+        (run.vias.cost, run.vias.blind_cost, run.vias.micro_cost),
+        (1_500_000, None, None)
+    );
+}
+
+/// Der zweite Ausweichlauf entfällt, wenn er nichts ändern würde.
+///
+/// @relation(RK-059, scope=function)
+#[test]
+fn relaxed_is_skipped_when_it_changes_nothing() {
+    let changes = |value: serde_json::Value| Fallback::Relaxed.apply(&mut options(value), true);
+    // Keine Vorzugsrichtung, Vias kosten schon nichts.
+    assert!(!changes(json!({"vias": {"cost": 0}})));
+    assert!(!changes(
+        json!({"vias": {"cost": 0, "blind_cost": 0, "micro_cost": 0}})
+    ));
+    // Billigere Vias helfen nicht, wenn der Kern keine setzen darf ...
+    assert!(!changes(
+        json!({"vias": {"allowed": false, "cost": 3_000_000}})
+    ));
+    // ... die Vorzugsrichtung fällt aber auch dann.
+    assert!(changes(json!({
+        "layers": [{"name": "F.Cu"}, {"name": "B.Cu", "direction": "vertical"}],
+        "vias": {"allowed": false, "cost": 0}
+    })));
+    assert!(changes(json!({
+        "layers": [{"name": "F.Cu", "direction": "horizontal"},
+                   {"name": "B.Cu", "direction": "vertical"}],
+        "vias": {"allowed": false}
+    })));
+    assert!(!changes(json!({
+        "layers": [{"name": "F.Cu"}, {"name": "B.Cu"}],
+        "vias": {"allowed": false}
+    })));
+    // Ein einziger Typ, der billiger wird, genügt.
+    assert!(changes(json!({"vias": {"cost": 0, "micro_cost": 2}})));
+    assert!(changes(json!({"vias": {"cost": 0, "blind_cost": 2}})));
+    assert!(changes(json!({"vias": {"cost": 1}})));
 }

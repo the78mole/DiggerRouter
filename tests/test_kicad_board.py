@@ -447,23 +447,6 @@ def test_sperrflaeche_ohne_verbot_fuer_kupfer_entfaellt():
     assert kicad_board.keepout_to_model(rule_area(True, True, layers=("F.SilkS",)), names) is None
 
 
-def test_alle_32_kupferlagen_in_der_reihenfolge_der_platine():
-    """@relation(RK-092, scope=function)"""
-    # RK-092: F.Cu, In1.Cu bis In30.Cu, B.Cu.
-    pytest.importorskip("kipy")
-    from kipy.board_types import BoardLayer
-    from kipy.util.board_layer import is_copper_layer
-
-    class Board:
-        def get_enabled_layers(self):
-            # KiCad nennt die Lagen nicht in der Reihenfolge des Aufbaus.
-            return sorted(BoardLayer.values(), reverse=True)
-
-    names = [name for _, name in kicad_board.copper_layers(Board())]
-    assert names == ["F.Cu", *(f"In{i}.Cu" for i in range(1, 31)), "B.Cu"]
-    assert all(is_copper_layer(layer) for layer, _ in kicad_board.copper_layers(Board()))
-
-
 def test_anschlussart_an_kupferflaechen():
     """@relation(RK-035, scope=function)"""
 
@@ -478,13 +461,6 @@ def test_anschlussart_an_kupferflaechen():
     # Unbekannt und geerbt: Am Pad gilt die Angabe der Fläche.
     assert style(0) is None and style(1) is None
     assert kicad_board.zone_connection(None) is None
-
-
-def test_werte_der_anschlussart_stimmen_mit_der_ipc_api():
-    """@relation(RK-035, scope=function)"""
-    types = pytest.importorskip("kipy.proto.board.board_types_pb2")
-    names = {"ZCS_NONE": "none", "ZCS_THERMAL": "thermal", "ZCS_FULL": "solid", "ZCS_PTH_THERMAL": "thermal"}
-    assert {getattr(types, name): value for name, value in names.items()} == kicad_board.ZONE_CONNECTIONS
 
 
 def test_fertige_netze_mit_schleifen_ueber_flaechen():

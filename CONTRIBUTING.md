@@ -63,6 +63,14 @@ sudo apt-get install --no-install-recommends python3-wxgtk4.0 python3-pytest xvf
 xvfb-run -a /usr/bin/python3 -m pytest tests/test_signal_window.py
 ```
 
+Die Tests in `tests/test_kicad_python.py` prüfen, was das Plugin an die
+IPC-API übergibt. Sie brauchen kicad-python und werden ohne es übersprungen:
+
+```sh
+pip install "$(grep '^kicad-python==' plugin/requirements.txt)"
+pytest tests/test_kicad_python.py
+```
+
 Für die Arbeit an den Anforderungen:
 
 ```sh
@@ -154,6 +162,10 @@ solange das wenig zusätzlichen Code kostet.
 - [`tools/compare_connectivity.py`](tools/compare_connectivity.py) vergleicht
   den Routing-Stand des Kerns mit einer laufenden KiCad-Instanz. Lass es
   laufen, wenn du etwas an der Verbindungsprüfung änderst.
+- [`tools/compare_cores.py`](tools/compare_cores.py) vergleicht die Antworten
+  zweier Fassungen des Kerns Byte für Byte, ohne KiCad:
+  `python tools/compare_cores.py --base origin/main`. Lass es laufen, wenn du
+  den Kern umbaust und sich das Routing-Ergebnis nicht ändern soll.
 - **Ein Pull Request, der das Routing-Ergebnis verändert, zeigt in der
   Beschreibung einen Screenshot des neu gerouteten `pic_programmer`.** Räume
   die Platine leer, route sie neu und lege das Bild nach `docs/`.

@@ -74,8 +74,31 @@ pub fn crossed_headers() -> Vec<Value> {
         .collect()
 }
 
+/// Legt die Anfrage als Datei ab, wenn `DIGGER_RECORD_REQUESTS` einen Ordner
+/// nennt. Mit diesen Anfragen vergleicht `tools/compare_cores.py` zwei
+/// Fassungen des Kerns. Der Name der Datei folgt aus dem Inhalt: Gleiche
+/// Anfragen landen in derselben Datei.
+pub fn record(request: &Value) {
+    use std::hash::{Hash, Hasher};
+
+    let Some(dir) = std::env::var_os("DIGGER_RECORD_REQUESTS") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let text = request.to_string();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    let name = format!("{:016x}.json", hasher.finish());
+    std::fs::create_dir_all(&dir).expect("Ordner für die Anfragen");
+    // Erst unter eigenem Namen schreiben: Die Tests laufen nebeneinander.
+    let part = dir.join(format!("{name}.{:?}.part", std::thread::current().id()));
+    std::fs::write(&part, text).expect("Anfrage schreiben");
+    std::fs::rename(&part, dir.join(name)).expect("Anfrage ablegen");
+}
+
 pub fn route(board: &Value, nets: &[&str]) -> Value {
     let request = json!({"schema": 1, "command": "route", "board": board, "nets": nets});
+    record(&request);
     let response = serde_json::to_value(handle(&request.to_string())).unwrap();
     assert_eq!(response["ok"], true, "{response}");
     response["result"].clone()
@@ -250,6 +273,7 @@ pub fn connected_after(board: &Value, result: &Value, net: &str) -> (u64, u64) {
         .collect();
     after["vias"] = json!(vias);
     let request = json!({"schema": 1, "command": "status", "board": after});
+    record(&request);
     let response = serde_json::to_value(handle(&request.to_string())).unwrap();
     assert_eq!(response["ok"], true, "{response}");
     let status = response["result"]["nets"]
@@ -277,10 +301,11 @@ pub fn route_with(
     use digger_core::protocol::{respond, Request};
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    let request: Request = serde_json::from_value(json!({
+    let request = json!({
         "schema": 1, "command": "route", "board": board, "nets": nets, "options": options
-    }))
-    .unwrap();
+    });
+    record(&request);
+    let request: Request = serde_json::from_value(request).unwrap();
     let cancel = AtomicBool::new(false);
     let mut events = Vec::new();
     let response = respond(request, &cancel, &mut |event| {

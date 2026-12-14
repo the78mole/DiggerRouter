@@ -604,14 +604,6 @@ def test_backend_unterscheidet_beschaeftigt_und_keine_platine(kipy_errors):
         failing(FakeApiError("anderes")).dissolve(["A"], 0)
 
 
-def test_fehlerklassen_von_kicad_python():
-    """@relation(ARCH-001, scope=function)"""
-    pytest.importorskip("kipy")
-    api_error, connection_error, busy = kicad_backend._kipy_errors()
-    assert issubclass(api_error, Exception) and issubclass(connection_error, Exception)
-    assert len(busy) == 3
-
-
 def test_backend_merkt_sich_die_platine():
     """@relation(ARCH-001, scope=function)"""
     board = sample_board()
@@ -619,6 +611,18 @@ def test_backend_merkt_sich_die_platine():
     backend = backend_for(board)
     backend.dissolve(["unbekannt"], 0)
     assert backend.board_name == "a.kicad_pcb"
+
+
+def test_elemente_der_platine_nach_id():
+    """@relation(RTE-031, scope=function)"""
+    tracks = [FakeBoard.item("A", uid="t1"), FakeBoard.item("B", uid="t2")]
+    vias = [FakeBoard.item("A", uid="v1"), FakeBoard.item("B", uid="v2")]
+    board = FakeBoard(tracks, vias)
+    assert actions.find_items(board, ["t2", "v1", "fehlt"]) == [tracks[1], vias[0]]
+    # Die IDs dürfen als Iterator kommen und doppelt vorkommen.
+    assert actions.find_items(board, iter(["v2", "v2"])) == [vias[1]]
+    # Ohne IDs fragt die Funktion die Platine gar nicht erst.
+    assert actions.find_items(None, []) == []
 
 
 # -- Farbschema ---------------------------------------------------------------
@@ -804,7 +808,7 @@ def shove_board():
 
 
 def test_schieben_entfernt_und_verlegt_in_einem_undo_schritt():
-    """@relation(RTE-031, RTE-040, scope=function)"""
+    """@relation(RTE-031, scope=function)"""
     board = shove_board()
     result = route(board, ["KURZ"], shoved())
     assert board.log == ["begin", ("remove", 2), ("create", 4), ("push", "commit", "DiggerRouter: KURZ routen")]
