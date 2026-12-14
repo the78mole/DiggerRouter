@@ -62,9 +62,9 @@ pub use options::{
 
 use crate::connectivity::{self, ModelError};
 use crate::model::Board;
-use run::{route_once, Plan, FALLBACKS};
+use run::{route_once, FALLBACKS};
 use setup::net_params;
-use stages::default_stages;
+use stages::{default_stages, Plan};
 use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;

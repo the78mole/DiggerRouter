@@ -4,8 +4,8 @@
 
 use super::cost::{CostTerm, LayerUsage, PreferredDirection, Tune, MAX_RATE};
 use super::options::{Control, Direction, NewTrack, NewVia, Options, RouteResult, Usage, ViaKind};
-use super::run::{route_once, Plan};
-use super::stages::{default_stages, Phase, Run, Stage};
+use super::run::route_once;
+use super::stages::{default_stages, Phase, Plan, Run, Stage};
 use super::sweep::{split_at_short_branches, sweep_net};
 use super::world::{rip_cost, RIP_COST};
 use crate::connectivity::{self, ModelError};
