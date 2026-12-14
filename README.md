@@ -104,7 +104,7 @@ echo '{"schema": 1, "command": "route", "board": {...}, "nets": ["GND"]}' | digg
 | [`core/src/protocol.rs`](core/src/protocol.rs) | Anfragen und Antworten |
 | [`core/src/connectivity.rs`](core/src/connectivity.rs) | Welches Kupfer eines Netzes zusammenhängt, nach den Regeln des Ratsnests von KiCad |
 | [`core/src/status.rs`](core/src/status.rs) | Routing-Stand je Netz |
-| [`core/src/route.rs`](core/src/route.rs) | Wegsuche ohne Raster für neue Leiterbahnen und Vias |
+| [`core/src/route/`](core/src/route/mod.rs) | Wegsuche ohne Raster für neue Leiterbahnen und Vias. Der Aufbau des Moduls steht am Anfang von `mod.rs` |
 | [`core/src/planes.rs`](core/src/planes.rs) | Sagt voraus, ob neues Kupfer Pads von ihrer Kupferfläche abtrennt |
 | [`core/src/geom.rs`](core/src/geom.rs) | Geometrie |
 
