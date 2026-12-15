@@ -27,7 +27,7 @@ else:
     if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         pytest.skip("kein Bildschirm", allow_module_level=True)
 
-from diggerrouter import actions, signal_window  # noqa: E402
+from diggerrouter import actions, i18n, signal_window  # noqa: E402
 from diggerrouter.actions import Cancelled, DissolveResult, RouteResult  # noqa: E402
 from diggerrouter.kicad_backend import BackendBusy, BackendNoBoard, BackendUnavailable  # noqa: E402
 from diggerrouter.signal_list import SORT_NAME, SORT_PROGRESS  # noqa: E402
@@ -1033,3 +1033,38 @@ def test_tooltips_ueber_name_und_gerouteter_laenge(app, window, monkeypatch):
     # Verlässt der Mauszeiger die Liste, verschwindet der Tooltip.
     window.list.GetEventHandler().ProcessEvent(wx.MouseEvent(wx.wxEVT_LEAVE_WINDOW))
     assert shown() == ""
+
+
+def test_sprachwahl_speichert_und_oeffnet_das_fenster_neu(app, monkeypatch, tmp_path):
+    """@relation(SIG-042, UR-035, scope=function)"""
+    settings = tmp_path / "10.0" / "plugins" / "diggerrouter"
+    opened = []
+    win = SignalListWindow(FakeBackend(), language_dir=settings, on_language=lambda: opened.append(i18n.language()))
+    try:
+        wait_for(app, lambda: len(win.table.visible) == len(NETS))
+        assert win.language.GetStrings() == ["Sprache: automatisch", "English", "Deutsch"]
+        assert win.language.GetSelection() == 0
+        assert win.route_checked.GetLabel() == "routen"
+        win.choose_language(1)
+        assert i18n.load_choice(settings) == "en"
+        assert opened == ["en"]
+        # Die schon gewählte Sprache öffnet das Fenster nicht neu.
+        win.choose_language(1)
+        assert opened == ["en"]
+    finally:
+        close(app, win)
+    # Das neue Fenster zeigt die gewählte Sprache und die Auswahl.
+    english = SignalListWindow(FakeBackend(), language_dir=settings)
+    try:
+        wait_for(app, lambda: len(english.table.visible) == len(NETS))
+        assert english.language.GetStrings() == ["Language: automatic", "English", "Deutsch"]
+        assert english.language.GetSelection() == 1
+        assert english.route_checked.GetLabel() == "route"
+        assert english.GetTitle() == "DiggerRouter: Signal list"
+        # Ohne Rückruf sagt das Fenster, wann die Sprache gilt.
+        english.choose_language(2)
+        assert i18n.language() == "de"
+        assert i18n.load_choice(settings) == "de"
+        assert english.last_message == "Das Fenster zeigt die neue Sprache, sobald es wieder geöffnet wird."
+    finally:
+        close(app, english)

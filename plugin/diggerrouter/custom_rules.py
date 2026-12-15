@@ -38,6 +38,8 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from .i18n import tr
+
 
 class RuleFileError(Exception):
     """Die Datei mit den eigenen Regeln lässt sich nicht lesen."""
@@ -63,7 +65,7 @@ def parse(text: str) -> list:
             i += 1
         elif c == ")":
             if len(stack) < 2:
-                raise RuleFileError("schließende Klammer ohne öffnende")
+                raise RuleFileError(tr("closing parenthesis without an opening one"))
             done = stack.pop()
             stack[-1].append(done)
             i += 1
@@ -75,7 +77,7 @@ def parse(text: str) -> list:
                 out.append(text[j])
                 j += 1
             if j >= n:
-                raise RuleFileError("Zeichenkette ohne Ende")
+                raise RuleFileError(tr("string without an end"))
             stack[-1].append(("str", "".join(out)))
             i = j + 1
         else:
@@ -85,7 +87,7 @@ def parse(text: str) -> list:
             stack[-1].append(text[i:j])
             i = j
     if len(stack) != 1:
-        raise RuleFileError("öffnende Klammer ohne schließende")
+        raise RuleFileError(tr("opening parenthesis without a closing one"))
     return stack[0]
 
 

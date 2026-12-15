@@ -78,6 +78,13 @@ def main() -> int:
 
     @relation(SIG-007, ARCH-018, scope=function)
     """
+    from diggerrouter import i18n
+    from diggerrouter.kicad_backend import plugin_settings_path
+
+    # First of all the language: also the hint about a missing wxPython uses it.
+    settings_path = plugin_settings_path()
+    i18n.setup(settings_path)
+
     problem = wx_problem()
     if problem:
         explain_missing_wx(problem)
@@ -93,19 +100,41 @@ def main() -> int:
 
     import wx
 
-    from diggerrouter.kicad_backend import KiCadBackend, plugin_settings_path
+    from diggerrouter.kicad_backend import KiCadBackend
     from diggerrouter.kicad_theme import config_dir_from_settings_path, load_theme
     from diggerrouter.signal_window import Settings, SignalListWindow
 
     app = wx.App(False)
     app.SetAppName("DiggerRouter")
 
-    settings_path = plugin_settings_path()
-    settings = Settings(Path(settings_path) / "signalliste.json" if settings_path else None)
+    settings_file = Path(settings_path) / "signalliste.json" if settings_path else None
     theme = load_theme(config_dir_from_settings_path(settings_path))
-    window = SignalListWindow(KiCadBackend(), theme, settings)
+    current: list = []
+
+    def open_window() -> None:
+        """Opens the window in the active language (SIG-042).
+
+        @relation(SIG-042, scope=function)
+        """
+        # Read anew: the window that closed has stored its size and position.
+        window = SignalListWindow(
+            KiCadBackend(),
+            theme,
+            Settings(settings_file),
+            language_dir=settings_path,
+            on_language=lambda: wx.CallAfter(reopen),
+        )
+        current[:] = [window]
+        window.Show()
+
+    def reopen() -> None:
+        old = current[0]
+        if old:
+            old.Close()
+        open_window()
 
     def bring_to_front() -> None:
+        window = current[0]
         if window:
             window.Iconize(False)
             window.Show()
@@ -114,7 +143,7 @@ def main() -> int:
 
     if listener is not None:
         serve(listener, lambda: wx.CallAfter(bring_to_front))
-    window.Show()
+    open_window()
     app.MainLoop()
     if listener is not None:
         listener.close()

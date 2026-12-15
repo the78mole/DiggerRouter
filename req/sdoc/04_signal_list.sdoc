@@ -187,6 +187,34 @@ RELATIONS:
 - TYPE: Parent
   VALUE: UR-006
 
+[REQUIREMENT]
+MID: abc8f1a2bc134ef392d0274d7130aab0
+UID: SIG-042
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Choice of the language
+STATEMENT: >>>
+The signal list window shall offer the choice of the language: automatic, English, German. The plugin shall store the choice for all its actions and keep it beyond the end of KiCad. After a change, the window shall show itself in the new language without the user having to open it again.
+<<<
+RATIONALE: >>>
+The signal list is the only window of the plugin that stays open, so the choice is at hand there. "Automatic" is the default and follows KiCad, see [LINK: ARCH-020].
+<<<
+COMMENT: >>>
+[Claude] Derived on 2026-12-15 from [LINK: UR-035]. The code of this change fulfils the statement, tests prove it. While an action is running, the choice is locked.
+<<<
+COMMENT: >>>
+[DE] Wahl der Sprache
+
+Das Signallisten-Fenster muss die Wahl der Sprache anbieten: automatisch, Englisch, Deutsch. Das Plugin muss die Wahl für alle seine Aktionen speichern und über das Ende von KiCad hinaus behalten. Nach einer Änderung muss sich das Fenster in der neuen Sprache zeigen, ohne dass der Nutzer es erneut öffnen muss.
+
+Begründung: Die Signalliste ist das einzige Fenster des Plugins, das offen bleibt, dort ist die Wahl zur Hand. "Automatisch" ist die Vorgabe und folgt KiCad, siehe [LINK: ARCH-020].
+
+Kommentar: [Claude] Am 15.12.2026 aus [LINK: UR-035] abgeleitet. Der Code dieser Änderung erfüllt die Aussage, Tests weisen es nach. Während eine Aktion läuft, ist die Wahl gesperrt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-035
+
 [[/SECTION]]
 
 [[SECTION]]

@@ -26,6 +26,14 @@ Kupfer anderer Netze bleibt liegen, weicht aus oder wird neu geroutet, je
 nach gewählter Eingriffstiefe. Entwickelt und geprüft wird vor allem mit
 KiCad 10, das Plugin läuft auch mit [KiCad 9](#kicad-9).
 
+Das Plugin spricht Englisch und Deutsch. Ohne eigene Wahl folgt es der in
+KiCad eingestellten Sprache und, wo KiCad dem System folgt, der Sprache des
+Systems. Jede andere Sprache zeigt Englisch. Die Auswahl oben im Fenster der
+Signalliste ("Sprache: automatisch", "English", "Deutsch") schaltet für alle
+Aktionen des Plugins um. Die Namen der drei Knöpfe in der Werkzeugleiste von
+KiCad sind immer englisch ("Route selected net", "Signal list"). Dieses
+Dokument nennt die deutschen Namen der Knöpfe und Einstellungen.
+
 ## Installation in KiCad
 
 DiggerRouter wird zusammen mit den anderen KiCad-Plugins von the78mole

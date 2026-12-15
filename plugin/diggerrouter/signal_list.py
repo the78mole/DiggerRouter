@@ -10,16 +10,18 @@ import re
 from dataclasses import dataclass
 from typing import Iterable
 
+from .i18n import N_, decimal, tr
+
 #: Routing-Stände, wie der Kern sie meldet (RTE-013), und ``single`` für ein
 #: Netz mit nur einem Endpunkt (SIG-011).
 # @relation(RTE-013, SIG-011, scope=line)
 SINGLE, UNROUTED, PARTIAL, ROUTED = "single", "unrouted", "partial", "routed"
 
 STATE_LABELS = {
-    SINGLE: "nur ein Endpunkt",
-    UNROUTED: "nicht geroutet",
-    PARTIAL: "teilweise geroutet",
-    ROUTED: "vollständig geroutet",
+    SINGLE: N_("only one endpoint"),
+    UNROUTED: N_("not routed"),
+    PARTIAL: N_("partly routed"),
+    ROUTED: N_("completely routed"),
 }
 
 
@@ -174,11 +176,11 @@ def matches(row: Row, text: str) -> bool:
 
 
 def format_length(nanometers: int) -> str:
-    """Länge in Millimetern mit zwei Nachkommastellen, zum Beispiel ``12,35``.
+    """Länge in Millimetern mit zwei Nachkommastellen, deutsch zum Beispiel ``12,35``.
 
     @relation(SIG-019, SIG-020, scope=function)
     """
-    return f"{nanometers / 1_000_000:.2f}".replace(".", ",")
+    return decimal(f"{nanometers / 1_000_000:.2f}")
 
 
 #: So viele Bauteile nennt der Tooltip höchstens (SIG-026).
@@ -206,7 +208,7 @@ def component_tooltip(row: Row) -> str:
     ]
     rest = len(lines) - TOOLTIP_COMPONENTS
     if rest > 0:
-        lines = [*lines[:TOOLTIP_COMPONENTS], f"… und {rest} weitere"]
+        lines = [*lines[:TOOLTIP_COMPONENTS], tr("… and {rest} more", rest=rest)]
     return "\n".join(lines)
 
 
@@ -232,11 +234,16 @@ def summary(rows: Iterable[Row]) -> str:
         counts[row.state] += 1
     total = sum(counts.values())
     text = (
-        f"{total} Netze: {counts[ROUTED]} vollständig, {counts[PARTIAL]} teilweise, "
-        f"{counts[UNROUTED]} nicht geroutet"
+        tr(
+            "{total} nets: {routed} complete, {partial} partial, {unrouted} not routed",
+            total=total,
+            routed=counts[ROUTED],
+            partial=counts[PARTIAL],
+            unrouted=counts[UNROUTED],
+        )
     )
     if counts[SINGLE]:
-        text += f", {counts[SINGLE]} mit nur einem Endpunkt"
+        text += tr(", {single} with only one endpoint", single=counts[SINGLE])
     return text
 
 
@@ -251,16 +258,17 @@ def locked_question(rows: Iterable[Row]) -> str | None:
     if not affected:
         return None
     total = sum(row.locked for row in affected)
-    elements = "gesperrte Leiterbahn oder ein gesperrtes Via" if total == 1 else "gesperrte Leiterbahnen oder Vias"
     if len(affected) == 1:
-        where = f"Das Netz {affected[0].name} enthält"
-    else:
-        names = ", ".join(row.name for row in affected[:5])
-        if len(affected) > 5:
-            names += f" und {len(affected) - 5} weitere"
-        where = f"Die Netze {names} enthalten"
-    count = "eine" if total == 1 else str(total)
-    return f"{where} {count} {elements}. Auch diese löschen?"
+        name = affected[0].name
+        if total == 1:
+            return tr("The net {name} contains one locked track or via. Delete it too?", name=name)
+        return tr("The net {name} contains {count} locked tracks or vias. Delete these too?", name=name, count=total)
+    names = ", ".join(row.name for row in affected[:5])
+    if len(affected) > 5:
+        names += tr(" and {count} more", count=len(affected) - 5)
+    if total == 1:
+        return tr("The nets {names} contain one locked track or via. Delete it too?", names=names)
+    return tr("The nets {names} contain {count} locked tracks or vias. Delete these too?", names=names, count=total)
 
 
 #: Sortierbare Spalten der Liste.

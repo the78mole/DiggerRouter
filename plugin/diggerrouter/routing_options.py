@@ -21,25 +21,28 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-#: Nutzung einer Lage: Wert für den Kern und Text für den Nutzer.
+from .i18n import N_, decimal, tr
+
+#: Nutzung einer Lage: Wert für den Kern und Text für den Nutzer. Die Texte
+#: dieser Listen übersetzt erst die Anzeige mit ``tr``.
 USAGES = (
-    ("normal", "normal"),
-    ("prefer", "bevorzugen"),
-    ("avoid", "meiden"),
-    ("exclude", "ausschließen"),
+    ("normal", N_("normal")),
+    ("prefer", N_("prefer")),
+    ("avoid", N_("avoid")),
+    ("exclude", N_("exclude")),
 )
 #: Vorzugsrichtung einer Lage.
 DIRECTIONS = (
-    ("none", "keine"),
-    ("horizontal", "waagrecht"),
-    ("vertical", "senkrecht"),
+    ("none", N_("none")),
+    ("horizontal", N_("horizontal")),
+    ("vertical", N_("vertical")),
 )
 #: Winkel der Leiterbahnen (RK-002).
 # @relation(RK-002, scope=range_start)
 ANGLES = (
     ("45", "45°"),
-    ("90", "nur 90°"),
-    ("any", "beliebig"),
+    ("90", N_("only 90°")),
+    ("any", N_("any")),
 )
 # @relation(RK-002, scope=range_end)
 
@@ -80,9 +83,9 @@ FALLBACK_RUNS_MAX = 2
 #: Netze tun darf. Die Vorgabe ist "schieben" (RTE-033).
 # @relation(RTE-030, RTE-033, scope=range_start)
 LEVELS = (
-    ("none", "kein Eingriff"),
-    ("shove", "schieben"),
-    ("dissolve", "auflösen"),
+    ("none", N_("no intervention")),
+    ("shove", N_("shove")),
+    ("dissolve", N_("rip up")),
 )
 LEVEL_DEFAULT = "shove"
 # @relation(RTE-030, RTE-033, scope=range_end)
@@ -368,7 +371,7 @@ def save(path: Path, options: RoutingOptions) -> None:
 
 
 def _mm(value: float) -> str:
-    return f"{value:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+    return decimal(f"{value:.1f}".rstrip("0").rstrip("."))
 
 
 def via_cost_hint(cost_mm: float) -> str:
@@ -377,24 +380,33 @@ def via_cost_hint(cost_mm: float) -> str:
     @relation(RK-091, scope=function)
     """
     return (
-        f"Ein Via zählt wie {_mm(cost_mm)} mm Leiterbahn. Der Kern wechselt die Lage und wieder zurück, "
-        f"wenn der Weg ohne Vias um mehr als {_mm(2 * cost_mm)} mm länger wäre. "
-        f"Sinnvoll sind {_mm(1)} bis {_mm(30)} mm, die Vorgabe ist {_mm(VIA_COST_DEFAULT)} mm: "
-        "kleine Werte für dichte Platinen mit vielen Lagenwechseln, große für wenige Vias und längere Umwege."
+        tr(
+            "A via counts like {cost} mm of track. The core changes the layer and back again if "
+            "the path without vias would be longer by more than {detour} mm. Sensible values are "
+            "{low} to {high} mm, the default is {default} mm: small values for dense boards with "
+            "many layer changes, large ones for few vias and longer detours.",
+            cost=_mm(cost_mm),
+            detour=_mm(2 * cost_mm),
+            low=_mm(1),
+            high=_mm(30),
+            default=_mm(VIA_COST_DEFAULT),
+        )
     )
 
 
 def angle_label(value: str) -> str:
-    return dict(ANGLES).get(value, value)
+    return tr(dict(ANGLES).get(value, value))
 
 
 def angles_hint(value: str) -> str:
     """Was die Wahl der Winkel bewirkt."""
     return {
-        "45": "Leiterbahnen laufen waagrecht, senkrecht oder unter 45°.",
-        "90": "Leiterbahnen laufen nur waagrecht und senkrecht.",
-        "any": "Der Kern sucht in 45°-Schritten und zieht den Weg danach gerade, wo nichts im Weg ist. "
-        "Auf Lagen mit Vorzugsrichtung bleibt es bei 45°.",
+        "45": tr("Tracks run horizontally, vertically or at 45°."),
+        "90": tr("Tracks run only horizontally and vertically."),
+        "any": tr(
+            "The core searches in 45° steps and then straightens the path where nothing is in the "
+            "way. On layers with a preferred direction it stays at 45°.",
+        ),
     }.get(value, "")
 
 
@@ -404,20 +416,22 @@ def level_hint(value: str) -> str:
     @relation(RTE-030, scope=function)
     """
     return {
-        "none": "Vorhandene Leiterbahnen und Vias bleiben, wie sie sind. "
-        "Was nur an ihnen vorbei nicht geht, bleibt offen.",
-        "shove": "Findet eine Verbindung keinen Weg, dürfen Leiterbahnen und Vias anderer Netze ausweichen. "
-        "Der Kern verlegt sie neu, sie bleiben verbunden und halten die Regeln ein. "
-        "Gesperrtes weicht erst nach Rückfrage.",
-        "dissolve": "Wie \"schieben\". Bleibt dabei etwas offen, darf DiggerRouter Leiterbahnen und Vias "
-        "anderer Netze auch entfernen und routet diese Netze danach selbst neu. "
-        "Das Ergebnis gilt nur, wenn damit weniger Verbindungen offen bleiben. "
-        "Das Routen dauert dann deutlich länger.",
+        "none": tr("Existing tracks and vias stay as they are. What cannot get past them stays open."),
+        "shove": tr(
+            "If a connection finds no path, tracks and vias of other nets may give way. The core "
+            "lays them anew, they stay connected and keep the rules. Locked items only give way "
+            "after a confirmation.",
+        ),
+        "dissolve": tr(
+            "Like \"shove\". If something stays open, DiggerRouter may also remove tracks and vias "
+            "of other nets and reroutes these nets itself afterwards. The result only counts if "
+            "fewer connections stay open with it. Routing then takes considerably longer.",
+        ),
     }.get(value, "")
 
 
 def zone_cost_label(value: float | str) -> str:
-    return "Hindernis" if value == OBSTACLE else f"Faktor {_mm(value)}"
+    return tr("obstacle") if value == OBSTACLE else tr("factor {value}", value=_mm(value))
 
 
 def zone_cost_hint(value: float | str) -> str:
@@ -427,12 +441,17 @@ def zone_cost_hint(value: float | str) -> str:
     """
     if value == OBSTACLE:
         return (
-            "Keine Leiterbahn und kein Via führt durch die Kupferfläche eines fremden Netzes. "
-            "Was nur durch eine Fläche erreichbar ist, bleibt offen."
+            tr(
+                "No track and no via runs through the copper zone of a foreign net. What can only "
+                "be reached through a zone stays open.",
+            )
         )
     if value <= ZONE_COST_MIN:
-        return "Eine Leiterbahn durch die Kupferfläche eines fremden Netzes kostet so viel wie überall."
+        return tr("A track through the copper zone of a foreign net costs as much as anywhere else.")
     return (
-        f"1 mm Leiterbahn in der Kupferfläche eines fremden Netzes zählt wie {_mm(value)} mm. "
-        "Der Kern nimmt dafür Umwege und andere Lagen in Kauf, die Fläche bleibt eher ganz."
+        tr(
+            "1 mm of track in the copper zone of a foreign net counts like {value} mm. The core "
+            "accepts detours and other layers for it, the zone is more likely to stay whole.",
+            value=_mm(value),
+        )
     )

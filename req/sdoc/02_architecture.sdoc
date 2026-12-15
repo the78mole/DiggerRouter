@@ -465,3 +465,31 @@ Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Cod
 RELATIONS:
 - TYPE: Parent
   VALUE: UR-009
+
+[REQUIREMENT]
+MID: 0141e3edd8314ca5b63cab4b82f69a59
+UID: ARCH-020
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Texts in English and German
+STATEMENT: >>>
+The plugin shall hold every text of its user interface in English and in German. It shall determine the language in this order: the choice of the user, the language set in KiCad, the language of the system. For every other language and where no language can be determined, it shall show English. A text without a German translation shall appear in English.
+<<<
+RATIONALE: >>>
+KiCad starts every action of the plugin as a process of its own and does not tell it the language. The plugin therefore reads the language from the settings of KiCad, and an automated test checks that no text lacks its translation.
+<<<
+COMMENT: >>>
+[Claude] Derived on 2026-12-15 from [LINK: UR-035]. The code of this change fulfils the statement, tests prove it. The names and descriptions of the actions in the toolbar of KiCad come from ``plugin.json``, which knows only one language: they are English.
+<<<
+COMMENT: >>>
+[DE] Texte auf Englisch und Deutsch
+
+Das Plugin muss jeden Text seiner Bedienoberfläche auf Englisch und auf Deutsch führen. Es muss die Sprache in dieser Reihenfolge bestimmen: Wahl des Nutzers, in KiCad eingestellte Sprache, Sprache des Systems. Für jede andere Sprache und wo sich keine Sprache bestimmen lässt, muss es Englisch zeigen. Ein Text ohne deutsche Übersetzung muss auf Englisch erscheinen.
+
+Begründung: KiCad startet jede Aktion des Plugins als eigenen Prozess und nennt ihm die Sprache nicht. Das Plugin liest die Sprache deshalb aus den Einstellungen von KiCad, und ein automatischer Test prüft, dass keinem Text die Übersetzung fehlt.
+
+Kommentar: [Claude] Am 15.12.2026 aus [LINK: UR-035] abgeleitet. Der Code dieser Änderung erfüllt die Aussage, Tests weisen es nach. Die Namen und Beschreibungen der Aktionen in der Werkzeugleiste von KiCad stammen aus ``plugin.json``, das nur eine Sprache kennt: Sie sind englisch.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-035

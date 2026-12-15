@@ -204,7 +204,7 @@ def test_fehler_beim_abschluss_verwirft_den_commit():
 
 def test_text_des_undo_schritts():
     """@relation(RTE-040, scope=function)"""
-    assert actions.commit_message("auflösen", ["A", "B"]) == "DiggerRouter: 2 Netze auflösen"
+    assert actions.commit_message("dissolve", ["A", "B"]) == "DiggerRouter: 2 Netze auflösen"
 
 
 # -- Routen -----------------------------------------------------------------

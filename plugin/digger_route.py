@@ -17,7 +17,8 @@ import queue
 import sys
 import threading
 
-from diggerrouter import actions
+from diggerrouter import actions, i18n
+from diggerrouter.i18n import tr
 from diggerrouter.signal_list import display_name
 from diggerrouter.wx_check import explain_missing_wx, wx_problem
 
@@ -38,9 +39,12 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
 
     from diggerrouter.route_dialogs import ask_cancel_choice, ask_unlock
 
-    label = display_name(nets[0]) if len(nets) == 1 else f"{len(nets)} Netze"
+    if len(nets) == 1:
+        start = tr("Routing {name} …", name=display_name(nets[0]))
+    else:
+        start = tr("Routing {count} nets …", count=len(nets))
     cancel = threading.Event()
-    state: dict = {"text": f"Route {label} …", "question": None, "result": None, "error": None}
+    state: dict = {"text": start, "question": None, "result": None, "error": None}
     reply: queue.Queue = queue.Queue()
 
     def decide(cancelled: actions.Cancelled) -> str:
@@ -82,7 +86,7 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
                     reply.put(ask_unlock(dialog, question))
                 else:
                     reply.put(ask_cancel_choice(dialog, question, display_name))
-            text = "Breche das Routen ab …" if cancel.is_set() else state["text"]
+            text = tr("Cancelling routing …") if cancel.is_set() else state["text"]
             keep_going, _ = dialog.Pulse(text)
             if not keep_going:
                 cancel.set()
@@ -107,9 +111,11 @@ def main() -> int:
         BackendUnavailable,
         KiCadBackend,
         kicad_version,
+        plugin_settings_path,
         shows_plugin_output,
     )
 
+    i18n.setup(plugin_settings_path())
     problem = wx_problem()
     app = None
     if not problem:
@@ -138,12 +144,12 @@ def main() -> int:
         # Die Netze gelten für diese Platine, auch wenn die Rückfrage dauert.
         board_name = backend.board_name
         if selected and not nets:
-            say("Die Auswahl enthält kein Netz. Bitte ein Pad, eine Leiterbahn, ein Via oder ein Bauteil auswählen.")
+            say(tr("The selection contains no net. Please select a pad, a track, a via or a component."))
             return 0
         if not nets:
             unfinished = backend.unfinished_nets()
             if not unfinished:
-                say("Es ist kein Netz ausgewählt, und alle Netze der Platine sind fertig geroutet.")
+                say(tr("No net is selected, and all nets of the board are completely routed."))
                 return 0
             if app is None:
                 # Ohne Oberfläche kann die Aktion nicht nachfragen.
@@ -151,14 +157,17 @@ def main() -> int:
                 return 1
             import wx
 
-            count = "das eine unfertige Netz" if len(unfinished) == 1 else f"alle {len(unfinished)} unfertigen Netze"
+            if len(unfinished) == 1:
+                question = tr("No net is selected. Route the one unfinished net instead?")
+            else:
+                question = tr("No net is selected. Route all {count} unfinished nets instead?", count=len(unfinished))
             dialog = wx.MessageDialog(
                 None,
-                f"Es ist kein Netz ausgewählt. Stattdessen {count} routen?",
+                question,
                 TITLE,
                 wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION,
             )
-            dialog.SetYesNoLabels("Routen", "Abbrechen")
+            dialog.SetYesNoLabels(tr("Route"), tr("Cancel"))
             dialog.CentreOnScreen()
             try:
                 if dialog.ShowModal() != wx.ID_YES:
@@ -172,10 +181,10 @@ def main() -> int:
         else:
             result = route_with_progress(backend, nets, board_name)
     except (BackendUnavailable, BackendNoBoard, BackendBusy, actions.BoardChanged) as error:
-        say(f"Routen nicht möglich: {error}", error=True)
+        say(tr("Routing is not possible: {error}", error=error), error=True)
         return 1
     except Exception as error:  # noqa: BLE001 - der Nutzer muss es erfahren (UR-011)
-        say(f"Routen fehlgeschlagen: {error}", error=True)
+        say(tr("Routing failed: {error}", error=error), error=True)
         return 1
 
     text = actions.route_summary(result, display_name)
@@ -189,10 +198,10 @@ def main() -> int:
             quiet(text)
     elif result.incomplete or result.reopened:
         details = actions.open_connections([*result.incomplete, *result.reopened], display_name)
-        parts = (text, f"Offene Verbindungen:\n{details}", hint)
+        parts = (text, tr("Open connections:\n{details}", details=details), hint)
         say("\n\n".join(part for part in parts if part), error=True)
     elif not result.nets:
-        say("Die ausgewählten Netze sind schon fertig geroutet.")
+        say(tr("The selected nets are already completely routed."))
     elif result.excluded and not result.tracks + result.vias:
         # Ohne den Hinweis sähe es aus, als sei nichts geschehen.
         say(text)

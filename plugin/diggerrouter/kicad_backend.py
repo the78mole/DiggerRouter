@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import actions, routing_options
+from .i18n import tr
 from .actions import DissolveResult, RouteResult
 from .core import board_status
 from .kicad_board import copper_layers, project_classes, read_board
@@ -66,8 +67,8 @@ class ZoneInfo:
 
     @property
     def label(self) -> str:
-        where = ", ".join(self.layers) or "keiner Kupferlage"
-        return f"{self.net} auf {where}" + (f" ({self.name})" if self.name else "")
+        where = ", ".join(self.layers) or tr("no copper layer")
+        return tr("{net} on {where}", net=self.net, where=where) + (f" ({self.name})" if self.name else "")
 
 
 @dataclass
@@ -132,7 +133,7 @@ class KiCadBackend:
                 raise BackendBusy(str(error)) from error
             if "at least one board" in str(error):
                 self.board_name = None
-                raise BackendNoBoard("In KiCad ist keine Platine offen.") from error
+                raise BackendNoBoard(tr("No board is open in KiCad.")) from error
             raise
 
     def status(self) -> list[dict]:
@@ -176,7 +177,7 @@ class KiCadBackend:
 
         def run(board: Any) -> RouteResult:
             if board_name is not None and getattr(board, "name", None) != board_name:
-                raise actions.BoardChanged("In KiCad ist inzwischen eine andere Platine offen. Es wurde nichts geroutet.")
+                raise actions.BoardChanged(tr("A different board is open in KiCad in the meantime. Nothing was routed."))
             extra = {"progress": progress, "cancel": cancel, "decide": decide, "unlock": unlock}
             return actions.route(board, nets, **{key: value for key, value in extra.items() if value is not None})
 

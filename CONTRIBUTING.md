@@ -39,6 +39,14 @@ are welcome.
   the English text, update the `[DE]` comment too.
 - **Code.** Many existing comments and test names are German. Leave them as
   they are unless you touch the code anyway, and write new ones in English.
+- **Texts of the user interface.** Write the text in English in the code and
+  pass it through `tr` from `plugin/diggerrouter/i18n.py`, with values as
+  named placeholders: `tr("Routing {count} nets …", count=3)`. Use `N_` for
+  texts in constants and `tr` where they are shown. Add the German text to
+  `plugin/diggerrouter/locale_de.py` under the English text as its key.
+  `tests/test_i18n.py` fails if a translation is missing, is left over or has
+  other placeholders. Most older tests compare German texts, so
+  `tests/conftest.py` switches the tests to German.
 
 ## Branches and pull requests
 

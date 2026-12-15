@@ -40,6 +40,14 @@ willkommen.
 - **Code.** Viele vorhandene Kommentare und Testnamen sind deutsch. Lass sie,
   wie sie sind, solange du den Code nicht ohnehin anfasst, und schreibe neue
   auf Englisch.
+- **Texte der Bedienoberfläche.** Schreibe den Text im Code auf Englisch und
+  gib ihn durch `tr` aus `plugin/diggerrouter/i18n.py`, Werte als benannte
+  Platzhalter: `tr("Routing {count} nets …", count=3)`. Nimm `N_` für Texte in
+  Konstanten und `tr` dort, wo sie angezeigt werden. Trag den deutschen Text
+  in `plugin/diggerrouter/locale_de.py` ein, der englische Text ist der
+  Schlüssel. `tests/test_i18n.py` schlägt fehl, wenn eine Übersetzung fehlt,
+  übrig ist oder andere Platzhalter hat. Die meisten älteren Tests vergleichen
+  deutsche Texte, deshalb schaltet `tests/conftest.py` die Tests auf Deutsch.
 
 ## Branches und Pull Requests
 

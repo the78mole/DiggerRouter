@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable
 
+from .i18n import N_, decimal, tr
+
 
 @dataclass
 class NetRouting:
@@ -58,10 +60,18 @@ def collect_routing(board: Any, nets: Iterable[str]) -> NetRouting:
 
 
 def commit_message(action: str, nets: list[str]) -> str:
-    """Text des Undo-Schritts, zum Beispiel ``DiggerRouter: GND auflösen``."""
-    if len(nets) == 1:
-        return f"DiggerRouter: {nets[0]} {action}"
-    return f"DiggerRouter: {len(nets)} Netze {action}"
+    """Text des Undo-Schritts, deutsch zum Beispiel ``DiggerRouter: GND auflösen``.
+
+    ``action`` ist ``route`` oder ``dissolve``.
+    """
+    one = len(nets) == 1
+    if action == "dissolve":
+        if one:
+            return tr("DiggerRouter: rip up {net}", net=nets[0])
+        return tr("DiggerRouter: rip up {count} nets", count=len(nets))
+    if one:
+        return tr("DiggerRouter: route {net}", net=nets[0])
+    return tr("DiggerRouter: route {count} nets", count=len(nets))
 
 
 def dissolve(board: Any, routing: NetRouting) -> DissolveResult:
@@ -79,7 +89,7 @@ def dissolve(board: Any, routing: NetRouting) -> DissolveResult:
     commit = board.begin_commit()
     try:
         board.remove_items(routing.items)
-        board.push_commit(commit, commit_message("auflösen", nets))
+        board.push_commit(commit, commit_message("dissolve", nets))
     except BaseException:
         try:
             board.drop_commit(commit)
@@ -210,15 +220,22 @@ def cancel_question(state: Cancelled, display: Callable[[str], str] = str) -> st
 
     @relation(RTE-042, scope=function)
     """
-    laid = _count(state.tracks, "Leiterbahn", "Leiterbahnen")
-    if state.vias:
-        laid += f" und {_count(state.vias, 'Via', 'Vias')}"
-    nets = "einem Netz" if state.nets == 1 else f"{state.nets} Netzen"
-    text = f"Das Routen ist abgebrochen. Bis dahin hat DiggerRouter {laid} in {nets} verlegt."
+    laid = _laid(state.tracks, state.vias)
+    if state.nets == 1:
+        text = tr("Routing is cancelled. Until then DiggerRouter has laid {laid} in one net.", laid=laid)
+    else:
+        text = tr(
+            "Routing is cancelled. Until then DiggerRouter has laid {laid} in {count} nets.",
+            laid=laid,
+            count=state.nets,
+        )
     if state.active:
-        elements = "1 Element" if state.active_items == 1 else f"{state.active_items} Elemente"
-        text += f" Das Netz {display(state.active)} war noch in Arbeit ({elements})."
-    return text + "\n\nWas soll mit dem unfertigen Routing geschehen?"
+        net = display(state.active)
+        if state.active_items == 1:
+            text += tr(" The net {net} was still in progress (1 item).", net=net)
+        else:
+            text += tr(" The net {net} was still in progress ({count} items).", net=net, count=state.active_items)
+    return text + tr("\n\nWhat should happen to the unfinished routing?")
 
 
 def apply_choice(solved: dict, choice: str) -> int:
@@ -261,14 +278,15 @@ def progress_text(event: dict, display: Callable[[str], str] = str) -> str:
     @relation(SIG-006, RK-057, RK-059, scope=function)
     """
     # Nach dem Routen verbessert der Kern das Ergebnis (RK-057).
-    text = f"{'Verbessere' if event.get('optimizing') else 'Route'} {display(event['net'])}"
+    net = display(event["net"])
+    text = tr("Improving {net}", net=net) if event.get("optimizing") else tr("Routing {net}", net=net)
     if event.get("total", 1) > 1:
-        text += f" ({event['complete']} von {event['total']} Netzen fertig)"
+        text += tr(" ({complete} of {total} nets finished)", complete=event["complete"], total=event["total"])
     if event.get("pass", 1) > 1:
-        text += f", Durchgang {event['pass']}"
+        text += tr(", pass {number}", number=event["pass"])
     # Der Kern wiederholt das Routing, weil etwas offen geblieben ist (RK-059).
     if event.get("attempt", 1) > 1:
-        text += f", Wiederholung {event['attempt'] - 1}"
+        text += tr(", repetition {number}", number=event["attempt"] - 1)
     return text + " …"
 
 
@@ -374,15 +392,13 @@ def locked_question(count: int) -> str:
 
     @relation(RTE-035, scope=function)
     """
-    elements = (
-        "Eine gesperrte Leiterbahn oder ein gesperrtes Via ist"
-        if count == 1
-        else f"{count} gesperrte Leiterbahnen oder Vias sind"
-    )
-    return (
-        f"{elements} einer offenen Verbindung im Weg.\n\n"
-        "Darf DiggerRouter auch gesperrte Elemente verschieben? Das Routen läuft dann noch einmal. "
-        "Verschobene Elemente verlegt DiggerRouter neu, sie sind danach nicht mehr gesperrt."
+    if count == 1:
+        first = tr("One locked track or via is in the way of an open connection.")
+    else:
+        first = tr("{count} locked tracks or vias are in the way of an open connection.", count=count)
+    return first + tr(
+        "\n\nMay DiggerRouter also move locked items? Routing then runs once more. "
+        "DiggerRouter lays moved items anew, they are no longer locked afterwards."
     )
 
 
@@ -509,14 +525,10 @@ def route(
     if read(board) != model:
         # Jemand hat die Platine während der Rechnung geändert. Das Ergebnis
         # passt nicht mehr zu ihr, es könnte Abstände verletzen.
-        raise BoardChanged(
-            "Die Platine hat sich während des Routens geändert. Es wurde nichts verlegt. Bitte noch einmal routen."
-        )
+        raise BoardChanged(tr("The board has changed during routing. Nothing was laid. Please route again."))
     old = find(board, removed)
     if len(old) != len(removed):
-        raise BoardChanged(
-            "Die Platine hat sich während des Routens geändert. Es wurde nichts verlegt. Bitte noch einmal routen."
-        )
+        raise BoardChanged(tr("The board has changed during routing. Nothing was laid. Please route again."))
     items = build(board, solved)
     commit = board.begin_commit()
     try:
@@ -525,7 +537,7 @@ def route(
         if old:
             board.remove_items(old)
         board.create_items(items)
-        board.push_commit(commit, commit_message("routen", todo))
+        board.push_commit(commit, commit_message("route", todo))
     except BaseException:
         try:
             board.drop_commit(commit)
@@ -535,8 +547,19 @@ def route(
     return result
 
 
-def _count(number: int, one: str, many: str) -> str:
-    return f"1 {one}" if number == 1 else f"{number} {many}"
+def _tracks(number: int) -> str:
+    return tr("1 track") if number == 1 else tr("{count} tracks", count=number)
+
+
+def _vias(number: int) -> str:
+    return tr("1 via") if number == 1 else tr("{count} vias", count=number)
+
+
+def _laid(tracks: int, vias: int) -> str:
+    """Was verlegt ist, zum Beispiel ``3 tracks and 1 via``."""
+    if vias:
+        return tr("{tracks} and {vias}", tracks=_tracks(tracks), vias=_vias(vias))
+    return _tracks(tracks)
 
 
 def _pad_name(pad: dict) -> str:
@@ -556,10 +579,10 @@ def open_connections(incomplete: list[dict], display: Callable[[str], str] = str
         line = f"{display(net['name'])}: {', '.join(pairs)}"
         if net.get("search_limit"):
             # Kein Beweis, dass es keinen Weg gibt.
-            line += " (Suche an ihrer Grenze abgebrochen)"
+            line += tr(" (search stopped at its limit)")
         lines.append(line)
     if len(incomplete) > limit:
-        lines.append(f"… und {len(incomplete) - limit} weitere Netze")
+        lines.append(tr("… and {count} more nets", count=len(incomplete) - limit))
     return "\n".join(lines)
 
 
@@ -569,56 +592,76 @@ def route_summary(result: RouteResult, display: Callable[[str], str] = str) -> s
     @relation(UR-011, RK-070, RTE-031, scope=function)
     """
     if not result.nets:
-        return "Es gab nichts zu routen."
+        return tr("There was nothing to route.")
     nets = [name for name in result.nets if name not in result.excluded]
     skipped = ""
     if result.excluded:
-        one = len(result.excluded) == 1
         names = ", ".join(display(name) for name in result.excluded[:5]) + (" …" if len(result.excluded) > 5 else "")
-        skipped = (
-            f"{names} gehört" if one else f"{len(result.excluded)} Netze ({names}) gehören"
-        ) + " zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
+        if len(result.excluded) == 1:
+            skipped = tr(
+                "{names} belongs to a net class that is excluded from routing in the settings.", names=names
+            )
+        else:
+            skipped = tr(
+                "{count} nets ({names}) belong to a net class that is excluded from routing in the settings.",
+                count=len(result.excluded),
+                names=names,
+            )
     if not nets:
         return skipped
     skipped = f" {skipped}" if skipped else ""
-    label = display(nets[0]) if len(nets) == 1 else f"{len(nets)} Netze"
-    laid = _count(result.tracks, "Leiterbahn", "Leiterbahnen")
-    if result.vias:
-        laid += f" und {_count(result.vias, 'Via', 'Vias')}"
-    undo = " Rückgängig mit Strg+Z im PCB-Editor." if result.tracks + result.vias else ""
+    laid = _laid(result.tracks, result.vias)
+    undo = tr(" Undo with Ctrl+Z in the PCB editor.") if result.tracks + result.vias else ""
     # Warum der Lauf vor dem Ziel geendet hat (RK-070).
-    early = {"cancelled": "Routen abgebrochen. ", "time_limit": "Zeitlimit erreicht. "}.get(result.end, "")
+    early = {"cancelled": tr("Routing cancelled. "), "time_limit": tr("Time limit reached. ")}.get(result.end, "")
     if result.discarded and not result.tracks + result.vias:
-        return f"{early}Es wurde nichts verlegt, die Platine ist wie vor dem Routen.{skipped}"
+        return early + tr("Nothing was laid, the board is as before routing.") + skipped
     if result.discarded:
-        undo = f" {_count(result.discarded, 'Element', 'Elemente')} verworfen.{undo}"
+        if result.discarded == 1:
+            undo = tr(" 1 item discarded.") + undo
+        else:
+            undo = tr(" {count} items discarded.", count=result.discarded) + undo
     if result.reopened:
         names = ", ".join(display(net["name"]) for net in result.reopened[:5])
         names += " …" if len(result.reopened) > 5 else ""
-        undo = (
-            f" Aufgelöst und nicht wieder vollständig verbunden: {names}.{undo}"
-        )
+        undo = tr(" Ripped up and not completely reconnected: {names}.", names=names) + undo
     if result.moved:
         names = ", ".join(display(name) for name in result.shoved[:5]) + (" …" if len(result.shoved) > 5 else "")
-        moved = _count(result.moved, "vorhandenes Element", "vorhandene Elemente")
+        one = result.moved == 1
         # Aufgelöstes ist nicht immer wieder verbunden: Das sagt der Text
         # nur von dem, was verdrängt und sofort neu verlegt ist (RTE-031).
-        done = "entfernt und die Netze neu geroutet" if result.dissolved else "neu verlegt"
-        undo = f" Dafür {moved} von {names} {done}.{undo}"
-    if result.locked_in_way:
-        one = result.locked_in_way == 1
-        undo += (
-            " 1 gesperrtes Element ist im Weg und blieb liegen."
-            if one
-            else f" {result.locked_in_way} gesperrte Elemente sind im Weg und blieben liegen."
-        )
+        if result.dissolved and one:
+            moved = tr(" For this, 1 existing item of {names} was removed and the nets were rerouted.", names=names)
+        elif result.dissolved:
+            moved = tr(
+                " For this, {count} existing items of {names} were removed and the nets were rerouted.",
+                count=result.moved,
+                names=names,
+            )
+        elif one:
+            moved = tr(" For this, 1 existing item of {names} was laid anew.", names=names)
+        else:
+            moved = tr(" For this, {count} existing items of {names} were laid anew.", count=result.moved, names=names)
+        undo = moved + undo
+    if result.locked_in_way == 1:
+        undo += tr(" 1 locked item is in the way and stayed in place.")
+    elif result.locked_in_way:
+        undo += tr(" {count} locked items are in the way and stayed in place.", count=result.locked_in_way)
     undo += skipped
-    if not result.incomplete:
-        return f"{early}{label} geroutet: {laid} verlegt.{undo}"
-    if len(nets) == 1:
-        return f"{early}{label} ist unvollständig geblieben: {laid} verlegt.{undo}"
-    done = len(nets) - len(result.incomplete)
-    return f"{early}{done} von {len(nets)} Netzen vollständig geroutet: {laid} verlegt.{undo}"
+    if not result.incomplete and len(nets) == 1:
+        head = tr("{net} routed: {laid} laid.", net=display(nets[0]), laid=laid)
+    elif not result.incomplete:
+        head = tr("{count} nets routed: {laid} laid.", count=len(nets), laid=laid)
+    elif len(nets) == 1:
+        head = tr("{net} stayed incomplete: {laid} laid.", net=display(nets[0]), laid=laid)
+    else:
+        head = tr(
+            "{done} of {count} nets completely routed: {laid} laid.",
+            done=len(nets) - len(result.incomplete),
+            count=len(nets),
+            laid=laid,
+        )
+    return early + head + undo
 
 
 def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
@@ -636,11 +679,18 @@ def zone_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
     names = ", ".join(display(name) for name in result.crossed_zones[:5])
     if len(result.crossed_zones) > 5:
         names += " …"
-    area = "die Kupferfläche von" if len(result.crossed_zones) == 1 else "Kupferflächen von"
-    hint = (
-        f"Neue Leiterbahnen laufen durch {area} {names}. "
-        "Bitte die Flächen neu füllen (Taste B) und danach den Stand dieser Netze prüfen."
-    )
+    if len(result.crossed_zones) == 1:
+        hint = tr(
+            "New tracks run through the copper zone of {names}. "
+            "Please refill the zones (key B) and then check the state of these nets.",
+            names=names,
+        )
+    else:
+        hint = tr(
+            "New tracks run through copper zones of {names}. "
+            "Please refill the zones (key B) and then check the state of these nets.",
+            names=names,
+        )
     return f"{hint}\n\n{cut}" if cut else hint
 
 
@@ -658,12 +708,18 @@ def rule_hint(result: RouteResult) -> str:
     names = ", ".join(f'"{name}"' for name in result.skipped_rules[:5])
     if len(result.skipped_rules) > 5:
         names += " …"
-    rules = "Die eigene Regel" if len(result.skipped_rules) == 1 else "Die eigenen Regeln"
-    could = "konnte" if len(result.skipped_rules) == 1 else "konnten"
-    return (
-        f"{rules} {names} zur Leiterbahnbreite {could} DiggerRouter nicht auswerten: "
-        "Verstanden werden Regeln, die nach Lage und Netzklasse unterscheiden. "
-        "Die neuen Leiterbahnen haben die Breite ihrer Netzklasse. Bitte mit dem DRC von KiCad prüfen."
+    if len(result.skipped_rules) == 1:
+        return tr(
+            "DiggerRouter could not evaluate the custom rule {names} on track width: "
+            "rules that distinguish by layer and net class are understood. "
+            "The new tracks have the width of their net class. Please check with the DRC of KiCad.",
+            names=names,
+        )
+    return tr(
+        "DiggerRouter could not evaluate the custom rules {names} on track width: "
+        "rules that distinguish by layer and net class are understood. "
+        "The new tracks have the width of their net class. Please check with the DRC of KiCad.",
+        names=names,
     )
 
 
@@ -679,12 +735,18 @@ def length_rule_hint(result: RouteResult) -> str:
     names = ", ".join(f'"{name}"' for name in result.skipped_length_rules[:5])
     if len(result.skipped_length_rules) > 5:
         names += " …"
-    one = len(result.skipped_length_rules) == 1
-    return (
-        f"{'Die eigene Regel' if one else 'Die eigenen Regeln'} {names} zur Leitungslänge "
-        f"{'konnte' if one else 'konnten'} DiggerRouter nicht auswerten: "
-        "Verstanden werden Bedingungen mit Netzklasse und Netzname. "
-        "Der Lauf hat Leiterbahnen anderer Netze verschoben. Bitte mit dem DRC von KiCad prüfen."
+    if len(result.skipped_length_rules) == 1:
+        return tr(
+            "DiggerRouter could not evaluate the custom rule {names} on track length: "
+            "conditions with net class and net name are understood. "
+            "The run has moved tracks of other nets. Please check with the DRC of KiCad.",
+            names=names,
+        )
+    return tr(
+        "DiggerRouter could not evaluate the custom rules {names} on track length: "
+        "conditions with net class and net name are understood. "
+        "The run has moved tracks of other nets. Please check with the DRC of KiCad.",
+        names=names,
     )
 
 
@@ -702,20 +764,20 @@ def cut_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
     for zone in result.cut_zones[:5]:
         pads = [_pad_name(pad) for pad in zone["pads"]]
         listed = ", ".join(pads[:8]) + (" …" if len(pads) > 8 else "")
-        lines.append(f"{display(zone['net'])} auf {zone['layer']}: {listed}")
+        lines.append(tr("{net} on {layer}: {pads}", net=display(zone["net"]), layer=zone["layer"], pads=listed))
     if len(result.cut_zones) > 5:
         lines.append("…")
-    return (
-        "Achtung: Nach dem Füllen zerfällt eine Kupferfläche. "
-        "Diese Pads hängen dann nicht mehr am Hauptteil ihrer Fläche, bitte prüfen:\n" + "\n".join(lines)
-    )
+    return tr(
+        "Attention: after filling, a copper zone falls apart. "
+        "These pads then no longer hang on the main part of their zone, please check:\n"
+    ) + "\n".join(lines)
 
 
 def _mm(nm: int) -> str:
-    return f"{nm / 1_000_000:g}".replace(".", ",")
+    return decimal(f"{nm / 1_000_000:g}")
 
 
-_COPPER_KINDS = {"pad": "Pad", "track": "Leiterbahn", "via": "Via", "graphic": "Grafik"}
+_COPPER_KINDS = {"pad": N_("Pad"), "track": N_("Track"), "via": N_("Via"), "graphic": N_("Graphic")}
 
 
 def violation_hint(result: RouteResult, display: Callable[[str], str] = str) -> str:
@@ -731,7 +793,7 @@ def violation_hint(result: RouteResult, display: Callable[[str], str] = str) -> 
         return ""
 
     def name(copper: dict) -> str:
-        kind = _COPPER_KINDS.get(copper.get("kind", ""), "Kupfer")
+        kind = tr(_COPPER_KINDS.get(copper.get("kind", ""), N_("Copper")))
         # Nur ein Pad hat einen Namen, den der Nutzer kennt.
         own = f" {copper['id']}" if copper.get("kind") == "pad" else ""
         return f"{kind}{own} ({display(copper.get('net', ''))})"
@@ -739,25 +801,33 @@ def violation_hint(result: RouteResult, display: Callable[[str], str] = str) -> 
     # Mehrere Stücke einer Leiterbahn am selben Pad lesen sich gleich: Jede
     # Zeile steht einmal.
     def other(violation: dict) -> str:
-        return name(violation["b"]) if violation.get("b") else "Platinenrand"
+        return name(violation["b"]) if violation.get("b") else tr("board edge")
 
     # Ohne verlangten Abstand (im differentiellen Paar) ist es ein Kurzschluss.
     def need(violation: dict) -> str:
         gap = violation["clearance"]
-        return f"verlangt sind {_mm(gap)} mm" if gap > 0 else "das Kupfer berührt sich"
+        return tr("{gap} mm are required", gap=_mm(gap)) if gap > 0 else tr("the copper touches")
 
-    texts = dict.fromkeys(f"{name(v['a'])} und {other(v)} auf {v['layer']}, {need(v)}" for v in found)
+    texts = dict.fromkeys(
+        tr("{a} and {b} on {layer}, {need}", a=name(v["a"]), b=other(v), layer=v["layer"], need=need(v)) for v in found
+    )
     lines = list(texts)[:5]
     if len(texts) > 5:
         lines.append("…")
-    count = (
-        "1 Stelle, an der" if len(found) == 1 else f"{len(found)} Stellen, an denen"
-    )
-    return (
-        f"Die Platine enthielt schon vor dem Routen {count} Kupfer den Abstand "
-        "zu einem anderen Netz oder zum Platinenrand nicht einhält. "
-        "Das Routen hat daran nichts geändert und keine weitere hinzugefügt:\n" + "\n".join(lines)
-    )
+    if len(found) == 1:
+        head = tr(
+            "Already before routing, the board contained 1 place where copper does not keep the clearance "
+            "to another net or to the board edge. "
+            "Routing has not changed that and has not added another one:\n"
+        )
+    else:
+        head = tr(
+            "Already before routing, the board contained {count} places where copper does not keep the clearance "
+            "to another net or to the board edge. "
+            "Routing has not changed that and has not added another one:\n",
+            count=len(found),
+        )
+    return head + "\n".join(lines)
 
 
 def nets_of_selection(items: Iterable[Any]) -> list[str]:

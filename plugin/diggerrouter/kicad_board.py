@@ -13,6 +13,8 @@ from __future__ import annotations
 import math
 from typing import Any, Iterable
 
+from .i18n import tr
+
 #: Version des Datenmodells, muss zu ``SCHEMA`` im Kern passen.
 SCHEMA = 1
 
@@ -346,7 +348,7 @@ def read_project(board: Any) -> dict | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
-        raise ProjectFileError(f"Die Projektdatei {path} lässt sich nicht lesen: {error}") from error
+        raise ProjectFileError(tr("The project file {path} cannot be read: {error}", path=path, error=error)) from error
     return data if isinstance(data, dict) else None
 
 
@@ -373,7 +375,7 @@ def read_custom_rules(board: Any):
     try:
         return custom_rules.read(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, custom_rules.RuleFileError) as error:
-        raise ProjectFileError(f"Die eigenen Regeln in {path} lassen sich nicht lesen: {error}") from error
+        raise ProjectFileError(tr("The custom rules in {path} cannot be read: {error}", path=path, error=error)) from error
 
 
 def apply_custom_rules(class_models: dict[str, dict], rules: Any, layer_names: list[str]) -> None:

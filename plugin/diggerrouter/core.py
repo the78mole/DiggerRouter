@@ -19,6 +19,8 @@ import threading
 from pathlib import Path
 from typing import Callable
 
+from .i18n import tr
+
 #: Version des Protokolls, muss zu ``SCHEMA`` im Kern passen.
 SCHEMA = 1
 
@@ -74,7 +76,11 @@ def find_core(bin_dir: Path | None = None) -> Path:
     if override:
         path = Path(override)
         if not path.is_file():
-            raise CoreNotFoundError(f"{ENV_OVERRIDE} zeigt auf keine Datei: {path}")
+            raise CoreNotFoundError(tr(
+                "{variable} does not point to a file: {path}",
+                variable=ENV_OVERRIDE,
+                path=path,
+            ))
         return path
 
     bin_dir = bin_dir or BIN_DIR
@@ -86,8 +92,12 @@ def find_core(bin_dir: Path | None = None) -> Path:
             else []
         )
         raise CoreNotFoundError(
-            f"Kein Routing-Kern für die Plattform {platform_tag()} gefunden. "
-            f"Im Paket vorhanden: {', '.join(available) or 'keine'}."
+            tr(
+                "No routing core found for the platform {platform}. Available in the package: "
+                "{available}.",
+                platform=platform_tag(),
+                available=', '.join(available) or tr('none'),
+            )
         )
     _ensure_executable(path)
     return path
@@ -170,11 +180,11 @@ def run_core(
         if isinstance(message, dict) and "event" not in message:
             response = message
     if response is None:
-        detail = result.stderr.strip() or f"Rückgabewert {result.returncode}"
-        raise CoreError("no_response", f"Der Routing-Kern hat nicht geantwortet: {detail}")
+        detail = result.stderr.strip() or tr("return code {code}", code=result.returncode)
+        raise CoreError("no_response", tr("The routing core did not answer: {detail}", detail=detail))
     if not response.get("ok"):
         error = response.get("error") or {}
-        raise CoreError(error.get("code", "unknown"), error.get("message", "Unbekannter Fehler"))
+        raise CoreError(error.get("code", "unknown"), error.get("message", tr("Unknown error")))
     return response["result"]
 
 
@@ -214,11 +224,15 @@ def _require_stream(path: Path) -> None:
     try:
         protocol = core_version(path).get("protocol", 1)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        raise CoreError("no_response", f"Der Routing-Kern nennt seine Version nicht: {error}") from error
+        raise CoreError("no_response", tr("The routing core does not state its version: {error}", error=error)) from error
     if not isinstance(protocol, int) or protocol < STREAM_PROTOCOL:
         raise CoreError(
             "incompatible_core",
-            f"Der Routing-Kern {path} ist älter als das Plugin und kann nicht routen. Bitte das Plugin neu installieren.",
+            tr(
+                "The routing core {path} is older than the plugin and cannot route. Please "
+                "reinstall the plugin.",
+                path=path,
+            ),
         )
     _stream_checked.add(key)
 
@@ -311,11 +325,11 @@ def run_core_stream(
         process.stdout.close()
         process.stderr.close()
     if response is None:
-        detail = "".join(errors).strip() or f"Rückgabewert {process.returncode}"
-        raise CoreError("no_response", f"Der Routing-Kern hat nicht geantwortet: {detail}")
+        detail = "".join(errors).strip() or tr("return code {code}", code=process.returncode)
+        raise CoreError("no_response", tr("The routing core did not answer: {detail}", detail=detail))
     if not response.get("ok"):
         error = response.get("error") or {}
-        raise CoreError(error.get("code", "unknown"), error.get("message", "Unbekannter Fehler"))
+        raise CoreError(error.get("code", "unknown"), error.get("message", tr("Unknown error")))
     return response["result"]
 
 

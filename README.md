@@ -26,9 +26,13 @@ nets stays in place, gives way or is rerouted, depending on the chosen
 intervention level. Development and testing happen mainly with KiCad 10, the
 plugin also runs with [KiCad 9](#kicad-9).
 
-The user interface of the plugin is currently German, and the screenshots
-below show it that way. This document uses the English names of buttons and
-settings.
+The plugin speaks English and German. Without a choice it follows the
+language set in KiCad, and the language of the system where KiCad follows it.
+Every other language shows English. The choice at the top of the signal list
+window ("Language: automatic", "English", "Deutsch") switches it for all
+actions of the plugin. The names of the three buttons in the toolbar of KiCad
+are always English. The screenshots below still show the German interface,
+this document uses the English names of buttons and settings.
 
 ## Installation in KiCad
 
