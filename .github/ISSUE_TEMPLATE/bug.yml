@@ -1,0 +1,62 @@
+name: Report a bug
+description: Something does not work or does not work as described.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: beschreibung
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Steps to reproduce
+      description: >-
+        Ideally with a board that shows the problem. The demo boards of KiCad
+        are well suited. You can attach your own board as a ZIP. Issues and
+        attachments are public: do not attach anything confidential, but a
+        board reduced to the problem.
+      placeholder: |
+        1. Open board ...
+        2. Select net ...
+        3. Press "Route selected net"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of DiggerRouter
+      description: The action "DiggerRouter" in the PCB editor shows it.
+    validations:
+      required: true
+  - type: input
+    id: kicad
+    attributes:
+      label: Version of KiCad
+      placeholder: "10.0.8"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Operating system
+      options:
+        - Linux (package of the distribution)
+        - Linux (Flatpak)
+        - Linux (AppImage or other)
+        - Windows
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+    validations:
+      required: true
+  - type: textarea
+    id: meldungen
+    attributes:
+      label: Messages
+      description: >-
+        The text of the action "DiggerRouter" (versions, Python, wxPython) and
+        messages from the status bar of KiCad. A screenshot for visual
+        problems.
+      render: text

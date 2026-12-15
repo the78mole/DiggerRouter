@@ -1,50 +1,69 @@
-# Mitmachen bei DiggerRouter
+# Contributing to DiggerRouter
 
-Danke für dein Interesse! Fehlerberichte, Wünsche und Pull Requests sind
-willkommen.
+**English** | [Deutsch](CONTRIBUTING_de.md)
 
-## Bevor du anfängst
+Thank you for your interest! Bug reports, feature requests and pull requests
+are welcome.
 
-- Lies die [Anforderungen](https://the78mole.github.io/DiggerRouter/anforderungen/). Sie
-  beschreiben, was DiggerRouter können soll. Das Feld `AUSBAUSTUFE` zeigt, was
-  zum ersten Umfang gehört (`Basis`), was bewusst später kommt (`Später`) und
-  was erst mit KiCad 11 möglich wird (`KiCad 11`).
-  Vielleicht ist deine Idee dort schon geplant.
-- Eröffne für alles, was über eine Kleinigkeit hinausgeht, zuerst ein
-  [Issue](https://github.com/the78mole/DiggerRouter/issues) oder eine
-  [Diskussion](https://github.com/the78mole/DiggerRouter/discussions). So
-  einigen wir uns auf den Weg, bevor du Zeit investierst.
-- Halte jeden Pull Request bei einem Ergebnis, das sich in einem Stück prüfen
-  lässt. Trenne Routing-Kern, Oberfläche, Anforderungen und Infrastruktur in
-  eine kurze Folge von Pull Requests, wenn sie nicht zusammengehören.
-- Die Sprache des Projekts ist Deutsch: Anforderungen, Dokumentation,
-  Kommentare, Commit-Nachrichten und die Texte der Oberfläche. Bezeichner im
-  Code sind englisch. Issues und Pull Requests auf Englisch sind in Ordnung.
+## Before you start
 
-## Branches und Pull Requests
+- Read the [requirements](https://the78mole.github.io/DiggerRouter/anforderungen/).
+  They describe what DiggerRouter is supposed to do. The field `MILESTONE`
+  shows what belongs to the first scope (`Base`), what deliberately comes
+  later (`Later`) and what only becomes possible with KiCad 11 (`KiCad 11`).
+  Maybe your idea is already planned there.
+- For anything beyond a small fix, first open an
+  [issue](https://github.com/the78mole/DiggerRouter/issues) or a
+  [discussion](https://github.com/the78mole/DiggerRouter/discussions). That
+  way we agree on the direction before you invest time.
+- Keep every pull request to one result that can be reviewed in one piece.
+  Split routing core, user interface, requirements and infrastructure into a
+  short series of pull requests if they do not belong together.
+- The primary language of the project is English: requirements,
+  documentation, commit messages, pull requests and new comments in the code.
+  Identifiers in the code are English. The documents also exist in German
+  (`*_de.md`), see [Languages](#languages). Issues and pull requests in
+  German are fine.
 
-- Zweige von aktuellem `main` ab, nicht von einem Release-Tag.
-- Baut ein Pull Request auf einem anderen auf, nenne die Reihenfolge und öffne
-  den zweiten erst, wenn der erste gemergt ist. Mehrere Pull Requests, die
-  dieselben ungemergten Commits enthalten, lassen sich nicht einzeln prüfen.
-- Pull Requests werden per Squash gemergt. Der Titel des Pull Requests wird
-  damit zur Commit-Nachricht auf `main`, und aus ihr berechnet der Workflow
-  die nächste Version (siehe
-  [Versionen und Releases](README.md#versionen-und-releases)). Der Titel folgt
-  deshalb den Conventional Commits, zum Beispiel
-  `feat: Lagen für das Routen ausschließen` oder
-  `fix(kern): Via im Pad des eigenen Netzes verhindern`. `feat:` erhöht die
-  mittlere Stelle, `!:` die erste, alles andere die letzte.
-- Jeder Merge auf `main` geht ohne weiteren Schritt in ein Release, das der
-  Plugin-Manager von KiCad den Nutzern anbietet. Folgen mehrere Merges dicht
-  aufeinander, können sie in einem gemeinsamen Release landen. `main` muss
-  deshalb immer benutzbar sein.
-- Lass bei einem Pull Request aus einem Fork **Allow edits by maintainers**
-  eingeschaltet.
+## Languages
 
-## Entwicklungsumgebung
+- **Documents.** The English file is the reference (`README.md`,
+  `CONTRIBUTING.md`, `SECURITY.md`, `req/README.md`). The German version is
+  next to it with the suffix `_de`. Both link to each other in their first
+  lines. If you change one, change the other in the same pull request. If you
+  cannot write German, say so in the pull request and a maintainer adds it.
+- **Requirements.** Title, statement, rationale and comments are English.
+  Every requirement has one comment that starts with `[DE]` and holds the
+  German version: the title in the first line, then the statement, then
+  `Begründung:`, `Herkunft:` and `Kommentar:` where they exist. If you change
+  the English text, update the `[DE]` comment too.
+- **Code.** Many existing comments and test names are German. Leave them as
+  they are unless you touch the code anyway, and write new ones in English.
 
-Du brauchst Rust (stable) und Python 3.
+## Branches and pull requests
+
+- Branch off from current `main`, not from a release tag.
+- If a pull request builds on another one, name the order and open the
+  second one only when the first is merged. Several pull requests that
+  contain the same unmerged commits cannot be reviewed individually.
+- Pull requests are merged by squash. The title of the pull request thereby
+  becomes the commit message on `main`, and the workflow computes the next
+  version from it (see
+  [Versions and releases](README.md#versions-and-releases)). The title
+  therefore follows Conventional Commits, for example
+  `feat: exclude layers from routing` or
+  `fix(core): prevent a via in a pad of the same net`. `feat:` raises the
+  middle digit, `!:` the first, everything else the last.
+- Every merge to `main` goes into a release without a further step, and the
+  plugin manager of KiCad offers it to the users. If several merges follow
+  closely, they can end up in one shared release. `main` therefore always
+  has to be usable.
+- For a pull request from a fork, leave **Allow edits by maintainers**
+  switched on.
+
+## Development environment
+
+You need Rust (stable) and Python 3.
 
 ```sh
 pip install -r requirements-dev.txt
@@ -53,161 +72,158 @@ cargo build
 pytest tests
 ```
 
-Die Python-Tests des Protokolls starten den gebauten Kern, deshalb steht
-`cargo build` vor `pytest`. Die Tests des Fensters brauchen wxPython. Unter
-Linux kommt es aus der Distribution und läuft mit deren Python, hier für
-Debian, Ubuntu und Mint:
+The Python tests of the protocol start the built core, which is why
+`cargo build` comes before `pytest`. The tests of the window need wxPython.
+On Linux it comes from the distribution and runs with its Python, here for
+Debian, Ubuntu and Mint:
 
 ```sh
 sudo apt-get install --no-install-recommends python3-wxgtk4.0 python3-pytest xvfb
 xvfb-run -a /usr/bin/python3 -m pytest tests/test_signal_window.py
 ```
 
-Für die Arbeit an den Anforderungen:
+For work on the requirements:
 
 ```sh
 pip install -r req/requirements.txt
 strictdoc export . --output-dir output
 ```
 
-Das [README](README.md) beschreibt den Aufbau des Repositorys, das Protokoll
-zwischen Plugin und Kern und wie du ein Paket für den Plugin-Manager baust.
-Für die Entwicklung ohne Paket zeigt die Umgebungsvariable
-`DIGGERROUTER_CORE` auf einen selbst gebauten Kern.
+The [README](README.md) describes the layout of the repository, the protocol
+between plugin and core and how you build a package for the plugin manager.
+For development without a package, the environment variable
+`DIGGERROUTER_CORE` points to a self-built core.
 
-## Aufbau, an den sich Änderungen halten
+## Architecture that changes keep to
 
-- **Der Routing-Kern kennt KiCad nicht.** Er liest eine JSON-Anfrage von der
-  Standardeingabe und antwortet mit JSON. Alles, was mit der IPC-API spricht,
-  gehört in das Python-Plugin.
-- **Der Kern rechnet in Nanometern mit exakter Ganzzahl-Geometrie.** Keine
-  Gleitkommazahlen für Entscheidungen über Abstände oder Verbindungen.
-- **Das Protokoll ist eine Schnittstelle.** Eine Änderung an
-  [`core/src/protocol.rs`](core/src/protocol.rs) oder
-  [`core/src/model.rs`](core/src/model.rs) braucht die passende Änderung im
-  Plugin und in den Tests im selben Pull Request.
-- **Logik ohne Oberfläche bleibt ohne Oberfläche.** Sortierung, Filter und
-  Texte der Signalliste stehen in `signal_list.py` und sind ohne wxPython
-  testbar. Das Fenster selbst nutzt wxPython wie KiCad.
-- **Jede Aktion ist ein Undo-Schritt in KiCad.**
+- **The routing core does not know KiCad.** It reads a JSON request from
+  standard input and answers with JSON. Everything that talks to the IPC API
+  belongs in the Python plugin.
+- **The core computes in nanometres with exact integer geometry.** No
+  floating-point numbers for decisions about clearances or connections.
+- **The protocol is an interface.** A change to
+  [`core/src/protocol.rs`](core/src/protocol.rs) or
+  [`core/src/model.rs`](core/src/model.rs) needs the matching change in the
+  plugin and in the tests in the same pull request.
+- **Logic without a user interface stays without a user interface.**
+  Sorting, filter and texts of the signal list are in `signal_list.py` and
+  can be tested without wxPython. The window itself uses wxPython like KiCad.
+- **Every action is one undo step in KiCad.**
 
-## Anforderungen
+## Requirements
 
-Die Anforderungen stehen als StrictDoc-Dokumente in [`req/sdoc`](req/sdoc),
-[`req/README.md`](req/README.md) beschreibt Aufbau, Export und das Ändern im
-Browser.
+The requirements are StrictDoc documents in [`req/sdoc`](req/sdoc),
+[`req/README.md`](req/README.md) describes structure, export and editing in
+the browser.
 
-- Nenne im Pull Request die UIDs der Anforderungen, die er umsetzt oder
-  berührt (zum Beispiel `RK-030`, `SIG-004`).
-- **Pflege den `STATUS` der betroffenen Anforderungen im selben Pull
-  Request.** Die
-  [Statistik](https://the78mole.github.io/DiggerRouter/anforderungen/choice_statistics.html)
-  zeigt sonst einen Stand, der nicht zum Code passt.
-  - `Umgesetzt`: Der Code auf `main` erfüllt nach dem Merge die ganze Aussage.
-    Ist nur ein Teil erfüllt, bleibt die Anforderung `Abgestimmt`, und der
-    Pull Request nennt, was fehlt.
-  - `Verifiziert`: Ein automatischer Test im Repository weist die Aussage
-    nach. Nenne den Test im Pull Request.
-  - Erfüllt eine Änderung eine Anforderung nicht mehr, geht der Status
-    zurück auf `Abgestimmt`.
-- **Verknüpfe Code und Tests mit den Anforderungen**, und zwar mit einem
-  `@relation`-Marker von StrictDoc im Kommentar. Eine UID nur im Fließtext
-  eines Kommentars reicht nicht: Erst der Marker lässt die Stelle im Export
-  bei der Anforderung erscheinen (Zeile `RELATIONS (File)`) und umgekehrt.
-  - Funktion, Methode, Test, in Rust auch Struktur, Feld und Variante: im
-    Doc-Kommentar (`///`) oder Docstring
+- Name in the pull request the UIDs of the requirements that it implements
+  or touches (for example `RK-030`, `SIG-004`).
+- **Maintain the `STATUS` of the affected requirements in the same pull
+  request.** Otherwise the
+  [statistics](https://the78mole.github.io/DiggerRouter/anforderungen/choice_statistics.html)
+  show a state that does not match the code.
+  - `Implemented`: after the merge, the code on `main` fulfils the whole
+    statement. If only a part is fulfilled, the requirement stays `Agreed`,
+    and the pull request names what is missing.
+  - `Verified`: an automated test in the repository proves the statement.
+    Name the test in the pull request.
+  - If a change no longer fulfils a requirement, the status goes back to
+    `Agreed`.
+- **Link code and tests to the requirements**, with a `@relation` marker of
+  StrictDoc in a comment. A UID only in the running text of a comment is not
+  enough: only the marker makes the place appear at the requirement in the
+  export (row `RELATIONS (File)`) and vice versa.
+  - Function, method, test, in Rust also struct, field and variant: in the
+    doc comment (`///`) or docstring
     `@relation(RK-030, SIG-004, scope=function)`.
-  - Python-Klasse: im Docstring `@relation(SIG-015, scope=class)`.
-  - Ganze Datei: im Kopfkommentar (`//!`) oder im Docstring des Moduls
-    `@relation(RTE-040, scope=file)`.
-  - Einzelne Konstante oder einzelnes Attribut in Python: als letzte
-    Kommentarzeile davor `# @relation(RK-002, scope=line)`. Die Zeile
-    beginnt mit `# `, nicht mit `#:`, sonst erkennt StrictDoc den Marker
-    nicht.
-  - `scope=line` gilt nur für die eine Zeile nach dem Marker. Gehören mehrere
-    Zeilen dazu (mehrzeiliger Wert, mehrere Konstanten oder Methoden), dann
-    klammere sie mit `# @relation(RK-091, scope=range_start)` davor und
-    `# @relation(RK-091, scope=range_end)` danach.
-  - Mehrere UIDs stehen durch Komma und Leerzeichen getrennt in einem Marker.
-    Bereiche wie "RTE-020 bis RTE-023" schreibst du aus.
-  - Ein Test verweist auf die Anforderung, die er nachweist.
-- Verhalten, das keine Anforderung deckt, braucht zuerst eine Anforderung.
-  Neue Anforderungen beginnen mit dem Status `Vorschlag`. Bist du unsicher, in
-  welches Dokument sie gehört, nimm `06_vorschlaege.sdoc`.
-- Ändere die Aussage einer abgestimmten Anforderung nicht nebenbei. Schlage
-  die neue Formulierung im Pull Request vor und begründe sie.
-- Führe nach Änderungen an den Anforderungen oder an den Markern
-  `strictdoc format .` und `strictdoc export . --output-dir output` aus. Der
-  Export bricht bei unbekannten UIDs ab, auch bei solchen in einem
-  `@relation`-Marker.
+  - Python class: in the docstring `@relation(SIG-015, scope=class)`.
+  - Whole file: in the header comment (`//!`) or in the docstring of the
+    module `@relation(RTE-040, scope=file)`.
+  - Single constant or single attribute in Python: as the last comment line
+    before it `# @relation(RK-002, scope=line)`. The line starts with `# `,
+    not with `#:`, otherwise StrictDoc does not recognise the marker.
+  - `scope=line` only applies to the one line after the marker. If several
+    lines belong to it (multi-line value, several constants or methods),
+    bracket them with `# @relation(RK-091, scope=range_start)` before and
+    `# @relation(RK-091, scope=range_end)` after.
+  - Several UIDs are separated by comma and space in one marker. Write out
+    ranges such as "RTE-020 to RTE-023".
+  - A test refers to the requirement that it proves.
+- Behaviour that no requirement covers needs a requirement first. New
+  requirements start with the status `Proposed`. If you are unsure which
+  document it belongs to, take `06_proposals.sdoc`.
+- Do not change the statement of an agreed requirement in passing. Propose
+  the new wording in the pull request and give your reasons.
+- After changes to the requirements or to the markers, run
+  `strictdoc format .` and `strictdoc export . --output-dir output`. The
+  export aborts on unknown UIDs, also on those in a `@relation` marker.
 
-## Prüfen mit KiCad
+## Testing with KiCad
 
-Geprüft wird vorwiegend mit KiCad 10. KiCad 9 soll weiter funktionieren,
-solange das wenig zusätzlichen Code kostet.
+Testing happens mainly with KiCad 10. KiCad 9 should keep working as long as
+that costs little additional code.
 
-- Schalte in den Einstellungen von KiCad unter **Plugins** die Option
-  **KiCad-API aktivieren** ein.
-- Die Beispielplatinen von KiCad sind die Messlatte, allen voran
-  `pic_programmer`. Nach dem Routen darf der DRC von KiCad für die neuen
-  Leiterbahnen keinen Abstandsfehler melden.
-- [`tools/compare_connectivity.py`](tools/compare_connectivity.py) vergleicht
-  den Routing-Stand des Kerns mit einer laufenden KiCad-Instanz. Lass es
-  laufen, wenn du etwas an der Verbindungsprüfung änderst.
-- **Ein Pull Request, der das Routing-Ergebnis verändert, zeigt in der
-  Beschreibung einen Screenshot des neu gerouteten `pic_programmer`.** Räume
-  die Platine leer, route sie neu und lege das Bild nach `docs/`.
-- Testdaten für alles, was eine Platine liest, sollen aus echter Ausgabe von
-  KiCad stammen. Von Hand geschriebene Testdaten übersehen, was KiCad
-  tatsächlich liefert.
+- In the preferences of KiCad under **Plugins**, switch on the option
+  **Enable KiCad API**.
+- The demo boards of KiCad are the yardstick, above all `pic_programmer`.
+  After routing, the DRC of KiCad must not report a clearance error for the
+  new tracks.
+- [`tools/compare_connectivity.py`](tools/compare_connectivity.py) compares
+  the routing state of the core with a running KiCad instance. Run it when
+  you change something in the connectivity check.
+- **A pull request that changes the routing result shows a screenshot of the
+  newly routed `pic_programmer` in its description.** Clear the board, route
+  it anew and put the picture into `docs/`.
+- Test data for everything that reads a board should come from real output
+  of KiCad. Hand-written test data misses what KiCad actually delivers.
 
-Du brauchst nicht jedes Betriebssystem und jede KiCad-Version. Nenne im Pull
-Request, womit du geprüft hast und was du nicht prüfen konntest.
+You do not need every operating system and every KiCad version. Name in the
+pull request what you tested with and what you could not test.
 
-## Checkliste für den Pull Request
+## Checklist for the pull request
 
-Das sind die Befehle, die auch der Workflow ausführt. Laufen sie lokal durch,
-sollte der Workflow grün sein:
+These are the commands that the workflow runs too. If they pass locally, the
+workflow should be green:
 
-- `cargo test --locked` läuft durch
-- `cargo build --locked` und danach `pytest tests` laufen durch
-- bei Änderungen am Fenster:
+- `cargo test --locked` passes
+- `cargo build --locked` and then `pytest tests` pass
+- for changes to the window:
   `xvfb-run -a /usr/bin/python3 -m pytest tests/test_signal_window.py`
-- bei Änderungen an den Anforderungen oder an `@relation`-Markern:
+- for changes to the requirements or to `@relation` markers:
   `strictdoc export . --output-dir output`
 
-Der Workflow prüft sie noch nicht, erwartet werden sie trotzdem:
+The workflow does not check these yet, they are expected nevertheless:
 
-- `cargo fmt --all -- --check` ist sauber
-- `cargo clippy --workspace --locked --all-targets -- -D warnings` ist sauber
+- `cargo fmt --all -- --check` is clean
+- `cargo clippy --workspace --locked --all-targets -- -D warnings` is clean
 
-Außerdem:
+In addition:
 
-- Neues Verhalten und neue Fehlerfälle haben Tests.
-- Das README ist angepasst, wenn sich das Verhalten für Nutzer ändert.
-- Der Diff enthält nur die Arbeit dieses Pull Requests: keine Build-Ausgaben
-  (`target/`, `dist/`, `output/`), keine persönlichen Einstellungen, kein
-  Aufräumen nebenbei.
-- Die Versionsnummer änderst du nicht von Hand. Sie entsteht beim Bauen.
+- New behaviour and new error cases have tests.
+- The README is updated if the behaviour changes for users, in both
+  languages.
+- The diff only contains the work of this pull request: no build output
+  (`target/`, `dist/`, `output/`), no personal settings, no tidying up in
+  passing.
+- You do not change the version number by hand. It is created during the
+  build.
 
-Erster Pull Request aus einem Fork? Der Workflow wartet dann unter Umständen
-auf eine Freigabe. Das ist eine Einstellung von GitHub für neue Mitwirkende
-und kein Fehler von dir.
+First pull request from a fork? The workflow may then wait for an approval.
+That is a GitHub setting for new contributors and not a mistake of yours.
 
-## Lizenz der Beiträge
+## License of contributions
 
-DiggerRouter steht unter der [MIT-Lizenz](LICENSE), und Beiträge stehen
-ebenfalls unter ihr ("inbound = outbound"). Es gibt keine
-Beitragsvereinbarung (CLA). Das Urheberrecht an deinem Beitrag bleibt bei dir.
+DiggerRouter is licensed under the [MIT License](LICENSE), and contributions
+are licensed under it as well ("inbound = outbound"). There is no contributor
+license agreement (CLA). The copyright of your contribution stays with you.
 
-Mit einem Beitrag bestätigst du, dass du ihn unter der MIT-Lizenz einreichen
-darfst. **Übernimm keinen Code aus Freerouting** (GPLv3) oder aus einer
-anderen Quelle, deren Lizenz nicht zur MIT-Lizenz passt. Die Anforderungen an
-den Routing-Kern sind aus dem Verhalten von Freerouting abgeleitet. Das
-Verhalten nachzubauen ist in Ordnung, den Code zu übersetzen oder
-abzuschreiben nicht.
+With a contribution you confirm that you are allowed to submit it under the
+MIT License. **Do not take over code from Freerouting** (GPLv3) or from any
+other source whose license does not fit the MIT License. The requirements for
+the routing core are derived from the behaviour of Freerouting. Rebuilding
+the behaviour is fine, translating or copying the code is not.
 
-## Sicherheitslücken
+## Security vulnerabilities
 
-Melde Sicherheitslücken nicht als öffentliches Issue, sondern wie in
-[SECURITY.md](SECURITY.md) beschrieben.
+Do not report security vulnerabilities as a public issue, but as described in
+[SECURITY.md](SECURITY.md).
