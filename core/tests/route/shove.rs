@@ -1,4 +1,4 @@
-//! Stufe "schieben".
+//! Level "shove".
 
 use super::common::{
     assert_clear, board, connected_after, crossing_board, narrow_board, pad, route_with, track,
@@ -18,7 +18,7 @@ fn without_shoving_the_foreign_track_blocks() {
 /// @relation(RTE-031, RK-054, scope=function)
 #[test]
 fn foreign_track_is_shoved_aside_and_stays_connected() {
-    // RTE-031, RK-054: Die Leiterbahn von B weicht, B bleibt verbunden.
+    // RTE-031, RK-054: the track of B gives way, B stays connected.
     let b = crossing_board("B", 15 * MM);
     let (result, _) = route_with(&b, &["A"], json!({"level": "shove"}), None);
     assert_eq!(result["nets"][0]["complete"], true, "{result}");
@@ -33,8 +33,8 @@ fn foreign_track_is_shoved_aside_and_stays_connected() {
 /// @relation(RTE-031, scope=function)
 #[test]
 fn shoving_is_undone_when_the_other_net_finds_no_way() {
-    // Zu beiden Seiten kein Platz um die Pads von A: B käme nicht mehr
-    // zusammen. Dann bleibt alles, wie es war.
+    // No room around the pads of A on both sides: B would no longer come
+    // together. Then everything stays as it was.
     let mut b = crossing_board("B", 15 * MM);
     b["outline"] = json!([{"points": [[-MM, -6 * MM], [11 * MM, -6 * MM], [11 * MM, 6 * MM],
                                       [-MM, 6 * MM], [-MM, -6 * MM]], "width": 0}]);
@@ -49,14 +49,14 @@ fn shoving_is_undone_when_the_other_net_finds_no_way() {
 /// @relation(RK-055, scope=function)
 #[test]
 fn fixed_class_is_not_shoved() {
-    // RK-055: Netze der Klasse Power bleiben liegen.
+    // RK-055: nets of the class Power stay in place.
     let b = crossing_board("P", 15 * MM);
     let options = json!({"level": "shove", "fixed_classes": ["Power"]});
     let (result, _) = route_with(&b, &["A"], options, None);
     assert_eq!(result["nets"][0]["complete"], false);
     assert_eq!(result["removed_tracks"], json!([]));
     assert_eq!(result["tracks"], json!([]));
-    // Ohne die Vorgabe weicht auch sie.
+    // Without the setting it gives way too.
     let (result, _) = route_with(&b, &["A"], json!({"level": "shove"}), None);
     assert_eq!(result["nets"][0]["complete"], true);
     assert_eq!(result["removed_tracks"], json!(["t1"]));
@@ -65,7 +65,7 @@ fn fixed_class_is_not_shoved() {
 /// @relation(RTE-035, scope=function)
 #[test]
 fn locked_track_stays_and_is_reported() {
-    // RTE-035: Gesperrtes weicht erst nach der Zustimmung.
+    // RTE-035: locked copper gives way only after the consent.
     let mut b = crossing_board("B", 15 * MM);
     b["tracks"][0]["locked"] = json!(true);
     let (result, _) = route_with(&b, &["A"], json!({"level": "shove"}), None);
@@ -82,9 +82,9 @@ fn locked_track_stays_and_is_reported() {
     assert_clear(&after, &result);
 }
 
-/// Wie `crossing_board`, links ist kein Platz, und rechts neben dem Pad
-/// von A liegt eine Leiterbahn von P so dicht, dass B nur vorbeikommt,
-/// wenn auch sie weicht.
+/// Like `crossing_board`, there is no room on the left, and to the right of
+/// the pad of A a track of P lies so close that B gets past only if it gives
+/// way too.
 fn chain_board() -> Value {
     let mut b = crossing_board("B", 20 * MM);
     b["outline"][0]["points"] = json!([
@@ -107,7 +107,7 @@ fn chain_board() -> Value {
 /// @relation(RK-054, scope=function)
 #[test]
 fn shoving_goes_on_until_the_depth_is_reached() {
-    // RK-054: A verdrängt B, B verdrängt P. Mit Tiefe 1 geht das nicht.
+    // RK-054: A displaces B, B displaces P. With depth 1 that does not work.
     let b = chain_board();
     let options = json!({"level": "shove", "shove_depth": 1});
     let (result, _) = route_with(&b, &["A"], options, None);
@@ -130,7 +130,7 @@ fn shoving_goes_on_until_the_depth_is_reached() {
 /// @relation(RTE-031, scope=function)
 #[test]
 fn shoved_net_of_the_same_run_is_complete() {
-    // Beide Netze im Lauf: B hat schon eine Leiterbahn, A verdrängt sie.
+    // Both nets in the run: B already has a track, A displaces it.
     let b = crossing_board("B", 15 * MM);
     let (result, _) = route_with(&b, &["A", "B"], json!({"level": "shove"}), None);
     for report in result["nets"].as_array().unwrap() {
@@ -145,14 +145,14 @@ fn shoved_net_of_the_same_run_is_complete() {
 /// @relation(RTE-031, scope=function)
 #[test]
 fn shoving_respects_the_length_limit_of_the_other_net() {
-    // RTE-031: Der Umweg machte B länger, als seine Vorgabe erlaubt.
+    // RTE-031: the detour would make B longer than its constraint allows.
     let mut b = crossing_board("B", 15 * MM);
     b["nets"][1]["spec"] = json!({"length": {"max": 12 * MM}});
     let (result, _) = route_with(&b, &["A"], json!({"level": "shove"}), None);
     assert_eq!(result["nets"][0]["complete"], false);
     assert_eq!(result["removed_tracks"], json!([]));
     assert_eq!(result["tracks"], json!([]));
-    // Mit genug Spielraum weicht B.
+    // With enough margin B gives way.
     b["nets"][1]["spec"] = json!({"length": {"max": 40 * MM}});
     let (result, _) = route_with(&b, &["A"], json!({"level": "shove"}), None);
     assert_eq!(result["nets"][0]["complete"], true);
@@ -162,7 +162,7 @@ fn shoving_respects_the_length_limit_of_the_other_net() {
 /// @relation(RTE-031, scope=function)
 #[test]
 fn net_that_must_keep_its_length_match_is_not_shoved() {
-    // RTE-031: B muss so lang bleiben wie seine Partner und bleibt liegen.
+    // RTE-031: B has to stay as long as its partners and stays in place.
     let mut b = crossing_board("B", 15 * MM);
     b["nets"][1]["spec"] = json!({"fixed": true});
     let (result, _) = route_with(&b, &["A"], json!({"level": "shove"}), None);
@@ -174,7 +174,7 @@ fn net_that_must_keep_its_length_match_is_not_shoved() {
 /// @relation(RTE-031, scope=function)
 #[test]
 fn net_that_must_keep_its_length_match_is_not_dissolved() {
-    // RTE-031: Auch "auflösen" lässt B liegen.
+    // RTE-031: "rip up" leaves B in place too.
     let mut b = narrow_board();
     b["nets"][1]["spec"] = json!({"fixed": true});
     let (result, _) = route_with(&b, &["A"], json!({"level": "dissolve"}), None);
@@ -186,9 +186,9 @@ fn net_that_must_keep_its_length_match_is_not_dissolved() {
 /// @relation(RTE-031, scope=function)
 #[test]
 fn new_copper_of_a_net_that_must_keep_its_length_match_stays() {
-    // RTE-031: B ist kürzer und wird im selben Lauf zuerst verlegt. A
-    // käme am kürzesten durch, wenn B wiche, darf aber auch das neue Kupfer
-    // von B nicht verschieben.
+    // RTE-031: B is shorter and is laid first in the same run. A would get
+    // through shortest if B gave way, but may not move the new copper of B
+    // either.
     let mut b = crossing_board("B", 15 * MM);
     b["tracks"] = json!([]);
     b["pads"][2]["position"] = json!([5 * MM, -4 * MM]);
@@ -213,7 +213,7 @@ fn new_copper_of_a_net_that_must_keep_its_length_match_stays() {
         None,
     );
     assert_eq!(held["shoved"], json!([]), "{held}");
-    // B bleibt die gerade Leiterbahn, A findet in diesem Lauf keinen Weg.
+    // B stays the straight track, A finds no path in this run.
     assert_eq!(complete(&held, "A"), false);
     assert_eq!(complete(&held, "B"), true);
     let tracks = held["tracks"].as_array().unwrap();
@@ -223,9 +223,9 @@ fn new_copper_of_a_net_that_must_keep_its_length_match_stays() {
 /// @relation(RTE-031, scope=function)
 #[test]
 fn via_height_counts_for_the_length_like_in_kicad() {
-    // RTE-031: Zwischen den Leiterbahnen auf F.Cu und In2.Cu liegt das Via
-    // mit seiner Höhe von der Oberseite von F.Cu bis zur Unterseite von
-    // In2.Cu, auch wenn es bis B.Cu durchgeht.
+    // RTE-031: between the tracks on F.Cu and In2.Cu lies the via with its
+    // height from the top side of F.Cu to the bottom side of In2.Cu, even if
+    // it goes through to B.Cu.
     let mut b = board(
         &["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
         vec![],
@@ -238,13 +238,13 @@ fn via_height_counts_for_the_length_like_in_kicad() {
     b["vias"] = json!([
         {"id": "v1", "net": "A", "position": [5 * MM, 0], "diameter": 600_000,
          "drill": 300_000, "layers": ["F.Cu", "B.Cu"]},
-        // Ein Via ohne zweite Leiterbahn zählt nicht.
+        // A via without a second track does not count.
         {"id": "v2", "net": "A", "position": [9 * MM, 0], "diameter": 600_000,
          "drill": 300_000, "layers": ["F.Cu", "B.Cu"]},
     ]);
     let parsed =
         |b: &Value| serde_json::from_value::<digger_core::model::Board>(b.clone()).unwrap();
-    // Ohne Angaben zum Lagenaufbau zählt kein Via.
+    // Without values for the stackup no via counts.
     assert_eq!(digger_core::route::via_heights(&parsed(&b), "A"), 0);
     let depths = [
         (0, 35_000),
@@ -263,7 +263,8 @@ fn via_height_counts_for_the_length_like_in_kicad() {
 /// @relation(RK-058, scope=function)
 #[test]
 fn track_that_hung_on_the_shoved_one_goes_with_it() {
-    // RK-058: t3 endete mitten auf t1. Ohne t1 hinge sein Ende in der Luft.
+    // RK-058: t3 ended in the middle of t1. Without t1 its end would hang in
+    // the air.
     let mut b = crossing_board("B", 15 * MM);
     b["pads"]
         .as_array_mut()
@@ -291,7 +292,7 @@ fn track_that_hung_on_the_shoved_one_goes_with_it() {
 /// @relation(RK-056, scope=function)
 #[test]
 fn shoved_tracks_are_pulled_tight() {
-    // RK-056: Auch der Ersatz für verschobenes Kupfer wird gestrafft.
+    // RK-056: the replacement for moved copper is pulled tight too.
     let b = crossing_board("B", 15 * MM);
     let count = |options: Value| {
         let (result, _) = route_with(&b, &["A"], options, None);
@@ -307,13 +308,13 @@ fn shoved_tracks_are_pulled_tight() {
 /// @relation(RTE-031, scope=function)
 #[test]
 fn via_that_hung_on_the_shoved_track_goes_with_it() {
-    // t1 trägt in der Mitte ein Via, an dem sonst nichts hängt. Ohne t1
-    // stünde es allein.
+    // t1 carries a via in the middle to which nothing else is attached.
+    // Without t1 it would stand alone.
     let mut b = crossing_board("B", 15 * MM);
     b["layers"] = json!([{"name": "F.Cu"}, {"name": "B.Cu"}]);
     b["vias"] = json!([{"id": "v1", "net": "B", "position": [5 * MM, 3 * MM],
                         "diameter": VIA, "drill": 300_000, "layers": ["F.Cu", "B.Cu"]}]);
-    // Die Rückseite ist zu, damit A nicht einfach die Lage wechselt.
+    // The back side is closed so that A does not simply change the layer.
     let options = json!({"level": "shove", "layers": [{"name": "B.Cu", "usage": "exclude"}]});
     let (result, _) = route_with(&b, &["A"], options, None);
     assert_eq!(result["nets"][0]["complete"], true, "{result}");
@@ -324,7 +325,7 @@ fn via_that_hung_on_the_shoved_track_goes_with_it() {
 /// @relation(RTE-031, scope=function)
 #[test]
 fn partner_of_a_pair_is_not_shoved() {
-    // Das Paar steht nur an A2: Auch sein Partner B bleibt liegen.
+    // The pair is named only at A2: its partner B stays in place too.
     let mut b = crossing_board("B", 15 * MM);
     b["nets"]
         .as_array_mut()

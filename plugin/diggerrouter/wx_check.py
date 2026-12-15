@@ -1,9 +1,10 @@
-"""Prüft vor dem Öffnen eines Fensters, ob wxPython vorhanden ist.
+"""Checks before opening a window whether wxPython is available.
 
-Unter Windows und macOS installiert KiCad wxPython mit dem Plugin. Für Linux
-gibt es auf PyPI kein fertiges Paket. Dort nutzt das Plugin das wxPython der
-Distribution, das KiCads Plugin-Umgebung sieht, solange KiCad das Python der
-Distribution verwendet. Ist das nicht so, erklärt das Plugin, was zu tun ist.
+Under Windows and macOS KiCad installs wxPython with the plugin. For Linux
+there is no ready-made package on PyPI. There the plugin uses the wxPython of
+the distribution, which the plugin environment of KiCad sees as long as KiCad
+uses the Python of the distribution. If that is not the case, the plugin
+explains what to do.
 
 @relation(ARCH-018, scope=file)
 """
@@ -16,17 +17,17 @@ from .i18n import tr
 
 
 def wx_problem() -> str | None:
-    """Fehlermeldung, wenn sich wxPython nicht laden lässt, sonst ``None``."""
+    """Error message if wxPython cannot be loaded, otherwise ``None``."""
     try:
         import wx  # noqa: F401
         import wx.dataview  # noqa: F401
-    except Exception as error:  # noqa: BLE001 - auch Ladefehler von Bibliotheken
+    except Exception as error:  # noqa: BLE001 - load errors of libraries too
         return f"{type(error).__name__}: {error}"
     return None
 
 
 def wx_summary() -> str:
-    """Eine Zeile für die Versionsanzeige."""
+    """One line for the version display."""
     problem = wx_problem()
     if problem:
         return tr("missing ({problem})", problem=problem)
@@ -69,11 +70,12 @@ def missing_wx_text(problem: str) -> str:
 
 
 def explain_missing_wx(problem: str) -> None:
-    """Meldet das Problem in der Statusleiste von KiCad und, wenn möglich, in einem Fenster."""
+    """Reports the problem in the status bar of KiCad and, if possible, in a window."""
     text = missing_wx_text(problem)
     print(text, file=sys.stderr)
     try:
-        # Ohne wxPython bleibt für ein eigenes Fenster nur Tk, falls vorhanden.
+        # Without wxPython only Tk remains for a window of its own, if
+        # available.
         import tkinter
         from tkinter import messagebox
 
@@ -81,5 +83,5 @@ def explain_missing_wx(problem: str) -> None:
         root.withdraw()
         messagebox.showerror("DiggerRouter", text)
         root.destroy()
-    except Exception:  # noqa: BLE001 - die Meldung steht schon in der Statusleiste
+    except Exception:  # noqa: BLE001 - the message is already in the status bar
         pass

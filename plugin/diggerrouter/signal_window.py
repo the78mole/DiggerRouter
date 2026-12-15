@@ -1,13 +1,13 @@
-"""Fenster "Signalliste": alle Netze der Platine mit ihrem Routing-Stand.
+"""Window "Signal list": all nets of the board with their routing state.
 
-Das Plugin läuft als eigener Prozess neben KiCad. Das Fenster ist damit von
-selbst nicht-modal, bleibt offen und lässt sich frei verschieben (SIG-001 bis
-SIG-003). Alle Zugriffe auf KiCad laufen in einem eigenen Thread, damit das
-Fenster bedienbar bleibt (SIG-006). Die IPC-API meldet keine Änderungen, das
-Fenster fragt die Platine deshalb in kurzen Abständen neu ab (SIG-004).
+The plugin runs as a process of its own next to KiCad. The window is thereby
+non-modal by itself, stays open and can be moved freely (SIG-001 to SIG-003).
+All access to KiCad runs in a thread of its own so that the window stays
+usable (SIG-006). The IPC API reports no changes, the window therefore queries
+the board anew at short intervals (SIG-004).
 
-Die Oberfläche nutzt wxPython wie KiCad selbst. Was ohne Oberfläche
-auskommt, steht in ``signal_list.py``.
+The user interface uses wxPython like KiCad itself. What gets by without a
+user interface is in ``signal_list.py``.
 
 @relation(SIG-001, SIG-003, SIG-006, SIG-004, ARCH-017, scope=file)
 """
@@ -33,10 +33,10 @@ from .kicad_theme import Theme
 from .signal_list import NetTable, Row
 
 CHECK, NAME, PROGRESS, MIN_LENGTH, ROUTED_LENGTH, ROUTE, DISSOLVE = range(7)
-#: Spaltenköpfe. Die Anzeige übersetzt sie mit ``tr``.
+#: Column headers. The display translates them with ``tr``.
 HEADERS = ["", N_("Net"), N_("Connected"), N_("Minimal [mm]"), N_("Routed [mm]"), "", ""]
 
-#: Spalten, nach denen ein Klick auf den Spaltenkopf sortiert.
+#: Columns by which a click on the column header sorts.
 SORT_COLUMNS = {
     CHECK: signal_list.SORT_CHECK,
     NAME: signal_list.SORT_NAME,
@@ -45,19 +45,19 @@ SORT_COLUMNS = {
     ROUTED_LENGTH: signal_list.SORT_ROUTED_LENGTH,
 }
 
-#: Kürzester Abstand zwischen zwei Abfragen der Platine in Millisekunden.
+#: Shortest interval between two queries of the board in milliseconds.
 MIN_POLL_MS = 1000
-#: Die Pause ist mindestens so viele Male so lang wie die Abfrage selbst.
+#: The pause is at least this many times as long as the query itself.
 POLL_FACTOR = 4
-#: Nach so vielen Sekunden ohne Verbindung zu KiCad schließt sich das Fenster.
+#: After this many seconds without a connection to KiCad the window closes.
 GIVE_UP_AFTER_S = 30.0
 
 
 class Backend(Protocol):
-    """Zugriff auf die Platine. Läuft im Arbeits-Thread."""
+    """Access to the board. Runs in the worker thread."""
 
     def status(self) -> list[dict]:
-        """Routing-Stand je Netz, wie ihn der Kern liefert."""
+        """Routing state per net as the core delivers it."""
 
     def route(
         self,
@@ -69,21 +69,21 @@ class Backend(Protocol):
         decide: Callable[[actions.Cancelled], str] | None = None,
         unlock: Callable[[int], bool] | None = None,
     ) -> RouteResult:
-        """Ergänzt die fehlenden Verbindungen der Netze auf der genannten Platine.
+        """Adds the missing connections of the nets on the named board.
 
-        ``progress`` erhält vor jedem Netz den Stand, ``cancel`` bricht ab,
-        ``decide`` fragt nach einem Abbruch, was mit dem Verlegten geschieht.
-        ``unlock`` fragt, ob gesperrte Elemente weichen dürfen (RTE-035).
+        ``progress`` receives the state before every net, ``cancel`` cancels,
+        ``decide`` asks after a cancellation what happens to what was laid.
+        ``unlock`` asks whether locked items may give way (RTE-035).
 
         @relation(RTE-035, scope=function)
         """
 
     def dissolve(self, nets: list[str], allow_locked: int) -> DissolveResult | int:
-        """Löst die Netze auf.
+        """Rips up the nets.
 
-        ``allow_locked`` ist die Zahl gesperrter Elemente, deren Löschen der
-        Nutzer bestätigt hat. Sind mehr betroffen, löscht die Funktion nichts
-        und gibt die aktuelle Zahl zurück (RTE-007).
+        ``allow_locked`` is the number of locked items whose deletion the user
+        has confirmed. If more are affected, the function deletes nothing and
+        returns the current number (RTE-007).
 
         @relation(RTE-007, scope=function)
         """
@@ -92,9 +92,9 @@ class Backend(Protocol):
 @dataclass
 class Failure:
     message: str
-    #: KiCad ist nicht erreichbar (im Unterschied zu beschäftigt oder Fehler).
+    #: KiCad cannot be reached (as opposed to busy or error).
     unavailable: bool = False
-    #: KiCad läuft, hat aber keine Platine offen.
+    #: KiCad is running but has no board open.
     no_board: bool = False
 
 
@@ -109,9 +109,9 @@ def failure_from(error: Exception) -> Failure:
 
 
 class Worker:
-    """Führt Abfragen und Aktionen nacheinander in einem eigenen Thread aus.
+    """Runs queries and actions one after the other in a thread of its own.
 
-    Ergebnisse gehen mit ``wx.CallAfter`` zurück an das Fenster.
+    Results go back to the window with ``wx.CallAfter``.
     """
 
     def __init__(self, backend: Backend, window: "SignalListWindow"):
@@ -135,11 +135,12 @@ class Worker:
         self._jobs.put(lambda: self._route(list(nets), board, cancel))
 
     def context(self, board: object = None, deliver: Callable | None = None) -> None:
-        """Holt Lagen, Netzklassen und Einstellungen der Platine und gibt sie an ``deliver``."""
+        """Fetches layers, net classes and settings of the board and passes them to
+        ``deliver``."""
         self._jobs.put(lambda: self._context(board, deliver or self._window.on_context))
 
     def stop(self) -> None:
-        """Wartet, bis die laufende Aufgabe beendet ist, und beendet den Thread."""
+        """Waits until the running task has ended and ends the thread."""
         self._stopped = True
         self._jobs.put(None)
         self._thread.join()
@@ -165,7 +166,7 @@ class Worker:
         started = time.monotonic()
         try:
             rows = signal_list.rows_from_status(self._backend.status())
-        except Exception as error:  # noqa: BLE001 - jede Ursache wird angezeigt
+        except Exception as error:  # noqa: BLE001 - every cause is displayed
             self._deliver(self._window.on_refresh_failed, failure_from(error))
             return
         board = getattr(self._backend, "board_name", None)
@@ -174,7 +175,7 @@ class Worker:
     def _context(self, board: object, deliver: Callable) -> None:
         try:
             context = self._backend.routing_context()
-            # Die Einstellungen gehören zu der Platine, die die Liste zeigt.
+            # The settings belong to the board that the list shows.
             if board is not None and getattr(self._backend, "board_name", board) != board:
                 raise actions.BoardChanged(
                     tr("A different board is open in KiCad in the meantime. Please open the settings again.")
@@ -196,15 +197,16 @@ class Worker:
             self._deliver(self._window.on_dissolved, result)
 
     def _decide(self, state: actions.Cancelled) -> str:
-        """Lässt das Fenster fragen und wartet auf die Antwort (RTE-042).
+        """Lets the window ask and waits for the answer (RTE-042).
 
         @relation(RTE-042, scope=function)
         """
-        # Ist das Fenster zu, kann es nicht mehr fragen: Dann bleibt alles.
+        # Once the window is closed it can no longer ask: then everything
+        # stays.
         return self._ask_window(self._window.on_cancel_decision, state, actions.KEEP)
 
     def _unlock(self, count: int) -> bool:
-        """Fragt, ob gesperrte Elemente weichen dürfen (RTE-035). Ohne Antwort: nein.
+        """Asks whether locked items may give way (RTE-035). Without an answer: no.
 
         @relation(RTE-035, scope=function)
         """
@@ -241,7 +243,7 @@ def _colour(color: tuple) -> wx.Colour:
 
 
 def state_bitmaps(theme: Theme, size: int = 16) -> dict[str, wx.BitmapBundle]:
-    """Zeichen je Routing-Stand: leerer, halber und voller Kreis (SIG-018).
+    """Symbol per routing state: empty, half and full circle (SIG-018).
 
     @relation(SIG-018, scope=function)
     """
@@ -265,7 +267,7 @@ def state_bitmaps(theme: Theme, size: int = 16) -> dict[str, wx.BitmapBundle]:
                 if share == 2:
                     path.AddCircle(centre, centre, radius)
                 else:
-                    # Linke Hälfte gefüllt.
+                    # Left half filled.
                     path.MoveToPoint(centre, centre - radius)
                     path.AddArc(centre, centre, radius, -1.5708, 1.5708, False)
                     path.CloseSubpath()
@@ -280,7 +282,7 @@ def state_bitmaps(theme: Theme, size: int = 16) -> dict[str, wx.BitmapBundle]:
 
 
 class NetListModel(dv.DataViewIndexListModel):
-    """Zeigt die sichtbaren Zeilen einer ``NetTable`` in der Liste an."""
+    """Displays the visible rows of a ``NetTable`` in the list."""
 
     def __init__(self, table: NetTable, bitmaps: dict[str, wx.BitmapBundle], is_busy: Callable[[], bool]):
         """@relation(SIG-006, scope=function)"""
@@ -288,19 +290,19 @@ class NetListModel(dv.DataViewIndexListModel):
         self.table = table
         self._bitmaps = bitmaps
         self._is_busy = is_busy
-        #: Wird nach jeder Änderung eines Häkchens gerufen.
+        #: Is called after every change of a checkbox.
         self.on_check: Callable[[], None] = lambda: None
-        #: Das Netz, das das Plugin gerade routet (SIG-006).
+        #: The net that the plugin is routing right now (SIG-006).
         self.active: str | None = None
 
         self._shown: list[Row] = []
         self._shown_checked: list[bool] = []
 
     def refresh(self) -> None:
-        """Bringt die Liste auf den Stand der sichtbaren Zeilen.
+        """Brings the list up to the state of the visible rows.
 
-        Stehen dieselben Netze in derselben Reihenfolge da, ändern sich nur
-        einzelne Zeilen. Auswahl und Position der Liste bleiben dann erhalten.
+        If the same nets are there in the same order, only single rows change.
+        Selection and position of the list are then kept.
         """
         visible = list(self.table.visible)
         checked = [self.table.is_checked(row.name) for row in visible]
@@ -317,7 +319,7 @@ class NetListModel(dv.DataViewIndexListModel):
     def row(self, index: int) -> Row | None:
         return self.table.visible[index] if 0 <= index < len(self.table.visible) else None
 
-    # -- Schnittstelle von wxPython ---------------------------------------
+    # -- Interface of wxPython --------------------------------------------
 
     def GetColumnCount(self) -> int:  # noqa: N802
         return len(HEADERS)
@@ -369,7 +371,7 @@ class NetListModel(dv.DataViewIndexListModel):
         if row is None:
             return False
         if row.is_single:
-            # Netze mit nur einem Endpunkt sind ausgegraut (SIG-011).
+            # Nets with only one endpoint are greyed out (SIG-011).
             attr.SetColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_GRAYTEXT))
             return True
         if (row.state == signal_list.PARTIAL or row.name == self.active) and col == NAME:
@@ -378,7 +380,7 @@ class NetListModel(dv.DataViewIndexListModel):
         return False
 
     def set_active(self, name: str | None) -> None:
-        """Kennzeichnet das Netz, das gerade geroutet wird."""
+        """Marks the net that is being routed."""
         changed = {self.active, name}
         self.active = name
         for index, row in enumerate(self.table.visible):
@@ -387,7 +389,7 @@ class NetListModel(dv.DataViewIndexListModel):
 
 
 class ProgressRenderer(dv.DataViewCustomRenderer):
-    """Kleiner Fortschrittsbalken mit der Beschriftung ``x/y`` (SIG-015 bis SIG-017).
+    """Small progress bar with the label ``x/y`` (SIG-015 to SIG-017).
 
     @relation(SIG-015, SIG-016, SIG-017, scope=class)
     """
@@ -418,14 +420,14 @@ class ProgressRenderer(dv.DataViewCustomRenderer):
         background = self._theme.background
         text = self._theme.text
         if single:
-            # Ausgegraut: Farben zum Hintergrund der Liste hin mischen.
+            # Greyed out: blend colours towards the background of the list.
             base = wx.SystemSettings.GetColour(wx.SYS_COLOUR_LISTBOX)
             mix = lambda c: tuple(round(0.35 * a + 0.65 * b) for a, b in zip(c, base.Get()[:3]))  # noqa: E731
             fill, background, text = mix(fill), mix(background), mix(text)
         dc.SetPen(wx.TRANSPARENT_PEN)
         dc.SetBrush(wx.Brush(_colour(background)))
         dc.DrawRectangle(bar)
-        # Der Balken wächst von links nach rechts.
+        # The bar grows from left to right.
         dc.SetBrush(wx.Brush(_colour(fill)))
         dc.DrawRectangle(bar.x, bar.y, round(bar.width * fraction), bar.height)
         dc.SetBrush(wx.TRANSPARENT_BRUSH)
@@ -440,7 +442,7 @@ class ProgressRenderer(dv.DataViewCustomRenderer):
 
 
 class ButtonRenderer(dv.DataViewCustomRenderer):
-    """Ein Knopf in jeder Zeile (SIG-021, SIG-022).
+    """A button in every row (SIG-021, SIG-022).
 
     @relation(SIG-021, SIG-022, scope=class)
     """
@@ -478,13 +480,13 @@ class ButtonRenderer(dv.DataViewCustomRenderer):
         row = model.GetRow(item)
         if model.GetValueByRow(row, col) != "1":
             return False
-        # Erst nach dem Ereignis handeln: Die Aktion kann die Liste ändern.
+        # Act only after the event: the action can change the list.
         wx.CallAfter(self._on_click, row)
         return True
 
 
 class Settings:
-    """Größe, Position und "Im Vordergrund halten" des Fensters in einer Datei.
+    """Size, position and "Keep on top" of the window in a file.
 
     @relation(SIG-008, scope=class)
     """
@@ -512,11 +514,11 @@ class Settings:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             self._path.write_text(json.dumps(self._data, indent=2), encoding="utf-8")
         except OSError:
-            pass  # Einstellungen sind nicht wichtig genug für eine Meldung.
+            pass  # Settings are not important enough for a message.
 
 
 class SignalListWindow(wx.Frame):
-    """Das Fenster mit Suchfeld, Liste und den Knöpfen für markierte Netze."""
+    """The window with search field, list and the buttons for marked nets."""
 
     def __init__(
         self,
@@ -541,11 +543,11 @@ class SignalListWindow(wx.Frame):
         self._theme = theme or Theme()
         self._busy = False
         self._closing = False
-        #: Bricht das laufende Routen ab. ``None``, wenn keines läuft.
+        #: Cancels the running routing. ``None`` if none is running.
         self._cancel: threading.Event | None = None
         self._close_when_done = False
         self._unavailable_since: float | None = None
-        #: Name der Platine, zu der Liste und Häkchen gehören.
+        #: Name of the board that list and checkboxes belong to.
         self._board: object = None
 
         panel = wx.Panel(self)
@@ -582,7 +584,7 @@ class SignalListWindow(wx.Frame):
         self.settings_button = wx.Button(panel, label=tr("Settings …"))
         self.settings_button.SetToolTip(tr("Layers, vias, net classes and limits for routing this board."))
         self.settings_button.Bind(wx.EVT_BUTTON, lambda event: self.open_settings())
-        #: Ohne Zugriff auf die Platine gibt es nichts einzustellen.
+        #: Without access to the board there is nothing to set.
         self._has_settings = hasattr(backend, "routing_context")
         self._settings_pending = False
 
@@ -612,7 +614,7 @@ class SignalListWindow(wx.Frame):
         self.route_checked.Bind(wx.EVT_BUTTON, lambda event: self.route(self.table.checked_names()))
         self.dissolve_checked.Bind(wx.EVT_BUTTON, lambda event: self.dissolve(self.table.checked_names()))
 
-        #: Rückmeldung zur letzten Aktion (UR-011), ohne Zeilenumbrüche der Anzeige.
+        #: Feedback on the last action (UR-011), without line breaks of the display.
         self.last_message = ""
         self.message = wx.StaticText(panel, label="")
         self.message.Hide()
@@ -622,7 +624,7 @@ class SignalListWindow(wx.Frame):
         ))
         self.cancel_button.Bind(wx.EVT_BUTTON, lambda event: self.cancel_routing())
         self.cancel_button.Hide()
-        #: Überblick über die Netze oder der Grund, warum er fehlt.
+        #: Overview of the nets or the reason why it is missing.
         self.status = wx.StaticText(panel, label=tr("Reading the board …"))
 
         top = wx.BoxSizer(wx.HORIZONTAL)
@@ -660,7 +662,7 @@ class SignalListWindow(wx.Frame):
         self._update_buttons()
         self._worker.refresh()
 
-    # -- Aufbau ---------------------------------------------------------
+    # -- Layout ---------------------------------------------------------
 
     def _add_columns(self) -> None:
         dip = lambda width: self.FromDIP(width)  # noqa: E731
@@ -682,20 +684,20 @@ class SignalListWindow(wx.Frame):
             add(col, column)
 
     def _show_sort(self) -> None:
-        """Zeigt Spalte und Richtung der Sortierung im Spaltenkopf."""
+        """Shows column and direction of the sorting in the column header."""
         for col, key in SORT_COLUMNS.items():
             title = tr(HEADERS[col])
             if key == self.table.sort_column:
                 title = f"{title} {'▲' if self.table.ascending else '▼'}".strip()
             self._columns[col].SetTitle(title)
 
-    # -- Einstellungen ----------------------------------------------------
+    # -- Settings ---------------------------------------------------------
 
     def _restore_geometry(self) -> None:
         geometry = self._settings.get("geometry")
         if isinstance(geometry, list) and len(geometry) == 4 and all(isinstance(v, int) for v in geometry):
             rect = wx.Rect(*geometry)
-            # Nur übernehmen, wenn das Fenster noch auf einem Bildschirm liegt.
+            # Apply only if the window still lies on a screen.
             if rect.width > 200 and rect.height > 150 and wx.Display.GetFromPoint(rect.GetTopLeft()) != wx.NOT_FOUND:
                 self.SetSize(rect)
                 return
@@ -710,7 +712,7 @@ class SignalListWindow(wx.Frame):
         if self._closing:
             return
         if self._cancel is not None and event.CanVeto():
-            # Erst das Routen beenden und fragen, was bleiben soll (RTE-042).
+            # First end the routing and ask what shall stay (RTE-042).
             event.Veto()
             self._close_when_done = True
             self.cancel_routing()
@@ -723,13 +725,13 @@ class SignalListWindow(wx.Frame):
         self._settings.set("on_top", self.on_top.GetValue())
         self._settings.save()
         self._timer.Stop()
-        # Das Fenster verschwindet sofort. Zerstört wird es erst, wenn die
-        # laufende Abfrage oder Aktion in KiCad beendet ist.
+        # The window disappears at once. It is destroyed only when the running
+        # query or action in KiCad has ended.
         self.Hide()
         self._worker.stop()
         self.Destroy()
 
-    # -- Liste ------------------------------------------------------------
+    # -- List -------------------------------------------------------------
 
     def _refresh_list(self) -> None:
         self.model.refresh()
@@ -739,12 +741,13 @@ class SignalListWindow(wx.Frame):
     # -- Tooltips -------------------------------------------------------
 
     def tooltip_at(self, point: wx.Point) -> str:
-        """Der Text des Tooltips an einer Stelle der Liste, leer ohne Tooltip.
+        """The text of the tooltip at a place of the list, empty without a
+        tooltip.
 
-        Über dem Namen des Netzes stehen seine Bauteile (SIG-023), über der
-        gerouteten Länge die Lagen seiner Leiterbahnen (SIG-028). Über den
-        anderen Spalten gibt es keinen Tooltip (SIG-024). Der Text stammt aus
-        derselben Zeile, die die Liste zeigt (SIG-027).
+        Over the name of the net its components appear (SIG-023), over the
+        routed length the layers of its tracks (SIG-028). Over the other
+        columns there is no tooltip (SIG-024). The text comes from the same
+        row that the list shows (SIG-027).
 
         @relation(SIG-023, SIG-024, SIG-027, SIG-028, scope=function)
         """
@@ -766,10 +769,11 @@ class SignalListWindow(wx.Frame):
         self._update_tooltip(leaving=event.Leaving())
 
     def _update_tooltip(self, point: wx.Point | None = None, leaving: bool = False) -> None:
-        """Zeigt den Tooltip zur Stelle des Mauszeigers.
+        """Shows the tooltip for the place of the mouse pointer.
 
-        Die Stelle kommt vom Bildschirm und nicht aus dem Ereignis: Dessen
-        Koordinaten zählen je nach Plattform mit oder ohne Spaltenkopf.
+        The place comes from the screen and not from the event: its
+        coordinates count with or without the column header depending on the
+        platform.
         """
         if point is None:
             point = self.list.ScreenToClient(wx.GetMousePosition())
@@ -777,8 +781,8 @@ class SignalListWindow(wx.Frame):
         if text == self._tooltip:
             return
         self._tooltip = text
-        # Erst weg, im nächsten Durchlauf neu: Sonst bliebe der Tooltip einer
-        # anderen Zeile mit neuem Text an seiner alten Stelle stehen.
+        # First remove, anew in the next pass: otherwise the tooltip of
+        # another row would stay at its old place with new text.
         self.list.UnsetToolTip()
         if text:
             wx.CallAfter(self._arm_tooltip, text)
@@ -816,12 +820,12 @@ class SignalListWindow(wx.Frame):
         if row is not None:
             self.dissolve([row.name])
 
-    # -- Aktualisierung ---------------------------------------------------
+    # -- Update -----------------------------------------------------------
 
     def on_refreshed(self, rows: list, duration: float, board: object = None) -> None:
         self._unavailable_since = None
         if board != self._board:
-            # Eine andere Platine: Häkchen gelten nicht für deren Netze.
+            # Another board: checkboxes do not apply to its nets.
             self._board = board
             self.table.clear_checked()
         self.table.set_rows(rows)
@@ -845,7 +849,7 @@ class SignalListWindow(wx.Frame):
             if self._unavailable_since is None:
                 self._unavailable_since = now
             elif now - self._unavailable_since > GIVE_UP_AFTER_S:
-                # KiCad ist beendet: Das Fenster hat nichts mehr anzuzeigen.
+                # KiCad has ended: the window has nothing left to display.
                 self.Close()
                 return
         text = failure.message
@@ -854,13 +858,13 @@ class SignalListWindow(wx.Frame):
         self.status.SetLabel(text)
         self._timer.StartOnce(MIN_POLL_MS)
 
-    # -- Aktionen ---------------------------------------------------------
+    # -- Actions ----------------------------------------------------------
 
     def _set_message(self, text: str) -> None:
         self.last_message = text
         self.message.SetLabel(text)
         self.cancel_button.Show(self._cancel is not None)
-        # Lange Meldungen umbrechen, statt sie am Rand abzuschneiden.
+        # Wrap long messages instead of cutting them off at the edge.
         reserved = self.cancel_button.GetBestSize().width + self.FromDIP(8) if self._cancel is not None else 0
         self.message.Wrap(max(self._panel.GetClientSize().width - 2 * self.FromDIP(8) - reserved, 100))
         self.message.Show(bool(text))
@@ -870,7 +874,8 @@ class SignalListWindow(wx.Frame):
         self._busy = busy
         self._set_message(text)
         self._update_buttons()
-        # Die Knöpfe in den Zeilen hängen davon ab, ob gerade eine Aktion läuft.
+        # The buttons in the rows depend on whether an action is running right
+        # now.
         for index in range(len(self.table.visible)):
             self.model.RowValueChanged(index, ROUTE)
             self.model.RowValueChanged(index, DISSOLVE)
@@ -904,7 +909,7 @@ class SignalListWindow(wx.Frame):
             self._set_message(tr("The window shows the new language when it is opened again."))
 
     def open_settings(self) -> None:
-        """Öffnet das Fenster "Einstellungen" für die offene Platine (UR-012).
+        """Opens the "Settings" window for the open board (UR-012).
 
         @relation(UR-012, scope=function)
         """
@@ -929,9 +934,8 @@ class SignalListWindow(wx.Frame):
         options = self._edit_options(context)
         if options is None:
             return
-        # Während das Fenster offen war, kann der Nutzer die Platine
-        # gewechselt haben: Die Eingaben gehören zu dem Projekt, für das das
-        # Fenster sie gezeigt hat.
+        # While the window was open the user can have changed the board: the
+        # inputs belong to the project for which the window showed them.
         self._settings_pending = True
         self._update_buttons()
         self._worker.context(self._board, lambda fresh: self._save_options(context.path, fresh, options))
@@ -955,7 +959,7 @@ class SignalListWindow(wx.Frame):
             file=context.path.name,
         ))
 
-    # -- Winkel je Netz (RK-002) ----------------------------------------
+    # -- Angles per net (RK-002) ----------------------------------------
     # @relation(RK-002, scope=range_start)
 
     def _on_context_menu(self, event: dv.DataViewEvent) -> None:
@@ -965,13 +969,14 @@ class SignalListWindow(wx.Frame):
         row = self.model.row(self.model.GetRow(item))
         if row is None:
             return
-        # Gehört die Zeile zur Auswahl, gilt das Menü für die ganze Auswahl.
+        # If the row belongs to the selection, the menu applies to the whole
+        # selection.
         selected = [self.model.row(self.model.GetRow(entry)) for entry in self.list.GetSelections()]
         names = [entry.name for entry in selected if entry is not None]
         self.open_angle_menu(names if row.name in names else [row.name])
 
     def open_angle_menu(self, names: list[str]) -> None:
-        """Zeigt für die Netze das Menü mit der Wahl der Winkel."""
+        """Shows the menu with the choice of angles for the nets."""
         if self._busy or self._settings_pending or not self._has_settings or not names:
             return
         self._settings_pending = True
@@ -988,9 +993,9 @@ class SignalListWindow(wx.Frame):
         choice = self._ask_angles(names, current.pop() if len(current) == 1 else "")
         if choice == "":
             return
-        # Während das Menü offen war, kann sich die Datei geändert oder der
-        # Nutzer die Platine gewechselt haben: Die Wahl kommt in den Stand,
-        # der jetzt gilt, und nur in das Projekt, für das sie getroffen ist.
+        # While the menu was open, the file can have changed or the user can
+        # have changed the board: the choice goes into the state that applies
+        # now, and only into the project it was made for.
         self._settings_pending = True
         self._update_buttons()
         self._worker.context(self._board, lambda fresh: self._on_angle_chosen(context.path, fresh, names, choice))
@@ -1007,9 +1012,10 @@ class SignalListWindow(wx.Frame):
         self.set_net_angles(context, names, choice)
 
     def _ask_angles(self, names: list[str], current: str | None) -> str | None:
-        """Menü mit der Wahl der Winkel. ``None`` heißt "wie Netzklasse", ``""`` keine Wahl.
+        """Menu with the choice of angles. ``None`` means "like net class", ``""`` no
+        choice.
 
-        ``current`` ist die geltende Wahl, ``""`` wenn die Netze sich unterscheiden.
+        ``current`` is the choice that applies, ``""`` if the nets differ.
         """
         menu = wx.Menu()
         title = menu.Append(wx.ID_ANY, tr("Angles of the tracks for {nets}", nets=self._nets_label(names)))
@@ -1020,7 +1026,7 @@ class SignalListWindow(wx.Frame):
             entry.Check(value == current)
             menu.Bind(wx.EVT_MENU, lambda event, value=value: chosen.__setitem__(0, value), entry)
         if current == "":
-            # Ohne gemeinsame Wahl soll kein Eintrag als gewählt erscheinen.
+            # Without a common choice no entry shall appear as chosen.
             hidden = menu.AppendRadioItem(wx.ID_ANY, tr("different"))
             hidden.Check(True)
             hidden.Enable(False)
@@ -1029,7 +1035,7 @@ class SignalListWindow(wx.Frame):
         return chosen[0]
 
     def set_net_angles(self, context, names: list[str], choice: str | None) -> None:
-        """Speichert die Wahl der Winkel für die Netze. ``None`` nimmt sie zurück."""
+        """Stores the choice of angles for the nets. ``None`` takes it back."""
         options = context.options
         for name in names:
             if choice is None:
@@ -1061,7 +1067,7 @@ class SignalListWindow(wx.Frame):
         self._show_error(tr("Settings not available"), failure.message)
 
     def _edit_options(self, context) -> routing_options.RoutingOptions | None:
-        """Zeigt das Fenster und liefert die Eingaben, ``None`` nach "Abbrechen"."""
+        """Shows the window and returns the inputs, ``None`` after "Cancel"."""
         from .settings_dialog import SettingsDialog
 
         dialog = SettingsDialog(self, context.options, context.layers, context.classes, context.zones)
@@ -1073,7 +1079,7 @@ class SignalListWindow(wx.Frame):
             dialog.Destroy()
 
     def route(self, names: list[str]) -> None:
-        """Ergänzt die fehlenden Verbindungen der Netze (SIG-021).
+        """Adds the missing connections of the nets (SIG-021).
 
         @relation(SIG-021, scope=function)
         """
@@ -1084,11 +1090,11 @@ class SignalListWindow(wx.Frame):
         self._cancel = threading.Event()
         self.cancel_button.Enable(True)
         self._set_busy(True, tr("Routing {nets} …", nets=self._nets_label([row.name for row in targets])))
-        # Die Netze gehören zu der Platine, die die Liste gerade zeigt.
+        # The nets belong to the board that the list shows right now.
         self._worker.route([row.name for row in targets], self._board, self._cancel)
 
     def cancel_routing(self) -> None:
-        """Bricht das laufende Routen ab (RTE-041).
+        """Cancels the running routing (RTE-041).
 
         @relation(RTE-041, scope=function)
         """
@@ -1099,7 +1105,7 @@ class SignalListWindow(wx.Frame):
         self._set_message(tr("Cancelling routing …"))
 
     def on_route_progress(self, event: dict) -> None:
-        """Zeigt, welches Netz das Plugin gerade routet (SIG-006).
+        """Shows which net the plugin is routing right now (SIG-006).
 
         @relation(SIG-006, scope=function)
         """
@@ -1133,8 +1139,8 @@ class SignalListWindow(wx.Frame):
         """@relation(RTE-006, scope=function)"""
         self._routing_ended()
         text = actions.route_summary(result, signal_list.display_name)
-        # Wie nach dem Routen von Hand füllt KiCad die Flächen nicht von
-        # selbst neu. Der Hinweis steht deshalb in der Meldung.
+        # As after routing by hand, KiCad does not refill the zones by itself.
+        # The hint is therefore in the message.
         hint = actions.zone_hint(result, signal_list.display_name)
         self._set_busy(False, "\n".join(part for part in (text, hint) if part))
         self._timer.Stop()
@@ -1142,14 +1148,14 @@ class SignalListWindow(wx.Frame):
         if self._close_when_done:
             self.Close()
         elif (result.incomplete or result.reopened) and result.end != "cancelled":
-            # Der Nutzer muss erfahren, welche Netze offen bleiben (RTE-006).
-            # Nach einem Abbruch weiß er es schon.
+            # The user has to learn which nets stay open (RTE-006). After a
+            # cancellation they know it already.
             details = actions.open_connections([*result.incomplete, *result.reopened], signal_list.display_name)
             parts = (text, tr("Open connections:\n{details}", details=details), hint)
             self._show_info(tr("Routing incomplete"), "\n\n".join(part for part in parts if part))
 
     def dissolve(self, names: list[str], confirmed: int | None = None) -> None:
-        """Löst die Netze auf, nach Rückfrage bei gesperrten Elementen (RTE-007).
+        """Rips up the nets, after asking in case of locked items (RTE-007).
 
         @relation(RTE-007, scope=function)
         """
@@ -1158,9 +1164,9 @@ class SignalListWindow(wx.Frame):
         if not targets or self._busy:
             return
         if confirmed is None:
-            # Die Bestätigung gilt für die Zahl gesperrter Elemente, die die
-            # Rückfrage genannt hat. Kommen danach welche dazu, fragt das
-            # Fenster erneut.
+            # The confirmation applies to the number of locked items that the
+            # question named. If more are added afterwards, the window asks
+            # again.
             question = signal_list.locked_question(targets)
             if question is not None and not self._ask(question):
                 return
@@ -1179,7 +1185,7 @@ class SignalListWindow(wx.Frame):
             dialog.Destroy()
 
     def on_confirmation_needed(self, names: list, locked: int) -> None:
-        # Seit der letzten Abfrage sind gesperrte Elemente dazugekommen.
+        # Since the last query locked items have been added.
         self._set_busy(False)
         if locked == 1:
             question = tr("The chosen nets contain one locked item. Delete it too?")
@@ -1207,11 +1213,11 @@ class SignalListWindow(wx.Frame):
         self._worker.refresh()
 
     def on_action_failed(self, failure: Failure, action: str = "dissolve") -> None:
-        """``action`` ist ``route`` oder ``dissolve``.
+        """``action`` is ``route`` or ``dissolve``.
 
         @relation(UR-011, scope=function)
         """
-        # Der Nutzer muss erfahren, wenn eine Aktion nicht ausgeführt wurde (UR-011).
+        # The user has to learn when an action was not carried out (UR-011).
         self._routing_ended()
         if action == "route":
             title = tr("Routing failed")
@@ -1228,7 +1234,7 @@ class SignalListWindow(wx.Frame):
 
     @staticmethod
     def _nets_label(names: list[str]) -> str:
-        """Der Name des einen Netzes oder die Zahl der Netze."""
+        """The name of the one net or the number of nets."""
         if len(names) == 1:
             return signal_list.display_name(names[0])
         return tr("{count} nets", count=len(names))

@@ -1,10 +1,10 @@
-//! Kupferflächen, die neue Leiterbahnen zerteilen könnten (RK-034).
+//! Copper zones that new tracks could split (RK-034).
 //!
-//! KiCad füllt eine Fläche nach dem Routen neu und spart dabei fremdes Kupfer
-//! mit Abstand aus. Läuft eine neue Leiterbahn quer durch eine Insel, kann
-//! diese in Stücke zerfallen, und Pads verlieren den Anschluss an den Rest.
-//! Dieses Modul sagt das voraus: Es rastert die Insel, nimmt das neue Kupfer
-//! samt Abstand heraus und prüft, ob die Pads noch im selben Stück liegen.
+//! KiCad refills a zone after routing and leaves out foreign copper with
+//! clearance. If a new track runs across an island, the island can fall into
+//! pieces, and pads lose the connection to the rest. This module predicts
+//! that: it rasterises the island, takes out the new copper including
+//! clearance and checks whether the pads still lie in the same piece.
 //!
 //! @relation(RK-034, scope=file)
 
@@ -14,15 +14,15 @@ use crate::connectivity::{Item, Source};
 use crate::geom::{point_near_segment, BBox, Polygon, Pt};
 use crate::model::Board;
 
-/// Feinste Kantenlänge einer Rasterzelle.
+/// Finest edge length of a grid cell.
 const CELL: i64 = 100_000;
-/// Mehr Zellen bekommt das Raster einer Insel nicht: Größere Inseln werden
-/// gröber gerastert.
+/// The grid of an island does not get more cells: larger islands are
+/// rasterised more coarsely.
 const MAX_CELLS: i64 = 1_000_000;
 const NONE: u32 = u32::MAX;
 
-/// Neues Kupfer als Strecke mit Radius. Der Radius enthält schon den Abstand,
-/// den die Fläche hält.
+/// New copper as a segment with radius. The radius already contains the
+/// clearance that the zone keeps.
 #[derive(Clone, Copy)]
 pub struct Copper {
     pub a: Pt,
@@ -33,9 +33,9 @@ pub struct Copper {
 #[derive(Clone)]
 struct Seat {
     pad: usize,
-    /// Zellen unter dem Pad.
+    /// Cells under the pad.
     cells: Vec<u32>,
-    /// Stück der unberührten Insel, an dem das Pad hängt.
+    /// Piece of the untouched island that the pad is attached to.
     home: u32,
 }
 
@@ -49,27 +49,29 @@ struct Raster {
     seats: Vec<Seat>,
 }
 
-/// Eine Insel einer gefüllten Kupferfläche mit den Pads ihres Netzes, die an
-/// ihr hängen.
+/// An island of a filled copper zone with the pads of its net that are
+/// attached to it.
 #[derive(Clone)]
 pub struct Plane {
-    /// Index der Fläche in der Platine.
+    /// Index of the zone in the board.
     pub zone: usize,
     pub layer: usize,
     pub polygon: Polygon,
-    /// Pads des Netzes, die an der Insel hängen, als Index in die Platine.
+    /// Pads of the net that are attached to the island, as index into the
+    /// board.
     pub pads: Vec<usize>,
     pad_boxes: Vec<BBox>,
-    /// Halbe Mindestbreite der Fläche: Schmalere Stege füllt KiCad nicht.
+    /// Half the minimum width of the zone: KiCad does not fill narrower
+    /// necks.
     half_width: i64,
     raster: Option<Raster>,
-    /// Kupfer, das der Lauf schon durch die Insel gelegt hat.
+    /// Copper that the run has already laid through the island.
     pub copper: Vec<Copper>,
-    /// Pads, die dieses Kupfer von der Insel abtrennt.
+    /// Pads that this copper cuts off from the island.
     pub cut: BTreeSet<usize>,
 }
 
-/// Stand einer Insel, siehe `Plane::state`.
+/// State of an island, see `Plane::state`.
 #[derive(Clone)]
 pub struct PlaneState {
     copper: Vec<Copper>,
@@ -78,8 +80,8 @@ pub struct PlaneState {
     pad_boxes: Vec<BBox>,
 }
 
-/// Die Inseln der Platine. Pads können sie erst verlieren, wenn mindestens
-/// zwei an ihnen hängen. Beim Routen kommen weitere dazu (`attach`).
+/// The islands of the board. They can lose pads only if at least two are
+/// attached to them. During routing more are added (`attach`).
 pub fn planes(board: &Board, copper: &BTreeMap<String, Vec<Item>>) -> Vec<Plane> {
     let mut planes = Vec::new();
     for items in copper.values() {
@@ -111,8 +113,8 @@ pub fn planes(board: &Board, copper: &BTreeMap<String, Vec<Item>>) -> Vec<Plane>
     planes
 }
 
-/// Nummeriert die zusammenhängenden Stücke der Maske. Zellen stoßen über
-/// ihre vier Seiten aneinander.
+/// Numbers the connected pieces of the mask. Cells adjoin through their four
+/// sides.
 fn label(mask: &[bool], cols: usize) -> Vec<u32> {
     let mut labels = vec![NONE; mask.len()];
     let mut next = 0;
@@ -163,7 +165,7 @@ impl Raster {
             let y = bbox.min.y + row as i64 * cell + cell / 2;
             let xs = polygon.row(y);
             for pair in xs.chunks_exact(2) {
-                // Zellen, deren Mitte zwischen den beiden Rändern liegt.
+                // Cells whose centre lies between the two edges.
                 let first = ((pair[0] - bbox.min.x as f64) / cell as f64 - 0.5).ceil();
                 let last = ((pair[1] - bbox.min.x as f64) / cell as f64 - 0.5).floor();
                 let first = first.max(0.0) as usize;
@@ -181,9 +183,9 @@ impl Raster {
             inside,
             seats: Vec::new(),
         };
-        // Das Kupfer des Pads selbst gehört dazu: Es bleibt stehen, auch
-        // wenn die Fläche daneben fremdem Kupfer ausweicht. Als Pad gilt hier
-        // sein umschließendes Rechteck.
+        // The copper of the pad itself belongs to it: it stays, even if the
+        // zone next to it gives way to foreign copper. The pad counts here as
+        // its bounding rectangle.
         let seats: Vec<(usize, Vec<u32>)> = pads
             .iter()
             .zip(boxes)
@@ -202,7 +204,7 @@ impl Raster {
         raster
     }
 
-    /// Zellen, deren Mitte in `bbox` liegen kann.
+    /// Cells whose centre can lie in `bbox`.
     fn cells(&self, bbox: BBox) -> impl Iterator<Item = usize> + '_ {
         let clamp = |v: i64, n: usize| v.div_euclid(self.cell).clamp(0, n as i64 - 1) as usize;
         let (x0, x1) = (
@@ -223,14 +225,13 @@ impl Raster {
         )
     }
 
-    /// Die Stücke, in die die Insel zerfällt, wenn das Kupfer mit dem
-    /// Zuschlag `extra` ausgespart ist: je Zelle die Nummer ihres Stücks.
-    /// Das Kupfer der Pads und die Stelle `also` bleiben stehen.
+    /// The pieces into which the island falls when the copper with the
+    /// allowance `extra` is left out: per cell the number of its piece. The
+    /// copper of the pads and the place `also` stay.
     fn rests(&self, copper: &[&Copper], extra: i64, also: Option<BBox>) -> Vec<u32> {
         let mut mask = self.inside.clone();
         for c in copper {
-            // Ein Streifen, der schmaler ist als eine Zelle, trennte im
-            // Raster nicht.
+            // A strip narrower than a cell would not separate in the grid.
             let r = (c.r + extra).max(self.cell);
             let bbox = BBox { min: c.a, max: c.a }
                 .union(BBox { min: c.b, max: c.b })
@@ -267,8 +268,8 @@ impl Raster {
         label(&mask, self.cols)
     }
 
-    /// Läge ein Anschluss an der Stelle `at` in einem Stück, das vom Stück
-    /// mit den meisten Pads getrennt ist?
+    /// Would a connection at the place `at` lie in a piece that is separated
+    /// from the piece with the most pads?
     fn isolated(&self, copper: &[&Copper], extra: i64, at: BBox) -> bool {
         let labels = self.rests(copper, extra, Some(at));
         let mut pads: BTreeMap<u32, BTreeSet<usize>> = BTreeMap::new();
@@ -281,18 +282,19 @@ impl Raster {
         let mut largest = pads.iter().filter(|(_, p)| p.len() == most);
         match (largest.next(), largest.next()) {
             (Some((&main, _)), None) => !self.cells(at).any(|i| labels[i] == main),
-            // Mehrere gleich große Stücke: Keines ist "die" Insel, ein
-            // Anschluss an eines erreicht die Pads der anderen nicht.
+            // Several pieces of equal size: none is "the" island, a
+            // connection to one does not reach the pads of the others.
             (Some(_), Some(_)) => true,
             _ => false,
         }
     }
 
-    /// Pads, die nicht mehr am Stück mit den meisten Pads hängen, wenn das
-    /// Kupfer mit dem Zuschlag `extra` ausgespart ist.
+    /// Pads that are no longer attached to the piece with the most pads when
+    /// the copper with the allowance `extra` is left out.
     fn cut(&self, copper: &[&Copper], extra: i64) -> BTreeSet<usize> {
         let labels = self.rests(copper, extra, None);
-        // Je Stück der unberührten Insel: welche Pads an welchem Rest hängen.
+        // Per piece of the untouched island: which pads are attached to which
+        // remainder.
         let mut homes: BTreeMap<u32, BTreeMap<u32, BTreeSet<usize>>> = BTreeMap::new();
         for seat in &self.seats {
             let rests = homes.entry(seat.home).or_default();
@@ -303,9 +305,9 @@ impl Raster {
                 }
             }
         }
-        // Das Stück mit den meisten Pads gilt als die Insel, die übrigen
-        // Pads als abgetrennt. Gibt es kein größtes Stück, hängt keines der
-        // Pads mehr an "der" Insel: Dann zählen alle.
+        // The piece with the most pads counts as the island, the other pads
+        // as cut off. If there is no largest piece, none of the pads is
+        // attached to "the" island any more: then all count.
         let mut cut = BTreeSet::new();
         for seat in &self.seats {
             let rests = homes.get(&seat.home);
@@ -326,13 +328,13 @@ impl Raster {
 }
 
 impl Plane {
-    /// Kann das Kupfer die Insel berühren?
+    /// Can the copper touch the island?
     pub fn touched_by(&self, c: &Copper) -> bool {
         self.polygon.near_segment(c.a, c.b, c.r + self.half_width)
     }
 
-    /// Pads, die vom Rest der Insel getrennt sind, wenn zum schon gelegten
-    /// Kupfer noch `more` hinzukommt.
+    /// Pads that are separated from the rest of the island when `more` is
+    /// added to the copper already laid.
     pub fn cut_with(&mut self, more: &[Copper]) -> BTreeSet<usize> {
         if self.pads.len() < 2 {
             return BTreeSet::new();
@@ -340,13 +342,13 @@ impl Plane {
         if self.raster.is_none() {
             self.raster = Some(Raster::new(&self.polygon, &self.pads, &self.pad_boxes));
         }
-        let raster = self.raster.as_ref().expect("eben angelegt");
+        let raster = self.raster.as_ref().expect("just created");
         let copper: Vec<&Copper> = self.copper.iter().chain(more).collect();
         raster.cut(&copper, self.half_width)
     }
 
-    /// Läge ein neuer Anschluss an der Stelle `at` in einem Stück der Insel,
-    /// das schon gelegtes Kupfer vom Stück mit den meisten Pads trennt?
+    /// Would a new connection at the place `at` lie in a piece of the island
+    /// that copper already laid separates from the piece with the most pads?
     pub fn isolated(&mut self, at: BBox) -> bool {
         if self.copper.is_empty() || self.pads.is_empty() {
             return false;
@@ -354,12 +356,12 @@ impl Plane {
         if self.raster.is_none() {
             self.raster = Some(Raster::new(&self.polygon, &self.pads, &self.pad_boxes));
         }
-        let raster = self.raster.as_ref().expect("eben angelegt");
+        let raster = self.raster.as_ref().expect("just created");
         let copper: Vec<&Copper> = self.copper.iter().collect();
         raster.isolated(&copper, self.half_width, at)
     }
 
-    /// Wie `isolated`, ohne die Insel zu ändern.
+    /// Like `isolated`, without changing the island.
     pub fn isolated_now(&self, at: BBox) -> bool {
         if self.copper.is_empty() || self.pads.is_empty() {
             return false;
@@ -376,23 +378,23 @@ impl Plane {
         raster.isolated(&copper, self.half_width, at)
     }
 
-    /// Hängt Pads an die Insel, die eine neue Leiterbahn oder ein neues Via
-    /// an der Stelle `at` mit ihr verbindet.
+    /// Attaches pads to the island that a new track or a new via at the place
+    /// `at` connects with it.
     pub fn attach(&mut self, pads: &[usize], at: BBox) {
         for &pad in pads {
             if !self.pads.contains(&pad) {
                 self.pads.push(pad);
                 self.pad_boxes.push(at);
-                // Das Raster entsteht bei der nächsten Prüfung neu.
+                // The grid is created anew at the next check.
                 self.raster = None;
             }
         }
-        // Schon gelegtes Kupfer kann die neuen Pads vom Rest trennen.
+        // Copper already laid can separate the new pads from the rest.
         self.cut = self.cut_with(&[]);
     }
 
-    /// Der Stand der Insel zum späteren Zurücksetzen: das gelegte Kupfer,
-    /// was es abtrennt, und die Pads, die an ihr hängen.
+    /// The state of the island for resetting later: the copper laid, what it
+    /// cuts off, and the pads attached to it.
     pub fn state(&self) -> PlaneState {
         PlaneState {
             copper: self.copper.clone(),
@@ -402,9 +404,9 @@ impl Plane {
         }
     }
 
-    /// Setzt die Insel auf einen Stand aus `state` zurück.
+    /// Resets the island to a state from `state`.
     pub fn restore(&mut self, state: PlaneState) {
-        // Mit anderen Pads gilt das Raster nicht mehr.
+        // With other pads the grid no longer applies.
         if self.pads != state.pads {
             self.raster = None;
         }
@@ -414,7 +416,7 @@ impl Plane {
         self.pad_boxes = state.pad_boxes;
     }
 
-    /// Vergisst Kupfer, das wieder entfernt wurde: je Stück Anfang und Ende.
+    /// Forgets copper that was removed again: per piece start and end.
     pub fn remove_all(&mut self, pieces: &[(Pt, Pt)]) {
         let before = self.copper.len();
         self.copper.retain(|c| !pieces.contains(&(c.a, c.b)));
@@ -423,8 +425,8 @@ impl Plane {
         }
     }
 
-    /// Vergisst alles Kupfer, das ganz auf der Strecke von `a` nach `b`
-    /// liegt.
+    /// Forgets all copper that lies completely on the segment from `a` to
+    /// `b`.
     pub fn remove_within(&mut self, a: Pt, b: Pt) {
         if a == b {
             return;
@@ -438,7 +440,7 @@ impl Plane {
         }
     }
 
-    /// Nimmt das Kupfer als gelegt auf und merkt sich, was es abtrennt.
+    /// Records the copper as laid and remembers what it cuts off.
     pub fn add(&mut self, more: &[Copper]) {
         self.cut = self.cut_with(more);
         self.copper.extend_from_slice(more);

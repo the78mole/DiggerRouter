@@ -1,10 +1,10 @@
-//! Straffen und Nachoptimierung.
+//! Pulling tight and post-optimisation.
 
 use super::common::{assert_clear, board, connected_after, length, pad, route_with, MM};
 use serde_json::{json, Value};
 
-/// Vier fremde Pads um die Luftlinie von U1 nach U2: Die Suche findet einen
-/// Weg mit kleinen Versätzen an den Linien der Hindernisse.
+/// Four foreign pads around the straight line from U1 to U2: the search finds
+/// a path with small offsets at the lines of the obstacles.
 fn jogged() -> Value {
     board(
         &["F.Cu"],
@@ -20,8 +20,8 @@ fn jogged() -> Value {
     )
 }
 
-/// RK-056: Der Kern strafft, was er verlegt. Unnötige Knicke fallen weg,
-/// die Länge wächst nicht, und die Abstände bleiben.
+/// RK-056: the core pulls tight what it lays. Unnecessary bends are dropped,
+/// the length does not grow, and the clearances stay.
 ///
 /// @relation(RK-056, scope=function)
 #[test]
@@ -42,8 +42,8 @@ fn laid_tracks_are_pulled_tight() {
     assert!(length(&tight) <= length(&loose) + 1.0);
 }
 
-/// RK-056: Für eine Netzklasse lässt sich das Straffen abschalten. Andere
-/// Netzklassen strafft der Kern weiter.
+/// RK-056: pulling tight can be switched off for a net class. The core keeps
+/// pulling other net classes tight.
 ///
 /// @relation(RK-056, scope=function)
 #[test]
@@ -60,8 +60,8 @@ fn tightening_can_be_switched_off_per_class() {
     assert_eq!(count(json!({"loose_classes": ["Power"]})), tight);
 }
 
-/// Vier Pads eines Netzes. Die erste Verbindung entsteht, bevor die Äste
-/// zu den anderen Pads liegen, an die sie kürzer anschlösse.
+/// Four pads of one net. The first connection is created before the branches
+/// to the other pads are laid, to which it would connect shorter.
 fn four_pads() -> Value {
     board(
         &["F.Cu"],
@@ -75,8 +75,8 @@ fn four_pads() -> Value {
     )
 }
 
-/// RK-057: Die Nachoptimierung legt Verbindungen neu, wo das Netz
-/// inzwischen kürzer zusammenkommt. Ohne sie bleibt das erste Ergebnis.
+/// RK-057: the post-optimisation relays connections where the net comes
+/// together shorter by now. Without it the first result stays.
 ///
 /// @relation(RK-057, scope=function)
 #[test]
@@ -98,14 +98,14 @@ fn optimization_shortens_the_result() {
     let count = |r: &Value| r["tracks"].as_array().unwrap().len();
     assert!(count(&better) <= count(&plain));
     assert_eq!(better["nets"][0]["tracks"], count(&better));
-    // Der Kern meldet, dass er nicht mehr routet, sondern verbessert.
+    // The core reports that it no longer routes but improves.
     assert_eq!(events.first().unwrap()["optimizing"], false);
     assert_eq!(events.last().unwrap()["optimizing"], true);
 }
 
-/// RK-057: Eine Änderung bleibt nur, wenn danach nicht mehr offen ist und
-/// nichts gegen die Regeln liegt. Geprüft an vielen zufälligen Platinen mit
-/// zwei Netzen, die sich im Weg sind.
+/// RK-057: a change stays only if no more is open afterwards and nothing lies
+/// against the rules. Checked on many random boards with two nets that are in
+/// each other's way.
 ///
 /// @relation(RK-057, scope=function)
 #[test]

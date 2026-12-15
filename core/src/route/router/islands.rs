@@ -1,5 +1,5 @@
-//! Kupferflächen: was ein neuer Weg von ihnen abtrennt und wie der Lauf
-//! Pads an ihnen anschließt.
+//! Copper zones: what a new path cuts off from them and how the run connects
+//! pads to them.
 //!
 //! @relation(RK-034, scope=file)
 
@@ -16,12 +16,12 @@ use crate::route::world::{Kind, Obstacle};
 use crate::route::NO_NET;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Spielraum, mit dem ein Leiterbahnende als ganz im Kupfer einer Fläche
-/// liegend gilt.
+/// Margin with which a track end counts as lying completely in the copper of
+/// a zone.
 const FIT_SLACK: i64 = 1_000;
 
 impl Router<'_> {
-    /// Das Kupfer des Wegs, das die Insel `i` beim Füllen ausspart.
+    /// The copper of the path that the island `i` leaves out when filling.
     fn path_copper(&self, params: Params, path: &[(Pt, usize)], i: usize) -> Vec<Copper> {
         let (net, clearance) = self.plane_rules[i];
         if net == params.net {
@@ -52,7 +52,8 @@ impl Router<'_> {
             .collect()
     }
 
-    /// Inseln, von denen der Weg Pads abtrennt, die bisher an ihnen hängen.
+    /// Islands from which the path cuts off pads that have been attached to
+    /// them so far.
     fn cuts(&mut self, params: Params, path: &[(Pt, usize)]) -> Vec<usize> {
         (0..self.planes.len())
             .filter(|&i| {
@@ -66,9 +67,9 @@ impl Router<'_> {
             .collect()
     }
 
-    /// Zerteilt der gefundene Weg eine fremde Kupferfläche, sucht einen
-    /// zweiten, der ihre Lage meidet (RK-034). Gibt es keinen, bleibt es
-    /// beim ersten: Die Verbindung geht vor, die Insel wird gemeldet.
+    /// If the found path splits a foreign copper zone, searches a second one
+    /// that avoids its layer (RK-034). If there is none, the first one stays:
+    /// the connection takes precedence, the island is reported.
     ///
     /// @relation(RK-034, scope=function)
     pub(in crate::route) fn spare(
@@ -109,7 +110,7 @@ impl Router<'_> {
         }
     }
 
-    /// Die Inseln des Netzes, die auf der Lage den Punkt `at` enthalten.
+    /// The islands of the net that contain the point `at` on the layer.
     fn own_planes_at(
         &mut self,
         net: u32,
@@ -125,9 +126,9 @@ impl Router<'_> {
             .map(|(plane, _)| plane)
     }
 
-    /// Die Insel des eigenen Netzes, in der der Weg endet, wenn schon
-    /// gelegtes Kupfer diese Stelle vom Rest der Insel trennt: Lage und
-    /// umschließendes Rechteck.
+    /// The island of the own net in which the path ends, if copper already
+    /// laid separates this place from the rest of the island: layer and
+    /// bounding rectangle.
     fn choked(
         &mut self,
         params: Params,
@@ -135,8 +136,8 @@ impl Router<'_> {
         path: &[(Pt, usize)],
     ) -> Option<(usize, BBox)> {
         for &(at, layer) in path.first().into_iter().chain(path.last()) {
-            // Ein Ende an Kupfer einer Gruppe schließt an dieses Kupfer an,
-            // nicht an die Insel um es herum.
+            // An end at copper of a group connects to this copper, not to the
+            // island around it.
             let copper = parts.iter().any(|part| {
                 part.anchors
                     .iter()
@@ -155,9 +156,9 @@ impl Router<'_> {
         None
     }
 
-    /// Endet der Weg in einem abgeschnürten Stück einer Fläche, wäre das
-    /// Netz nach dem Füllen nicht verbunden (RK-032, RK-034). Dann sucht der
-    /// Kern einen Weg ohne diese Fläche als Ziel. `None`, wenn es keinen gibt.
+    /// If the path ends in a pinched-off piece of a zone, the net would not be
+    /// connected after filling (RK-032, RK-034). Then the core searches a path
+    /// without this zone as a target. `None` if there is none.
     ///
     /// @relation(RK-032, RK-034, scope=function)
     pub(in crate::route) fn land(
@@ -168,14 +169,14 @@ impl Router<'_> {
     ) -> Option<(Vec<(Pt, usize)>, usize)> {
         let mut found = found;
         let mut skip = Vec::new();
-        // Mehr als ein paar Flächen hat ein Netz selten in Reichweite.
+        // A net rarely has more than a few zones within reach.
         for _ in 0..4 {
             let Some(area) = self.choked(job.params, &job.parts, &found.0) else {
                 return Some(found);
             };
             skip.push(area);
             let next = self.connect(job.params, &job.parts, source, &skip).ok()?;
-            // Auch der neue Weg darf keine fremde Fläche zerteilen.
+            // The new path must not split a foreign zone either.
             found = self.spare(job, source, next, &skip);
         }
         self.choked(job.params, &job.parts, &found.0)
@@ -183,8 +184,8 @@ impl Router<'_> {
             .then_some(found)
     }
 
-    /// Endet der Weg in einer Insel des eigenen Netzes, hängen die Pads
-    /// der verbundenen Gruppe von nun an an ihr (RK-034).
+    /// If the path ends in an island of the own net, the pads of the
+    /// connected group are attached to it from now on (RK-034).
     ///
     /// @relation(RK-034, scope=function)
     pub(in crate::route) fn attach_planes(
@@ -201,7 +202,7 @@ impl Router<'_> {
         }
     }
 
-    /// Merkt sich an den Inseln, was der gelegte Weg von ihnen abtrennt.
+    /// Records at the islands what the laid path cuts off from them.
     pub(in crate::route) fn mark_planes(&mut self, params: Params, path: &[(Pt, usize)]) {
         for i in 0..self.planes.len() {
             let copper = self.path_copper(params, path, i);
@@ -211,10 +212,10 @@ impl Router<'_> {
         }
     }
 
-    /// Gruppiert das Kupfer des Netzes. Hat der Lauf Pads von einer Insel
-    /// des Netzes abgetrennt, verbindet die Insel nur noch, was an ihrem
-    /// Hauptteil hängt: Die abgetrennten Pads sind wieder offen, und der Kern
-    /// schließt sie mit einer Leiterbahn an (RK-034).
+    /// Groups the copper of the net. If the run has cut off pads from an
+    /// island of the net, the island connects only what is attached to its
+    /// main part: the pads cut off are open again, and the core connects them
+    /// with a track (RK-034).
     ///
     /// @relation(RK-034, scope=function)
     pub(in crate::route) fn group_cut(
@@ -242,10 +243,10 @@ impl Router<'_> {
             items.into_iter().partition(|item| plane_of(item).is_some());
         let mut copper = connectivity::group(rest);
         for island in islands {
-            let plane = plane_of(&island).expect("eben geprüft");
-            // Ein Ende im Hauptteil der Insel verbindet mit ihr.
-            // Wie beim Anschluss an eine Fläche muss das Ende mit seiner
-            // ganzen Breite im Kupfer liegen.
+            let plane = plane_of(&island).expect("just checked");
+            // An end in the main part of the island connects with it. As with
+            // the connection to a zone, the end has to lie in the copper with
+            // its whole width.
             let lands = |at: Pt, r: i64| {
                 plane.polygon.holds_disc(at, (r - FIT_SLACK).max(0))
                     && !plane.isolated_now(BBox { min: at, max: at }.expanded(r))
@@ -265,8 +266,8 @@ impl Router<'_> {
                         let via = &mini.vias[i];
                         item.touches(&island) && lands(via.position, via.diameter / 2)
                     }
-                    // Anderes Kupfer des Netzes, das die Insel berührt:
-                    // eine weitere Fläche oder Grafik auf Kupfer.
+                    // Other copper of the net that touches the island: a
+                    // further zone or graphics on copper.
                     Source::Zone(_) | Source::Graphic(_) => item.touches(&island),
                 };
                 if joined {
@@ -288,8 +289,8 @@ impl Router<'_> {
         copper
     }
 
-    /// Ist das Element die Insel `plane`? Die Fläche muss dieselbe sein:
-    /// Zwei Flächen können Inseln mit gleichem Umriss haben.
+    /// Is the item the island `plane`? The zone has to be the same: two zones
+    /// can have islands with the same outline.
     fn is_island(&self, mini: &Board, item: &connectivity::Item, plane: &Plane) -> bool {
         let Source::Zone(zone) = item.source else {
             return false;
@@ -300,8 +301,8 @@ impl Router<'_> {
             })
     }
 
-    /// Pads des Netzes, die im Ergebnis des Laufs mit den meisten Pads der
-    /// Insel verbunden sind: über die Insel selbst oder über Leiterbahnen.
+    /// Pads of the net that are connected, in the result of the run, with the
+    /// most pads of the island: through the island itself or through tracks.
     pub(in crate::route) fn joined_to(&self, net: u32, plane: &Plane) -> BTreeSet<usize> {
         let name = &self.names[net as usize];
         let mut mini = self.remaining(Some(net), false);
@@ -322,7 +323,7 @@ impl Router<'_> {
             return BTreeSet::new();
         };
         let copper = self.group_cut(net, &mini, items);
-        // Hauptteil ist die Gruppe mit den meisten Pads der Insel.
+        // The main part is the group with the most pads of the island.
         let island = copper
             .items
             .iter()
@@ -338,8 +339,8 @@ impl Router<'_> {
         let mut largest = count.iter().filter(|&(_, &pads)| pads == most);
         let main = match (largest.next(), largest.next()) {
             (Some((&group, _)), None) => group,
-            // Gleich große Teile: Hängt keiner an der Insel, gibt es keinen
-            // Hauptteil.
+            // Parts of equal size: if none is attached to the island, there
+            // is no main part.
             _ => match island.filter(|group| count.get(group) == Some(&most)) {
                 Some(group) => group,
                 None => return BTreeSet::new(),
@@ -357,7 +358,7 @@ impl Router<'_> {
             .collect()
     }
 
-    /// Nimmt das Kupfer eines Wegs aus den Flächen, die es sich gemerkt haben.
+    /// Takes the copper of a path out of the zones that have recorded it.
     pub(in crate::route) fn unmark_planes(&mut self, path: &[(Pt, usize)]) {
         let pieces: Vec<(Pt, Pt)> = path
             .windows(2)

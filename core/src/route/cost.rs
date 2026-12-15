@@ -1,5 +1,5 @@
-//! Vorgaben je Netz (`Params`) und Kosten der Suche (`Tune`) mit den
-//! Anteilen, aus denen sie sich zusammensetzen (`CostTerm`).
+//! Constraints per net (`Params`) and costs of the search (`Tune`) with the
+//! terms they are made up of (`CostTerm`).
 //!
 //! @relation(RK-003, scope=file)
 
@@ -9,7 +9,7 @@ use super::{DIRS, MAX_LAYERS};
 use crate::model::Board;
 use crate::planes::Plane;
 
-/// Ein Via-Typ, den die Netzklasse erlaubt, mit seinen Maßen.
+/// A via type that the net class allows, with its dimensions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct ViaSpec {
     pub(super) kind: ViaKind,
@@ -17,81 +17,82 @@ pub(super) struct ViaSpec {
     pub(super) drill: i64,
 }
 
-/// Kosten der Suche, aus den Einstellungen des Laufs.
+/// Costs of the search, from the settings of the run.
 pub(super) struct Tune {
-    /// Kosten eines Schritts von 1 nm je Lage und Richtung, in
-    /// Zehntausendsteln. 0 sperrt die Lage für Leiterbahnen.
+    /// Cost of a step of 1 nm per layer and direction, in ten-thousandths. 0
+    /// blocks the layer for tracks.
     pub(super) rate: Vec<[u64; 8]>,
-    /// Die Kosten des billigsten Via-Typs: untere Schranke für die Suche.
+    /// The cost of the cheapest via type: lower bound for the search.
     pub(super) via_cost: u64,
-    /// Kosten je Via-Typ in der Reihenfolge von `ViaKind` (RK-022).
+    /// Cost per via type in the order of `ViaKind` (RK-022).
     ///
     /// @relation(RK-022, scope=function)
     pub(super) via_costs: [u64; 3],
 }
 
-/// Größte Kosten eines Schritts von 1 nm, in Zehntausendsteln: das
-/// Tausendfache der Länge.
+/// Largest cost of a step of 1 nm, in ten-thousandths: a thousand times the
+/// length.
 pub(super) const MAX_RATE: u64 = 10_000_000;
 
-/// Größte Kosten eines Vias: 1000 m Leiterbahn.
+/// Largest cost of a via: 1000 m of track.
 pub(super) const MAX_VIA_COST: u64 = 1_000_000_000_000;
 
-/// Aufschlag in Prozent für Lagen, die nicht bevorzugt sind, wenn es
-/// bevorzugte gibt (RTE-022).
+/// Surcharge in percent for layers that are not preferred, if there are
+/// preferred ones (RTE-022).
 ///
 /// @relation(RTE-022, scope=function)
 const OTHER_LAYER: u64 = 200;
 
-/// Aufschlag für eine Lage, die zu meiden ist, sobald sie doch nötig wird.
+/// Surcharge for a layer that is to be avoided, once it becomes necessary
+/// after all.
 const AVOIDED_LAYER: u64 = 400;
 
-/// Aufschlag quer zur Vorzugsrichtung und schräg zu ihr (RTE-023).
+/// Surcharge across the preferred direction and diagonal to it (RTE-023).
 ///
 /// @relation(RTE-023, scope=function)
 const ACROSS: u64 = 200;
 const SLANTED: u64 = 150;
 
-/// Ein Anteil an den Kosten der Wegsuche (ARCH-012). Die Anteile wirken
-/// als Faktoren in Prozent: 100 ändert nichts, mehr verteuert. Zusammen
-/// kosten sie nie weniger als die Länge. Ein neuer Anteil
-/// kommt in die Liste von `cost_terms`, ohne dass sich die anderen ändern.
+/// A term of the cost of the path search (ARCH-012). The terms act as factors
+/// in percent: 100 changes nothing, more makes it more expensive. Together
+/// they never cost less than the length. A new term goes into the list of
+/// `cost_terms` without the others changing.
 ///
 /// @relation(ARCH-012, ARCH-009, scope=function)
 pub(super) trait CostTerm {
-    /// Faktor für einen Schritt auf der Lage in Richtung `(dx, dy)`. 0
-    /// sperrt die Lage für Leiterbahnen.
+    /// Factor for a step on the layer in direction `(dx, dy)`. 0 blocks the
+    /// layer for tracks.
     fn track(&self, _layer: usize, _dir: (i64, i64)) -> u64 {
         100
     }
 
-    /// Faktor für ein Via des Typs, in der Reihenfolge von `ViaKind`. Ein
-    /// Faktor sperrt keinen Typ: Welche Typen erlaubt sind, legen die
-    /// Einstellungen fest (RK-021).
+    /// Factor for a via of the type, in the order of `ViaKind`. A factor
+    /// blocks no type: which types are allowed is determined by the settings
+    /// (RK-021).
     fn via(&self, _kind: usize) -> u64 {
         100
     }
 
-    /// Flächen, in denen Leiterbahnen fremder Netze mehr kosten. So wirkt
-    /// ein Anteil, der vom Ort abhängt.
+    /// Areas in which tracks of foreign nets cost more. This is how a term
+    /// acts that depends on the place.
     fn areas(&self) -> Vec<Costly> {
         Vec::new()
     }
 }
 
-/// Fremde Kupferflächen mit Aufschlag (RK-033).
+/// Foreign copper zones with a surcharge (RK-033).
 ///
 /// @relation(RK-033, scope=function)
 pub(super) struct ForeignPlanes<'a> {
     pub(super) board: &'a Board,
     pub(super) planes: &'a [Plane],
-    /// Netz und Abstand je Insel.
+    /// Net and clearance per island.
     pub(super) rules: &'a [(u32, i64)],
     pub(super) zones: &'a ZoneOptions,
 }
 
 impl ForeignPlanes<'_> {
-    /// Was die Einstellungen für die Fläche vorgeben.
+    /// What the settings specify for the zone.
     pub(super) fn cost(&self, plane: &Plane) -> ZoneCost {
         let zone = &self.board.zones[plane.zone];
         self.zones
@@ -121,10 +122,10 @@ impl CostTerm for ForeignPlanes<'_> {
     }
 }
 
-/// Bevorzugte, gemiedene und gesperrte Lagen (RTE-021, RTE-022).
+/// Preferred, avoided and blocked layers (RTE-021, RTE-022).
 pub(super) struct LayerUsage<'a> {
     pub(super) usage: &'a [Usage],
-    /// Auch die Lagen, die zu meiden sind, sind nutzbar.
+    /// The layers that are to be avoided are usable too.
     pub(super) relaxed: bool,
 }
 
@@ -141,7 +142,7 @@ impl CostTerm for LayerUsage<'_> {
     }
 }
 
-/// Vorzugsrichtung je Lage (RTE-023).
+/// Preferred direction per layer (RTE-023).
 pub(super) struct PreferredDirection<'a> {
     pub(super) direction: &'a [Direction],
 }
@@ -163,8 +164,8 @@ impl CostTerm for PreferredDirection<'_> {
 }
 
 impl Tune {
-    /// Die Kosten aus den Anteilen für Lagen und Vorzugsrichtung.
-    /// `relaxed`: Auch die Lagen, die zu meiden sind, sind nutzbar.
+    /// The costs from the terms for layers and preferred direction.
+    /// `relaxed`: the layers that are to be avoided are usable too.
     #[cfg(test)]
     pub(super) fn new(
         count: usize,
@@ -180,7 +181,7 @@ impl Tune {
         Tune::from_terms(count, via_costs, &terms)
     }
 
-    /// Die Kosten aus ihren Anteilen (ARCH-012).
+    /// The costs from their terms (ARCH-012).
     ///
     /// @relation(ARCH-012, scope=function)
     pub(super) fn from_terms(count: usize, via_costs: [u64; 3], terms: &[&dyn CostTerm]) -> Tune {
@@ -195,10 +196,10 @@ impl Tune {
                     let rate = factors.fold(length, |rate: u64, factor| {
                         rate.saturating_mul(factor) / 100
                     });
-                    // Gesperrt ist die Richtung nur, wenn ein Anteil sie
-                    // sperrt. Sonst kostet sie mindestens ihre Länge: Darauf
-                    // baut die Schätzung der Suche. Nach oben begrenzt,
-                    // damit die Summe der Kosten nie überläuft.
+                    // The direction is blocked only if a term blocks it.
+                    // Otherwise it costs at least its length: the estimate of
+                    // the search builds on that. Limited upwards so that the
+                    // sum of the costs never overflows.
                     rates[k] = if open {
                         rate.clamp(length, MAX_RATE)
                     } else {
@@ -214,7 +215,7 @@ impl Tune {
                 .iter()
                 .fold(cost, |cost, term| cost.saturating_mul(term.via(kind)) / 100);
             kind += 1;
-            // Begrenzt, damit die Summe der Kosten nie überläuft.
+            // Limited so that the sum of the costs never overflows.
             cost.min(MAX_VIA_COST)
         });
         Tune {
@@ -224,7 +225,7 @@ impl Tune {
         }
     }
 
-    /// Lagen, auf denen Leiterbahnen laufen dürfen, als Bitmaske.
+    /// Layers on which tracks may run, as a bit mask.
     pub(super) fn open(&self) -> u32 {
         self.rate
             .iter()
@@ -234,49 +235,49 @@ impl Tune {
     }
 }
 
-/// Vorgaben für das Netz, das gerade geroutet wird.
+/// Constraints for the net that is being routed.
 #[derive(Clone, Copy)]
 pub(super) struct Params {
     pub(super) net: u32,
     pub(super) clearance: i64,
-    /// Breite der Leiterbahn je Lage (RK-040).
+    /// Width of the track per layer (RK-040).
     ///
     /// @relation(RK-040, scope=function)
     pub(super) widths: [i64; MAX_LAYERS],
     pub(super) via_diameter: i64,
     pub(super) via_drill: i64,
-    /// Die Via-Typen des Netzes in der Reihenfolge, in der der Kern sie
-    /// bei gleichen Kosten bevorzugt (RK-020). Der erste ist das
-    /// durchgehende Via mit `via_diameter` und `via_drill`.
+    /// The via types of the net in the order in which the core prefers them
+    /// at equal cost (RK-020). The first one is the through via with
+    /// `via_diameter` and `via_drill`.
     ///
     /// @relation(RK-020, scope=function)
     pub(super) via_types: [Option<ViaSpec>; 3],
     pub(super) angles: Angles,
-    /// Der Kern strafft die Leiterbahnen des Netzes (RK-056).
+    /// The core pulls the tracks of the net tight (RK-056).
     ///
     /// @relation(RK-056, scope=function)
     pub(super) tighten: bool,
-    /// Kupferflächen zählen für das Netz nicht als Verbindung (RK-036).
+    /// Copper zones do not count as a connection for the net (RK-036).
     ///
     /// @relation(RK-036, scope=function)
     pub(super) plane_loops: bool,
 }
 
 impl Params {
-    /// Breite der Leiterbahn auf der Lage (RK-040).
+    /// Width of the track on the layer (RK-040).
     ///
     /// @relation(RK-040, scope=function)
     pub(super) fn width(&self, layer: usize) -> i64 {
         self.widths[layer.min(MAX_LAYERS - 1)]
     }
 
-    /// Halbe Breite der Leiterbahn auf der Lage, aufgerundet.
+    /// Half the width of the track on the layer, rounded up.
     pub(super) fn half(&self, layer: usize) -> i64 {
         let width = self.width(layer);
         width / 2 + width % 2
     }
 
-    /// Die größte Breite auf den Lagen der Maske.
+    /// The largest width on the layers of the mask.
     pub(super) fn widest(&self, layers: u32) -> i64 {
         (0..MAX_LAYERS)
             .filter(|&l| layers & 1 << l != 0)

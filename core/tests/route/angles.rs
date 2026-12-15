@@ -1,4 +1,4 @@
-//! Winkel der Leiterbahnen (RK-002).
+//! Angles of the tracks (RK-002).
 
 use super::common::{
     all_tracks, assert_clear, board, connected_after, crosses, length, pad, pad_of, point,
@@ -6,7 +6,7 @@ use super::common::{
 };
 use serde_json::{json, Value};
 
-/// Zwei Pads schräg zueinander, 10 mm und 4 mm auseinander.
+/// Two pads diagonal to each other, 10 mm and 4 mm apart.
 fn slanted() -> Value {
     board(
         &["F.Cu"],
@@ -56,8 +56,8 @@ fn any_angle_takes_the_straight_line() {
 /// @relation(RK-002, scope=function)
 #[test]
 fn any_angle_keeps_the_clearance() {
-    // Ein fremdes Pad liegt genau auf der geraden Linie. Später verlegte
-    // Netze halten auch zu den schrägen Leiterbahnen Abstand.
+    // A foreign pad lies exactly on the straight line. Nets laid later keep
+    // the clearance to the slanted tracks too.
     let mut b = slanted();
     b["pads"]
         .as_array_mut()
@@ -81,7 +81,8 @@ fn any_angle_keeps_the_clearance() {
 /// @relation(RK-002, scope=function)
 #[test]
 fn angles_can_differ_by_class_and_net() {
-    // Das Netz geht vor der Netzklasse, die Netzklasse vor der Vorgabe.
+    // The net takes precedence over the net class, the net class over the
+    // default.
     let b = slanted();
     let options = json!({
         "angles": "any",
@@ -115,8 +116,8 @@ fn angles_can_differ_by_class_and_net() {
 /// @relation(RK-002, scope=function)
 #[test]
 fn right_angles_lay_no_slanted_stub() {
-    // Die linke schmale Seite ist versperrt, und gerade vor der rechten
-    // liegt ein fremdes Pad: Frei ist nur der Austritt schräg nach rechts.
+    // The left narrow side is blocked, and straight in front of the right one
+    // lies a foreign pad: only the exit diagonally to the right is free.
     let b = board(
         &["F.Cu"],
         vec![
@@ -151,7 +152,7 @@ fn right_angles_lay_no_slanted_stub() {
 /// @relation(RK-010, scope=function)
 #[test]
 fn any_angle_still_leaves_a_long_pad_through_a_short_side() {
-    // RK-010 gilt auch für gerade gezogene Wege.
+    // RK-010 applies to straightened paths too.
     let b = board(
         &["F.Cu"],
         vec![

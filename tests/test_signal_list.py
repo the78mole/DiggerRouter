@@ -1,6 +1,6 @@
-"""Tests für die Logik der Signalliste, das Auflösen und den Zugriff auf KiCad.
+"""Tests for the logic of the signal list, the rip-up and the access to KiCad.
 
-Die Tests brauchen weder wxPython noch KiCad.
+The tests need neither wxPython nor KiCad.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ def row(name, connected=0, endpoints=2, state="unrouted", **kwargs):
 
 
 class FakeBoard:
-    """Platzhalter für ``kipy.board.Board`` mit Leiterbahnen, Vias und Commits."""
+    """Placeholder for ``kipy.board.Board`` with tracks, vias and commits."""
 
     def __init__(self, tracks=(), vias=()):
         self.tracks = list(tracks)
@@ -76,7 +76,7 @@ def sample_board():
     )
 
 
-# -- Zeilen ---------------------------------------------------------------
+# -- Rows -----------------------------------------------------------------
 
 
 def test_zeilen_aus_der_antwort_des_kerns():
@@ -156,7 +156,7 @@ def test_rueckfrage_nur_bei_gesperrten_elementen():
     assert "14 gesperrte" in many and "2 weitere" in many
 
 
-# -- Auflösen ---------------------------------------------------------------
+# -- Rip up -----------------------------------------------------------------
 
 
 def test_aufloesen_sammelt_auch_gesperrte_elemente():
@@ -207,7 +207,7 @@ def test_text_des_undo_schritts():
     assert actions.commit_message("dissolve", ["A", "B"]) == "DiggerRouter: 2 Netze auflösen"
 
 
-# -- Routen -----------------------------------------------------------------
+# -- Route ------------------------------------------------------------------
 
 
 def net_status(name, state, min_length=0):
@@ -259,7 +259,8 @@ def route(board, nets, result, calls=None, read=None):
 
 
 def cancelled(active="LANG"):
-    """Ergebnis des Kerns nach einem Abbruch: KURZ fertig, LANG in Arbeit."""
+    """Result of the core after a cancellation: KURZ finished, LANG in
+    progress."""
     return {
         "tracks": [{"net": "KURZ"}, {"net": "LANG"}, {"net": "LANG"}],
         "vias": [{"net": "LANG"}],
@@ -324,7 +325,7 @@ def test_abbruch_loescht_nur_das_unfertige_netz():
     board, result = route_cancelled(actions.DROP_ACTIVE)
     assert board.log == ["begin", ("create", 1), ("push", "commit", "DiggerRouter: 2 Netze routen")]
     assert (result.tracks, result.vias, result.discarded) == (1, 0, 3)
-    # Die Meldung zum Netz nennt, was geblieben ist.
+    # The message about the net tells what stayed.
     assert [(net["name"], net["tracks"], net["vias"]) for net in result.incomplete] == [("LANG", 0, 0)]
     assert "3 Elemente verworfen." in actions.route_summary(result)
 
@@ -353,17 +354,17 @@ def test_rueckfrage_nach_abbruch_nennt_den_stand():
     text = actions.cancel_question(state, signal_list.display_name)
     assert "3 Leiterbahnen und 1 Via in 2 Netzen verlegt" in text
     assert "Das Netz LANG war noch in Arbeit (3 Elemente)." in text
-    # Für das Netz in Arbeit ist noch nichts verlegt: keine Wahl "löschen".
+    # Nothing has been laid yet for the net in progress: no choice "delete".
     state = actions.cancelled_state(cancelled(active="FEHLT"))
     assert state.active is None and "in Arbeit" not in actions.cancel_question(state)
-    # Der Kern war zwischen zwei Netzen.
+    # The core was between two nets.
     assert actions.cancelled_state(cancelled(active=None)).active is None
 
 
 def test_stand_des_laufenden_routens():
     """@relation(RK-057, RK-059, scope=function)"""
     event = {"pass": 1, "net": "/A{slash}B", "index": 3, "count": 12, "complete": 2, "total": 12}
-    # RK-059: Der Kern wiederholt das Routing mit einer Ausweichstrategie.
+    # RK-059: the core repeats the routing with a fallback strategy.
     assert actions.progress_text({**event, "attempt": 1}) == actions.progress_text(event)
     assert (
         actions.progress_text({**event, "attempt": 3, "pass": 2})
@@ -372,7 +373,7 @@ def test_stand_des_laufenden_routens():
     assert actions.progress_text(event, signal_list.display_name) == "Route /A/B (2 von 12 Netzen fertig) …"
     assert actions.progress_text({**event, "pass": 2}) == "Route /A{slash}B (2 von 12 Netzen fertig), Durchgang 2 …"
     assert actions.progress_text({"pass": 1, "net": "GND", "complete": 0, "total": 1}) == "Route GND …"
-    # RK-057: Nach dem Routen verbessert der Kern das Ergebnis.
+    # RK-057: after routing the core improves the result.
     assert actions.progress_text({**event, "optimizing": True}) == "Verbessere /A{slash}B (2 von 12 Netzen fertig) …"
 
 
@@ -496,8 +497,8 @@ def test_backend_routet_nicht_auf_einer_anderen_platine(monkeypatch):
 
 def test_aenderung_waehrend_des_routens_verwirft_das_ergebnis():
     """@relation(RTE-043, scope=function)"""
-    # Ein zweites Routen oder der Nutzer hat inzwischen etwas geändert, auch
-    # wenn die Zahl der Leiterbahnen dieselbe geblieben ist.
+    # A second routing or the user has changed something in the meantime, even
+    # if the number of tracks stayed the same.
     board = FakeBoard()
     reads = iter([{"tracks": [{"id": "a", "end": [1, 0]}]}, {"tracks": [{"id": "a", "end": [2, 0]}]}])
     with pytest.raises(actions.BoardChanged):
@@ -516,7 +517,7 @@ def test_abbruch_vor_dem_kern_routet_nicht():
         ["LANG"],
         read=lambda board: {},
         status=lambda model: STATUS,
-        solve=lambda *args, **kwargs: pytest.fail("darf den Kern nicht starten"),
+        solve=lambda *args, **kwargs: pytest.fail("must not start the core"),
         cancel=cancel,
     )
     assert (result.end, result.tracks, result.passes) == ("cancelled", 0, 0)
@@ -529,7 +530,7 @@ def test_abgebrochene_suche_wird_genannt():
     assert actions.open_connections([report]) == "N: R1.1 – R2.2 (Suche an ihrer Grenze abgebrochen)"
 
 
-# -- Zugriff auf KiCad ------------------------------------------------------
+# -- Access to KiCad --------------------------------------------------------
 
 
 def backend_for(board):
@@ -568,7 +569,7 @@ BUSY = 7
 
 @pytest.fixture
 def kipy_errors(monkeypatch):
-    """Platzhalter für die Fehlerklassen von kicad-python."""
+    """Placeholder for the error classes of kicad-python."""
     monkeypatch.setattr(kicad_backend, "_kipy_errors", lambda: (FakeApiError, FakeConnectionError, (BUSY,)))
 
 
@@ -621,7 +622,7 @@ def test_backend_merkt_sich_die_platine():
     assert backend.board_name == "a.kicad_pcb"
 
 
-# -- Farbschema ---------------------------------------------------------------
+# -- Colour theme -------------------------------------------------------------
 
 
 def test_farben_lesen():
@@ -668,7 +669,7 @@ def test_namen_wie_kicad_sie_anzeigt():
     assert signal_list.matches(row("/VPP{slash}MCLR"), "vpp/m")
 
 
-# -- Sichtbare Zeilen ---------------------------------------------------------
+# -- Visible rows -------------------------------------------------------------
 
 
 def table_with(*rows):
@@ -737,7 +738,7 @@ def test_haekchen_bleiben_am_netz():
     assert table.checked_names() == []
 
 
-# -- wxPython vorhanden? ------------------------------------------------------
+# -- wxPython available? ------------------------------------------------------
 
 
 def test_hinweis_wenn_wxpython_fehlt(monkeypatch, capsys):
@@ -770,7 +771,7 @@ def test_abgetrennte_pads_einer_flaeche_stehen_im_hinweis():
     hint = actions.zone_hint(result)
     assert hint.startswith("Neue Leiterbahnen laufen durch")
     assert hint.endswith("GND auf F.Cu: C1.2, U3.7")
-    # Auch ohne durchquerte Fläche erscheint die Warnung.
+    # The warning appears also without a crossed zone.
     result.crossed_zones = []
     assert actions.zone_hint(result).startswith("Achtung: Nach dem Füllen")
 
@@ -789,7 +790,7 @@ def test_verworfenes_routing_meldet_keine_flaechen():
 
 
 def shoved(**extra):
-    """Ergebnis des Kerns, für das Kupfer von FERTIG ausgewichen ist."""
+    """Result of the core for which copper of FERTIG gave way."""
     result = solved(tracks=4, vias=0)
     result.update({"removed_tracks": ["t1"], "removed_vias": ["v1"], "shoved": ["FERTIG"], "locked_in_way": []})
     result.update(extra)
@@ -825,7 +826,7 @@ def test_schieben_ohne_das_element_der_platine_verlegt_nichts():
 
 
 def route_locked(answer, asked):
-    """Routet mit einem Kern, dem ohne Erlaubnis ein gesperrtes Element im Weg ist."""
+    """Routes with a core that has a locked item in its way without permission."""
     seen = []
 
     def solve(model, todo, options):
@@ -878,7 +879,7 @@ def test_gesperrtes_bleibt_ohne_zustimmung_liegen():
 
 def test_abbruch_nach_dem_schieben_kennt_kein_einzelnes_netz():
     """@relation(RTE-042, scope=function)"""
-    # RTE-042: Ist Kupfer ausgewichen, hängen die Netze aneinander.
+    # RTE-042: if copper gave way, the nets depend on each other.
     state = cancelled()
     state.update({"removed_tracks": ["t1"], "removed_vias": [], "shoved": ["FERTIG"]})
     assert actions.cancelled_state(state).active is None
@@ -888,7 +889,7 @@ def test_abbruch_nach_dem_schieben_kennt_kein_einzelnes_netz():
 
 
 def dissolved():
-    """Ergebnis des Kerns: FERTIG war nicht gewählt, wurde aufgelöst und bleibt offen."""
+    """Result of the core: FERTIG was not chosen, was ripped up and stays open."""
     result = shoved(dissolved=["FERTIG"])
     result["nets"].append({"name": "FERTIG", "complete": False, "open": [connection("U1", "3", "U2", "4")]})
     return result
@@ -901,7 +902,7 @@ def test_aufgeloestes_netz_steht_in_der_rueckmeldung():
     assert [net["name"] for net in result.reopened] == ["FERTIG"]
     text = actions.route_summary(result)
     assert text.startswith("KURZ geroutet: 4 Leiterbahnen verlegt.")
-    # Der Text behauptet nicht, das aufgelöste Kupfer liege wieder.
+    # The text does not claim that the ripped-up copper is in place again.
     assert "Dafür 2 vorhandene Elemente von FERTIG entfernt und die Netze neu geroutet." in text
     assert "neu verlegt" not in text
     assert "neu geroutet. Aufgelöst und nicht wieder vollständig verbunden: FERTIG." in text
@@ -910,7 +911,7 @@ def test_aufgeloestes_netz_steht_in_der_rueckmeldung():
 
 def test_zustand_vor_dem_routen_nach_dem_aufloesen():
     """@relation(RTE-042, scope=function)"""
-    # RTE-042: Auch das Aufgelöste bleibt dann, wo es war.
+    # RTE-042: what was ripped up then also stays where it was.
     state = dissolved()
     state["extra"] = ["FERTIG"]
     actions.apply_choice(state, actions.RESTORE)
@@ -919,7 +920,7 @@ def test_zustand_vor_dem_routen_nach_dem_aufloesen():
 
 def test_rueckfrage_behaelt_die_stufe_aufloesen():
     """@relation(RTE-035, scope=function)"""
-    # RTE-035: Nach dem Ja läuft das Routen mit derselben Stufe noch einmal.
+    # RTE-035: after the yes the routing runs once more with the same level.
     seen = []
 
     def solve(model, todo, options):
@@ -943,8 +944,8 @@ def test_rueckfrage_behaelt_die_stufe_aufloesen():
 
 def test_einstellungsverzeichnis_auch_mit_kicad_9():
     """@relation(ARCH-007, scope=function)"""
-    # ARCH-007: KiCad 9 weist die Kennung mit Punkten ab und nimmt nur
-    # Namen ohne Punkt an. Das Verzeichnis ergibt sich dann aus dem Nachbarn.
+    # ARCH-007: KiCad 9 rejects the identifier with dots and accepts only
+    # names without a dot. The directory then follows from the neighbour.
     from diggerrouter.kicad_backend import settings_path_from
 
     def kicad_10(identifier):
@@ -961,7 +962,7 @@ def test_einstellungsverzeichnis_auch_mit_kicad_9():
     assert settings_path_from(kicad_10, "com.example.plugin") == "/home/u/.config/kicad/10.0/plugins/com.example.plugin"
     assert settings_path_from(kicad_9, "com.example.plugin") == "/home/u/.config/kicad/9.0/plugins/com.example.plugin"
     assert settings_path_from(offline, "com.example.plugin") is None
-    # Antwortet KiCad nicht, fragt das Plugin kein zweites Mal.
+    # If KiCad does not answer, the plugin does not ask a second time.
     asked = []
 
     def silent(identifier):
@@ -974,7 +975,7 @@ def test_einstellungsverzeichnis_auch_mit_kicad_9():
 
 def test_ausgaben_zeigt_kicad_erst_ab_10_0_1():
     """@relation(ARCH-007, scope=function)"""
-    # ARCH-007: Davor braucht es ein eigenes Fenster.
+    # ARCH-007: before that a window of its own is needed.
     from diggerrouter.kicad_backend import shows_plugin_output
 
     assert not shows_plugin_output((9, 0, 9))
@@ -1011,20 +1012,20 @@ def test_hinweis_auf_vorhandene_regelverletzungen():
     hint = actions.violation_hint(result, signal_list.display_name)
     assert "schon vor dem Routen 1 Stelle, an der" in hint
     assert "Pad R1.1 (/A/B) und Leiterbahn (GND) auf F.Cu, verlangt sind 0,2 mm" in hint
-    # Der Hinweis steht bei den anderen Hinweisen nach dem Routen.
+    # The hint is with the other hints after routing.
     assert actions.zone_hint(result, signal_list.display_name) == hint
     result.crossed_zones = ["GND"]
     assert actions.zone_hint(result).endswith(actions.violation_hint(result))
     edge = {"kind": "edge", "a": {"kind": "via", "id": "4711", "net": "GND"}, "b": None, "layer": "F.Cu", "clearance": 500_000}
     hint = actions.violation_hint(actions.RouteResult(existing_violations=[edge]))
     assert "Via (GND) und Platinenrand auf F.Cu, verlangt sind 0,5 mm" in hint
-    # Gleiche Zeilen stehen einmal, gezählt wird jede Stelle.
+    # Equal lines appear once, every place is counted.
     same = actions.violation_hint(actions.RouteResult(existing_violations=[violation] * 7))
     assert "7 Stellen, an denen" in same and same.count("Pad R1.1") == 1 and not same.endswith("…")
     varied = [{**violation, "layer": f"In{i}.Cu"} for i in range(7)]
     hint = actions.violation_hint(actions.RouteResult(existing_violations=varied))
     assert hint.endswith("…") and hint.count("Pad R1.1") == 5
-    # Ohne verlangten Abstand berührt sich das Kupfer: ein Kurzschluss.
+    # Without a required clearance the copper touches: a short circuit.
     short = actions.violation_hint(actions.RouteResult(existing_violations=[{**violation, "clearance": 0}]))
     assert "auf F.Cu, das Kupfer berührt sich" in short
 
@@ -1041,16 +1042,18 @@ def test_tooltip_mit_den_bauteilen_des_netzes():
         "pads": [["U1", "7"], ["R10", "1"], ["U1", "10"], ["R2", "2"], ["U1", "3"]],
     }
     (row,) = signal_list.rows_from_status([status])
-    # SIG-025: jedes Bauteil einmal, mit den Nummern seiner Pads, Zahlen nach ihrem Wert.
+    # SIG-025: every component once, with the numbers of its pads, numbers by their
+    # value.
     assert signal_list.component_tooltip(row) == "R2 (2)\nR10 (1)\nU1 (3, 7, 10)"
-    # Pads mit Buchstaben (BGA) und ein Pad ohne Bauteil.
+    # Pads with letters (BGA) and a pad without a component.
     (bga,) = signal_list.rows_from_status([{**status, "pads": [["U2", "B10"], ["U2", "A2"], ["U2", "B2"], ["", "1"]]}])
     assert signal_list.component_tooltip(bga) == "? (1)\nU2 (A2, B2, B10)"
-    # Tragen zwei Pads eines Bauteils dieselbe Nummer, steht sie einmal da.
+    # If two pads of a component carry the same number, it appears once.
     (twice,) = signal_list.rows_from_status([{**status, "pads": [["SW1", "2"], ["SW1", "2"], ["SW1", "1"]]}])
     assert signal_list.component_tooltip(twice) == "SW1 (1, 2)"
-    # SIG-026: von mehr als 20 Bauteilen die ersten 20 und die Zahl der übrigen.
-    # Die Platine liefert sie in anderer Reihenfolge: Erst wird sortiert, dann gekürzt.
+    # SIG-026: of more than 20 components the first 20 and the number of the remaining
+    # ones. The board delivers them in another order: sorting comes first, then
+    # truncation.
     many = [[f"C{i}", "1"] for i in range(77, 0, -1)]
     (big,) = signal_list.rows_from_status([{**status, "pads": many}])
     lines = signal_list.component_tooltip(big).split("\n")
@@ -1058,7 +1061,7 @@ def test_tooltip_mit_den_bauteilen_des_netzes():
     assert lines[20:] == ["… und 57 weitere"]
     (exact,) = signal_list.rows_from_status([{**status, "pads": many[:20]}])
     assert len(signal_list.component_tooltip(exact).split("\n")) == 20
-    # Ein älterer Stand ohne die Angabe ergibt keinen Tooltip.
+    # An older state without the value yields no tooltip.
     (old,) = signal_list.rows_from_status([{k: v for k, v in status.items() if k != "pads"}])
     assert signal_list.component_tooltip(old) == ""
 
@@ -1079,9 +1082,9 @@ def test_tooltip_mit_den_lagen_des_netzes():
         ],
     }
     (row,) = signal_list.rows_from_status([status])
-    # SIG-029: Name der Lage und Länge, in der Reihenfolge des Lagenaufbaus.
+    # SIG-029: name of the layer and length, in the order of the stackup.
     assert signal_list.layer_tooltip(row) == "F.Cu: 12,40 mm\nIn2.Cu: 3,05 mm\nB.Cu: 0,70 mm"
     assert sum(length for _, length in row.layers) == row.routed_length
-    # Ohne Leiterbahn gibt es keinen Tooltip.
+    # Without a track there is no tooltip.
     (empty,) = signal_list.rows_from_status([{**status, "layers": [], "routed_length": 0}])
     assert signal_list.layer_tooltip(empty) == ""

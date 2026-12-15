@@ -1,5 +1,5 @@
-//! Gemeinsames der Tests: Platinen bauen, den Kern aufrufen und Abstände mit
-//! eigener Rechnung prüfen.
+//! Shared parts of the tests: build boards, call the core and check
+//! clearances with a computation of their own.
 
 use digger_core::protocol::handle;
 use serde_json::{json, Value};
@@ -10,7 +10,7 @@ pub const CLEARANCE: i64 = 200_000;
 pub const VIA: i64 = 600_000;
 pub const EDGE: i64 = 300_000;
 
-/// SMD-Pad von 1 mm x 1 mm. Die ID ist `<Bauteil>.<Pin>`.
+/// SMD pad of 1 mm x 1 mm. The ID is `<component>.<pin>`.
 pub fn pad(id: &str, net: &str, x: i64, y: i64, layer: &str) -> Value {
     let (component, number) = id.split_once('.').unwrap();
     json!({
@@ -19,7 +19,7 @@ pub fn pad(id: &str, net: &str, x: i64, y: i64, layer: &str) -> Value {
     })
 }
 
-/// Durchkontaktiertes Pad von 1,6 mm mit 0,8 mm Bohrung.
+/// Plated through-hole pad of 1.6 mm with a 0.8 mm drill hole.
 pub fn tht(id: &str, net: &str, x: i64, y: i64) -> Value {
     let (component, number) = id.split_once('.').unwrap();
     let size = 16 * MM / 10;
@@ -50,8 +50,8 @@ pub fn board(layers: &[&str], pads: Vec<Value>, tracks: Vec<Value>) -> Value {
     })
 }
 
-/// Eine Platine von 20 mm x 12 mm, die eine fremde Leiterbahn des Netzes B
-/// auf F.Cu bei x = 5 mm von Rand zu Rand teilt.
+/// A board of 20 mm x 12 mm that a foreign track of the net B on F.Cu at x =
+/// 5 mm divides from edge to edge.
 pub fn walled(layers: &[&str], pads: Vec<Value>) -> Value {
     let wall = track("t1", "B", "F.Cu", (5 * MM, -6 * MM), (5 * MM, 6 * MM));
     let mut b = board(layers, pads, vec![wall]);
@@ -60,8 +60,8 @@ pub fn walled(layers: &[&str], pads: Vec<Value>) -> Value {
     b
 }
 
-/// Zwei Stiftleisten mit je sechs Pins, die Netze A und B im Wechsel. Die
-/// zweite Leiste ist gespiegelt, die Verbindungen kreuzen sich also.
+/// Two pin headers with six pins each, the nets A and B alternating. The
+/// second header is mirrored, so the connections cross.
 pub fn crossed_headers() -> Vec<Value> {
     (0..6)
         .flat_map(|i| {
@@ -113,8 +113,8 @@ pub fn segment_segment(a: P, b: P, c: P, d: P) -> f64 {
         .min(point_segment(d, a, b))
 }
 
-/// Abstand einer Strecke zu einem geschlossenen Linienzug. 0, wenn sie ihn
-/// kreuzt. (Strecken ganz im Inneren kommen in den Tests nicht vor.)
+/// Distance of a segment to a closed polyline. 0 if it crosses it. (Segments
+/// completely inside do not occur in the tests.)
 pub fn segment_ring(a: P, b: P, ring: &[P]) -> f64 {
     (0..ring.len())
         .map(|i| segment_segment(a, b, ring[i], ring[(i + 1) % ring.len()]))
@@ -137,8 +137,8 @@ pub fn pad_ring(pad: &Value, layer: &str) -> Option<Vec<P>> {
         })
 }
 
-/// Prüft alle neuen Leiterbahnen und Vias gegen fremde Pads, fremde
-/// Leiterbahnen (alte und neue) und den Platinenrand.
+/// Checks all new tracks and vias against foreign pads, foreign tracks (old
+/// and new) and the board edge.
 pub fn assert_clear(board: &Value, result: &Value) {
     let layers: Vec<&str> = board["layers"]
         .as_array()
@@ -152,7 +152,7 @@ pub fn assert_clear(board: &Value, result: &Value) {
     let all_tracks: Vec<&Value> = old_tracks.iter().chain(new_tracks).collect();
     let pads = board["pads"].as_array().unwrap();
     let outline = board["outline"].as_array().unwrap_or(&empty);
-    // Neues Kupfer als (Strecke, Radius, Lagen, Netz).
+    // New copper as (segment, radius, layers, net).
     let mut copper: Vec<(P, P, f64, Vec<&str>, &str)> = Vec::new();
     for t in new_tracks {
         copper.push((
@@ -183,7 +183,7 @@ pub fn assert_clear(board: &Value, result: &Value) {
                     let gap = segment_ring(*a, *b, &ring) - r;
                     assert!(
                         gap >= CLEARANCE as f64,
-                        "Abstand {gap} zu Pad {} auf {layer}",
+                        "distance {gap} to pad {} on {layer}",
                         pad["id"]
                     );
                 }
@@ -196,10 +196,7 @@ pub fn assert_clear(board: &Value, result: &Value) {
             let gap = segment_segment(*a, *b, point(&other["start"]), point(&other["end"]))
                 - r
                 - other["width"].as_f64().unwrap() / 2.0;
-            assert!(
-                gap >= CLEARANCE as f64,
-                "Abstand {gap} zu Leiterbahn {other}"
-            );
+            assert!(gap >= CLEARANCE as f64, "distance {gap} to track {other}");
         }
         for stroke in outline {
             let points: Vec<P> = stroke["points"]
@@ -210,7 +207,7 @@ pub fn assert_clear(board: &Value, result: &Value) {
                 .collect();
             for pair in points.windows(2) {
                 let gap = segment_segment(*a, *b, pair[0], pair[1]) - r;
-                assert!(gap >= EDGE as f64, "Abstand {gap} zum Platinenrand");
+                assert!(gap >= EDGE as f64, "distance {gap} to the board edge");
             }
         }
     }
@@ -228,7 +225,7 @@ pub fn length(result: &Value) -> f64 {
         .sum()
 }
 
-/// Der Stand nach dem Routen: Platine mit den neuen Leiterbahnen und Vias.
+/// The state after routing: board with the new tracks and vias.
 pub fn connected_after(board: &Value, result: &Value, net: &str) -> (u64, u64) {
     let mut after = board.clone();
     let tracks = after["tracks"].as_array_mut().unwrap();
@@ -265,9 +262,9 @@ pub fn connected_after(board: &Value, result: &Value, net: &str) -> (u64, u64) {
     )
 }
 
-/// Routet mit Einstellungen. `cancel_at` bricht ab, sobald der Kern das Netz
-/// an dieser Stelle des ersten Durchgangs meldet. Liefert das Ergebnis und
-/// die Meldungen zum Stand.
+/// Routes with settings. `cancel_at` cancels as soon as the core reports the
+/// net at this position of the first pass. Returns the result and the
+/// messages about the state.
 pub fn route_with(
     board: &Value,
     nets: &[&str],
@@ -295,7 +292,7 @@ pub fn route_with(
     (response["result"].clone(), events)
 }
 
-/// Drei Netze nebeneinander, das kürzeste in der Mitte der Namen.
+/// Three nets side by side, the shortest in the middle of the names.
 pub fn three_nets() -> Value {
     let mut b = board(
         &["F.Cu"],
@@ -325,8 +322,8 @@ pub fn zone(net: &str, layer: &str, polygon: Value) -> Value {
            "fills": [{"layer": layer, "polygons": [polygon]}]})
 }
 
-/// Netz A quer über einen Streifen der Fläche von B, an dem zwei Pads von B
-/// hängen: bei `y` oben und unten.
+/// Net A across a strip of the zone of B to which two pads of B are attached:
+/// at `y` above and below.
 pub fn strip(upper: i64, lower: i64) -> Value {
     let mut b = board(
         &["F.Cu"],
@@ -342,7 +339,7 @@ pub fn strip(upper: i64, lower: i64) -> Value {
     b
 }
 
-/// SMD-Pad mit freien Maßen.
+/// SMD pad with free dimensions.
 pub fn pad_of(id: &str, net: &str, x: i64, y: i64, w: i64, h: i64, layer: &str) -> Value {
     let (component, number) = id.split_once('.').unwrap();
     json!({
@@ -351,7 +348,7 @@ pub fn pad_of(id: &str, net: &str, x: i64, y: i64, w: i64, h: i64, layer: &str) 
     })
 }
 
-/// Kreuzt eine neue Leiterbahn die Strecke `c`-`d`?
+/// Does a new track cross the segment `c`-`d`?
 pub fn crosses(result: &Value, c: P, d: P) -> bool {
     result["tracks"]
         .as_array()
@@ -360,7 +357,7 @@ pub fn crosses(result: &Value, c: P, d: P) -> bool {
         .any(|t| crossing(point(&t["start"]), point(&t["end"]), c, d))
 }
 
-/// Ist jede neue Leiterbahn waagrecht, senkrecht oder (wenn erlaubt) unter 45°?
+/// Is every new track horizontal, vertical or (if allowed) at 45°?
 pub fn all_tracks(result: &Value, allowed: impl Fn(f64, f64) -> bool) -> bool {
     result["tracks"].as_array().unwrap().iter().all(|t| {
         let (a, b) = (point(&t["start"]), point(&t["end"]));
@@ -368,8 +365,8 @@ pub fn all_tracks(result: &Value, allowed: impl Fn(f64, f64) -> bool) -> bool {
     })
 }
 
-/// Der Stand nach dem Schieben: die Platine ohne das Kupfer, das weichen
-/// musste. Die neuen Leiterbahnen stehen weiter im Ergebnis.
+/// The state after shoving: the board without the copper that had to give
+/// way. The new tracks are still in the result.
 pub fn without_removed(board: &Value, result: &Value) -> Value {
     let mut after = board.clone();
     let removed = result["removed_tracks"].as_array().unwrap();
@@ -380,8 +377,8 @@ pub fn without_removed(board: &Value, result: &Value) -> Value {
     after
 }
 
-/// Netz A will von links nach rechts, die Leiterbahn von `other` liegt
-/// quer. Auf einer Lage geht es nur, wenn sie um ein Pad von A ausweicht.
+/// Net A wants to go from left to right, the track of `other` lies across. On
+/// one layer that works only if it gives way around a pad of A.
 pub fn crossing_board(other: &str, right: i64) -> Value {
     let mut b = board(
         &["F.Cu"],
@@ -404,8 +401,8 @@ pub fn crossing_board(other: &str, right: i64) -> Value {
     b
 }
 
-/// Wie `crossing_board`, aber zu beiden Seiten ohne Platz: Auf einer Lage
-/// kann nur eines der beiden Netze verbunden sein.
+/// Like `crossing_board`, but without room on both sides: on one layer only
+/// one of the two nets can be connected.
 pub fn narrow_board() -> Value {
     let mut b = crossing_board("B", 15 * MM);
     b["outline"] = json!([{"points": [[-MM, -6 * MM], [11 * MM, -6 * MM], [11 * MM, 6 * MM],

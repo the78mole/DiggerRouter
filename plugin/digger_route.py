@@ -1,12 +1,12 @@
-"""Aktion "Ausgewähltes Netz routen" (PCB-001).
+"""Action "Route selected net" (PCB-001).
 
-Routet die Netze, die im PCB-Editor ausgewählt sind: Pads, Leiterbahnen,
-Vias, Kupferflächen oder Bauteile, auch wenn die Auswahl aus dem Schaltplan
-kommt (PCB-002). Ist nichts ausgewählt, fragt die Aktion, ob sie alle
-unfertigen Netze routen soll (PCB-004).
+Routes the nets that are selected in the PCB editor: pads, tracks, vias,
+copper zones or components, also when the selection comes from the schematic
+(PCB-002). If nothing is selected, the action asks whether it shall route all
+unfinished nets (PCB-004).
 
-Die IPC-API von KiCad nennt nur die Auswahl. Ein Netz, das im PCB-Editor nur
-hervorgehoben ist, kann die Aktion nicht erkennen.
+The IPC API of KiCad only tells the selection. The action cannot detect a net
+that is merely highlighted in the PCB editor.
 
 @relation(PCB-001, PCB-002, PCB-004, scope=file)
 """
@@ -26,12 +26,11 @@ TITLE = "DiggerRouter"
 
 
 def route_with_progress(backend, nets: list[str], board_name: str | None):
-    """Routet in einem eigenen Thread und zeigt dabei den Stand.
+    """Routes in a thread of its own and shows the state meanwhile.
 
-    Der Dialog nennt das Netz, das gerade geroutet wird, und lässt den Nutzer
-    abbrechen (RTE-041). Nach einem Abbruch fragt er, was bleiben soll
-    (RTE-042). Sind gesperrte Elemente im Weg, fragt er, ob sie weichen
-    dürfen (RTE-035).
+    The dialog names the net that is being routed and lets the user cancel
+    (RTE-041). After a cancellation it asks what shall stay (RTE-042). If
+    locked items are in the way, it asks whether they may give way (RTE-035).
 
     @relation(RTE-041, RTE-042, RTE-035, scope=function)
     """
@@ -53,7 +52,7 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
 
     def unlock(count: int) -> bool:
         """@relation(RTE-035, scope=function)"""
-        # Gesperrte Elemente sind im Weg (RTE-035). Ohne Antwort: nein.
+        # Locked items are in the way (RTE-035). Without an answer: no.
         state["question"] = count
         return reply.get() is True
 
@@ -67,7 +66,7 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
                 decide=decide,
                 unlock=unlock,
             )
-        except Exception as error:  # noqa: BLE001 - der Aufrufer meldet es
+        except Exception as error:  # noqa: BLE001 - the caller reports it
             state["error"] = error
 
     thread = threading.Thread(target=work, name="diggerrouter-route", daemon=True)
@@ -93,7 +92,7 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
             wx.MilliSleep(50)
     finally:
         cancel.set()
-        # Der Thread darf nicht auf eine Antwort warten, die nicht mehr kommt.
+        # The thread must not wait for an answer that no longer comes.
         reply.put(actions.KEEP)
         dialog.Destroy()
         wx.YieldIfNeeded()
@@ -132,7 +131,8 @@ def main() -> int:
             wx.MessageBox(text, TITLE, wx.OK | (wx.ICON_ERROR if error else wx.ICON_INFORMATION))
 
     def quiet(text: str) -> None:
-        """Für die Meldungen von KiCad. Vor 10.0.1 zeigt KiCad sie nicht: Dort erscheint ein Fenster."""
+        """For the messages of KiCad. Before 10.0.1 KiCad does not show them: a window appears
+        there."""
         if shows_plugin_output(kicad_version()):
             print(text)
         else:
@@ -141,7 +141,7 @@ def main() -> int:
     backend = KiCadBackend()
     try:
         selected, nets = backend.selection()
-        # Die Netze gelten für diese Platine, auch wenn die Rückfrage dauert.
+        # The nets apply to this board, even if the question takes a while.
         board_name = backend.board_name
         if selected and not nets:
             say(tr("The selection contains no net. Please select a pad, a track, a via or a component."))
@@ -152,7 +152,7 @@ def main() -> int:
                 say(tr("No net is selected, and all nets of the board are completely routed."))
                 return 0
             if app is None:
-                # Ohne Oberfläche kann die Aktion nicht nachfragen.
+                # Without a user interface the action cannot ask.
                 explain_missing_wx(problem)
                 return 1
             import wx
@@ -183,14 +183,14 @@ def main() -> int:
     except (BackendUnavailable, BackendNoBoard, BackendBusy, actions.BoardChanged) as error:
         say(tr("Routing is not possible: {error}", error=error), error=True)
         return 1
-    except Exception as error:  # noqa: BLE001 - der Nutzer muss es erfahren (UR-011)
+    except Exception as error:  # noqa: BLE001 - the user has to learn about it (UR-011)
         say(tr("Routing failed: {error}", error=error), error=True)
         return 1
 
     text = actions.route_summary(result, display_name)
     hint = actions.zone_hint(result, display_name)
     if result.end == "cancelled":
-        # Der Nutzer hat abgebrochen und schon entschieden, was bleibt.
+        # The user has cancelled and already decided what stays.
         if hint and result.tracks + result.vias:
             print(text)
             say(hint)
@@ -203,11 +203,11 @@ def main() -> int:
     elif not result.nets:
         say(tr("The selected nets are already completely routed."))
     elif result.excluded and not result.tracks + result.vias:
-        # Ohne den Hinweis sähe es aus, als sei nichts geschehen.
+        # Without the hint it would look as if nothing had happened.
         say(text)
     else:
-        # Die neuen Leiterbahnen sieht der Nutzer im PCB-Editor. Der Text
-        # steht in den Meldungen von KiCad.
+        # The user sees the new tracks in the PCB editor. The text is in the
+        # messages of KiCad.
         quiet("\n".join(part for part in (text, hint) if part))
     return 0
 

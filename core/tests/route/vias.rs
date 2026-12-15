@@ -1,9 +1,9 @@
-//! Via-Typen.
+//! Via types.
 
 use super::common::{board, connected_after, pad, route, route_with, track, MM, VIA};
 use serde_json::{json, Value};
 
-/// Vier Lagen, ein Pad von A oben und eines auf der ersten Innenlage.
+/// Four layers, one pad of A on top and one on the first inner layer.
 fn inner_board() -> Value {
     board(
         &["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
@@ -18,8 +18,8 @@ fn inner_board() -> Value {
 /// @relation(RK-020, RK-021, scope=function)
 #[test]
 fn via_goes_through_all_layers_unless_the_board_allows_more() {
-    // RK-020: Die Platine erlaubt nur durchgehende Vias, auch wenn die
-    // anderen Typen billiger eingestellt sind.
+    // RK-020: the board allows only through vias, even if the other types are
+    // set cheaper.
     let b = inner_board();
     let cheap = json!({"vias": {"blind_cost": 1, "micro_cost": 1}});
     let (result, _) = route_with(&b, &["A"], cheap, None);
@@ -33,8 +33,8 @@ fn via_goes_through_all_layers_unless_the_board_allows_more() {
 /// @relation(RK-020, RK-022, scope=function)
 #[test]
 fn via_type_follows_its_cost() {
-    // RK-022: Jeder Via-Typ hat eigene Kosten. RK-020: Ohne Angabe sind
-    // die anderen Typen teurer, das durchgehende Via gewinnt.
+    // RK-022: every via type has a cost of its own. RK-020: without a value
+    // the other types are more expensive, the through via wins.
     let mut b = inner_board();
     b["rules"]["allow_blind_buried_vias"] = json!(true);
     b["rules"]["allow_microvias"] = json!(true);
@@ -58,7 +58,7 @@ fn via_type_follows_its_cost() {
     assert_eq!(micro["layers"], json!(["F.Cu", "In1.Cu"]));
     assert_eq!(micro["diameter"], 300_000);
     assert_eq!(micro["drill"], 100_000);
-    // Bei gleichen Kosten bleibt es bei der Reihenfolge: durchgehend zuerst.
+    // At equal cost the order stays: through first.
     let even =
         json!({"vias": {"cost": 3_000_000, "blind_cost": 3_000_000, "micro_cost": 3_000_000}});
     assert_eq!(kind(even)["kind"], "through");
@@ -67,7 +67,7 @@ fn via_type_follows_its_cost() {
 /// @relation(RK-020, RK-021, RK-023, scope=function)
 #[test]
 fn microvia_joins_only_neighbouring_layers() {
-    // Das Ziel liegt zwei Lagen tiefer: Ein Microvia allein reicht nicht.
+    // The target lies two layers deeper: one microvia alone does not suffice.
     let mut b = inner_board();
     b["pads"][1] = pad("R2.1", "A", 10 * MM, 0, "In2.Cu");
     b["rules"]["allow_microvias"] = json!(true);
@@ -78,7 +78,7 @@ fn microvia_joins_only_neighbouring_layers() {
     let vias = result["vias"].as_array().unwrap();
     assert_eq!(vias.len(), 1);
     assert_eq!(vias[0]["kind"], "through");
-    // Zwei Microvias nacheinander sind billiger als ein durchgehendes Via.
+    // Two microvias in a row are cheaper than one through via.
     let (result, _) = route_with(&b, &["A"], json!({"vias": {"micro_cost": 1_000_000}}), None);
     let kinds: Vec<&str> = result["vias"]
         .as_array()
@@ -88,7 +88,7 @@ fn microvia_joins_only_neighbouring_layers() {
         .collect();
     assert_eq!(kinds, ["micro", "micro"], "{result}");
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
-    // RK-023: Die beiden Bohrungen halten den Abstand der Platine.
+    // RK-023: the two drill holes keep the clearance of the board.
     let at = |i: usize| {
         let p = &result["vias"][i]["position"];
         (p[0].as_i64().unwrap() as f64, p[1].as_i64().unwrap() as f64)
@@ -100,9 +100,9 @@ fn microvia_joins_only_neighbouring_layers() {
 /// @relation(RK-020, RK-021, scope=function)
 #[test]
 fn blind_via_fits_where_a_through_via_does_not() {
-    // Die unterste Lage ist voll mit fremdem Kupfer: Ein durchgehendes Via
-    // passt nirgends. Erlaubt die Platine Vias über einen Teil der Lagen,
-    // nimmt der Kern eines, auch wenn es mehr kostet.
+    // The bottommost layer is full of foreign copper: a through via fits
+    // nowhere. If the board allows vias across a part of the layers, the core
+    // takes one, even if it costs more.
     let mut b = inner_board();
     let mut wide = track("t1", "B", "B.Cu", (-3 * MM, 0), (13 * MM, 0));
     wide["width"] = json!(12 * MM);

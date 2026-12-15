@@ -1,4 +1,4 @@
-"""Fenster "Einstellungen" für das Routen (UR-012, RK-022, RK-091).
+"""Window "Settings" for the routing (UR-012, RK-022, RK-091).
 
 @relation(UR-012, RK-022, RK-091, scope=file)
 """
@@ -11,16 +11,16 @@ from . import routing_options
 from .i18n import tr
 from .routing_options import ANGLES, DIRECTIONS, USAGES, LayerOption, RoutingOptions
 
-#: So viele Lagen zeigt das Fenster, ohne zu rollen.
+#: This many layers the window shows without scrolling.
 MAX_LAYER_ROWS = 8
 
 
 class SettingsDialog(wx.Dialog):
-    """Lagen, Vias, Netzklassen und Grenzen des Laufs.
+    """Layers, vias, net classes and limits of the run.
 
-    ``layers``, ``classes`` und ``zones`` nennen, was die Platine kennt. ``options()``
-    liefert nach "OK" die Eingaben. Einstellungen für Lagen, Netzklassen
-    und Kupferflächen, die die Platine gerade nicht kennt, bleiben erhalten.
+    ``layers``, ``classes`` and ``zones`` name what the board knows. After "OK",
+    ``options()`` returns the inputs. Settings for layers, net classes and copper
+    zones that the board does not know right now are kept.
     """
 
     def __init__(
@@ -37,16 +37,17 @@ class SettingsDialog(wx.Dialog):
         self._initial = options
         self._layers = list(layers)
         self._classes = list(classes)
-        #: Kupferflächen der Platine: ``id``, ``net`` und ``label``.
+        #: Copper zones of the board: ``id``, ``net`` and ``label``.
         self._zones = list(zones or [])
         self._net_angles: dict[str, str] = dict(options.net_angles)
         gap = self.FromDIP(8)
 
-        # -- Lagen ----------------------------------------------------
+        # -- Layers ---------------------------------------------------
         layer_box = wx.StaticBoxSizer(wx.VERTICAL, self, tr("Layers"))
         box = layer_box.GetStaticBox()
-        # Eine Platine hat bis zu 32 Kupferlagen (RK-092): Ab einigen Lagen
-        # rollt die Liste, damit das Fenster auf den Bildschirm passt.
+        # A board has up to 32 copper layers (RK-092): from a certain number
+        # of layers on the list scrolls, so that the window fits on the
+        # screen.
         many = len(self._layers) > MAX_LAYER_ROWS
         self.layer_panel = wx.ScrolledWindow(box, style=wx.VSCROLL) if many else wx.Panel(box)
         panel = self.layer_panel
@@ -104,11 +105,11 @@ class SettingsDialog(wx.Dialog):
         self.via_cost.SetDigits(1)
         cost_row.Add(self.via_cost, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, gap)
         cost_row.Add(wx.StaticText(box, label=tr("mm of track")), 0, wx.ALIGN_CENTER_VERTICAL)
-        #: Was der eingegebene Wert bewirkt (RK-091).
+        #: What the entered value does (RK-091).
         self.via_hint = wx.StaticText(box, label="")
 
         def other_cost(label: str, tip: str) -> tuple[wx.BoxSizer, wx.SpinCtrlDouble]:
-            """Zeile für die Kosten eines weiteren Via-Typs (RK-022)."""
+            """Row for the cost of a further via type (RK-022)."""
             row = wx.BoxSizer(wx.HORIZONTAL)
             row.Add(wx.StaticText(box, label=label), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, gap)
             spin = wx.SpinCtrlDouble(
@@ -148,7 +149,7 @@ class SettingsDialog(wx.Dialog):
         self.via_cost.Bind(wx.EVT_TEXT, lambda event: self._show_hint())
         self.vias_allowed.Bind(wx.EVT_CHECKBOX, lambda event: self._enable())
 
-        # -- Netzklassen ----------------------------------------------
+        # -- Net classes ----------------------------------------------
         class_box = wx.StaticBoxSizer(wx.VERTICAL, self, tr("Net classes"))
         box = class_box.GetStaticBox()
         grid = wx.FlexGridSizer(cols=7, vgap=self.FromDIP(4), hgap=2 * gap)
@@ -164,11 +165,11 @@ class SettingsDialog(wx.Dialog):
             grid.Add(wx.StaticText(box, label=title))
         self.priority: dict[str, wx.CheckBox] = {}
         self.exclude: dict[str, wx.CheckBox] = {}
-        #: Der Kern strafft die Leiterbahnen der Klasse (RK-056).
+        #: The core pulls the tracks of the class tight (RK-056).
         self.tighten: dict[str, wx.CheckBox] = {}
-        #: Das Kupfer der Klasse weicht beim Schieben nicht (RK-055).
+        #: The copper of the class does not give way when shoving (RK-055).
         self.fixed: dict[str, wx.CheckBox] = {}
-        #: Leiterbahnen auch dort, wo eine Kupferfläche schon verbindet (RK-036).
+        #: Tracks also where a copper zone already connects (RK-036).
         # @relation(RK-036, scope=line)
         self.loops: dict[str, wx.CheckBox] = {}
         self.class_angles: dict[str, wx.Choice] = {}
@@ -242,7 +243,7 @@ class SettingsDialog(wx.Dialog):
         class_box.Add(rip_row, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, gap)
         # @relation(RK-042, scope=range_end)
 
-        # -- Winkel ---------------------------------------------------
+        # -- Angles ---------------------------------------------------
         angle_box = wx.StaticBoxSizer(wx.VERTICAL, self, tr("Angles of the tracks"))
         box = angle_box.GetStaticBox()
         angle_row = wx.BoxSizer(wx.HORIZONTAL)
@@ -251,21 +252,22 @@ class SettingsDialog(wx.Dialog):
         self.angles.Bind(wx.EVT_CHOICE, lambda event: self._show_hint())
         angle_row.Add(self.angles, 0, wx.ALIGN_CENTER_VERTICAL)
         self.angles_hint = wx.StaticText(box, label="")
-        #: Netze mit eigener Wahl. Sie entsteht im Kontextmenü der Signalliste.
+        #: Nets with a choice of their own. It is made in the context menu of
+        #: the signal list.
         self.net_angles = wx.StaticText(box, label="")
         angle_box.Add(angle_row, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
         angle_box.Add(self.angles_hint, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, gap)
         angle_box.Add(self.net_angles, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, gap)
         angle_box.AddSpacer(gap)
 
-        # -- Kupferflächen (RK-033) -------------------------------------
+        # -- Copper zones (RK-033) --------------------------------------
         zone_box = wx.StaticBoxSizer(wx.VERTICAL, self, tr("Tracks through foreign copper zones"))
         box = zone_box.GetStaticBox()
         grid = wx.FlexGridSizer(cols=3, vgap=self.FromDIP(4), hgap=gap)
         for title in (tr("Copper zone"), tr("For foreign nets"), tr("Cost factor")):
             grid.Add(wx.StaticText(box, label=title))
-        #: Je Zeile: Auswahl und Faktor. Schlüssel: ``("", "")`` für die
-        #: Vorgabe, ``("net", Netz)`` und ``("zone", ID)``.
+        #: Per row: choice and factor. Key: ``("", "")`` for the default,
+        #: ``("net", net)`` and ``("zone", ID)``.
         self.zone_rows: dict[tuple[str, str], tuple[wx.Choice, wx.SpinCtrlDouble]] = {}
         rows: list[tuple[tuple[str, str], str, str | None]] = [(("", ""), tr("Default for all zones"), None)]
         for net in sorted({zone.net for zone in self._zones}):
@@ -303,7 +305,7 @@ class SettingsDialog(wx.Dialog):
         zone_box.Add(grid, 0, wx.LEFT | wx.RIGHT | wx.TOP, gap)
         zone_box.Add(self.zone_hint, 0, wx.EXPAND | wx.ALL, gap)
 
-        # -- Eingriffstiefe -------------------------------------------
+        # -- Intervention level ---------------------------------------
         level_box = wx.StaticBoxSizer(wx.VERTICAL, self, tr("Intervention level"))
         box = level_box.GetStaticBox()
         grid = wx.FlexGridSizer(cols=2, vgap=self.FromDIP(4), hgap=gap)
@@ -330,7 +332,7 @@ class SettingsDialog(wx.Dialog):
         level_box.Add(self.level_hint, 0, wx.EXPAND | wx.ALL, gap)
         self.level.Bind(wx.EVT_CHOICE, lambda event: (self._enable(), self._show_hint()))
 
-        # -- Grenzen --------------------------------------------------
+        # -- Limits ---------------------------------------------------
         limit_box = wx.StaticBoxSizer(wx.VERTICAL, self, tr("End of routing"))
         box = limit_box.GetStaticBox()
         grid = wx.FlexGridSizer(cols=2, vgap=self.FromDIP(4), hgap=gap)
@@ -415,12 +417,13 @@ class SettingsDialog(wx.Dialog):
             self.CentreOnParent()
 
     def reset(self) -> None:
-        """Setzt alles auf die Vorgaben, auch was die Platine gerade nicht kennt."""
+        """Sets everything to the defaults, also what the board does not know
+        right now."""
         self._initial = RoutingOptions()
         self.show(self._initial)
 
     def show(self, options: RoutingOptions) -> None:
-        """Zeigt die Einstellungen in den Feldern."""
+        """Shows the settings in the fields."""
         usages = [value for value, _ in USAGES]
         directions = [value for value, _ in DIRECTIONS]
         for name in self._layers:
@@ -451,7 +454,7 @@ class SettingsDialog(wx.Dialog):
                 "net": options.zone_net_costs.get(name),
                 "zone": options.zone_costs.get(name),
             }[kind]
-            # Die Zeile der Vorgabe hat keinen Eintrag "wie ...".
+            # The row of the default has no entry "like ...".
             first = 0 if kind == "" else 1
             if value is None:
                 mode.SetSelection(0)
@@ -482,18 +485,19 @@ class SettingsDialog(wx.Dialog):
         dissolve = routing_options.LEVELS[self.level.GetSelection()][0] == "dissolve"
         self.priority_rip_cost.Enable(dissolve)
         for name in self._classes:
-            # Eine ausgeschlossene Klasse kann keinen Vorrang haben.
+            # An excluded class cannot have priority.
             self.priority[name].Enable(not self.exclude[name].GetValue())
             self.tighten[name].Enable(not self.exclude[name].GetValue())
             self.loops[name].Enable(not self.exclude[name].GetValue())
-            # Ohne Schieben weicht nichts, und Ausgeschlossenes liegt ohnehin fest.
+            # Without shoving nothing gives way, and what is excluded is fixed
+            # anyway.
             self.fixed[name].Enable(shove and not self.exclude[name].GetValue())
         self.shove_depth.Enable(shove)
         for mode, factor in self.zone_rows.values():
             factor.Enable(mode.GetStringSelection() == tr("cost factor"))
 
     def _zone_value(self, key: tuple[str, str]) -> float | str | None:
-        """Die Eingabe einer Zeile: Faktor, Hindernis oder ``None`` für "wie ..."."""
+        """The input of a row: factor, obstacle or ``None`` for "like ..."."""
         mode, factor = self.zone_rows[key]
         chosen = mode.GetStringSelection()
         if chosen == tr("cost factor"):
@@ -528,10 +532,10 @@ class SettingsDialog(wx.Dialog):
         self.Layout()
 
     def options(self) -> RoutingOptions:
-        """Die Eingaben als Einstellungen."""
+        """The inputs as settings."""
         usages = [value for value, _ in USAGES]
         directions = [value for value, _ in DIRECTIONS]
-        # Was die Platine gerade nicht kennt, bleibt, wie es war.
+        # What the board does not know right now stays as it was.
         layers = {name: option for name, option in self._initial.layers.items() if name not in self._layers}
         for name in self._layers:
             option = LayerOption(
@@ -556,7 +560,7 @@ class SettingsDialog(wx.Dialog):
             if index > 0:
                 class_angles[name] = angles[index - 1]
 
-        # Auch Flächen und Netze, die die Platine gerade nicht kennt, bleiben.
+        # Zones and nets that the board does not know right now stay too.
         zone_net_costs = {
             name: value for name, value in self._initial.zone_net_costs.items() if ("net", name) not in self.zone_rows
         }

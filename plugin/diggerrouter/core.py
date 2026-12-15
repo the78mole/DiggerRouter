@@ -1,8 +1,8 @@
-"""Findet und startet den Routing-Kern für die laufende Plattform.
+"""Finds and starts the routing core for the running platform.
 
-Der Kern ist ein eigenständiges Programm in Rust. Das PCM-Paket enthält ihn für
-jede unterstützte Plattform unter ``bin/<plattform>/``. Das Plugin wählt beim
-Start das passende Programm aus.
+The core is a standalone program in Rust. The PCM package contains it for every
+supported platform under ``bin/<platform>/``. At start the plugin picks the
+matching program.
 
 @relation(ARCH-003, ARCH-014, scope=file)
 """
@@ -21,13 +21,14 @@ from typing import Callable
 
 from .i18n import tr
 
-#: Version des Protokolls, muss zu ``SCHEMA`` im Kern passen.
+#: Version of the protocol, must match ``SCHEMA`` in the core.
 SCHEMA = 1
 
-#: Verzeichnis mit den Programmen des Kerns, je Plattform ein Unterverzeichnis.
+#: Directory with the programs of the core, one subdirectory per platform.
 BIN_DIR = Path(__file__).resolve().parent.parent / "bin"
 
-#: Umgebungsvariable, mit der Entwickler einen selbst gebauten Kern vorgeben.
+#: Environment variable with which developers name a core they built
+#: themselves.
 ENV_OVERRIDE = "DIGGERROUTER_CORE"
 
 _ARCH_ALIASES = {
@@ -40,11 +41,11 @@ _ARCH_ALIASES = {
 
 
 class CoreNotFoundError(RuntimeError):
-    """Für die laufende Plattform liegt kein Routing-Kern im Paket."""
+    """The package has no routing core for the running platform."""
 
 
 def platform_tag(system: str | None = None, machine: str | None = None) -> str:
-    """Name des Unterverzeichnisses in ``bin/`` für eine Plattform (ARCH-015).
+    """Name of the subdirectory in ``bin/`` for a platform (ARCH-015).
 
     @relation(ARCH-015, scope=function)
     """
@@ -52,10 +53,10 @@ def platform_tag(system: str | None = None, machine: str | None = None) -> str:
     machine = (machine or platform.machine()).lower()
     arch = _ARCH_ALIASES.get(machine, machine)
     if system.startswith("darwin") or system == "macos":
-        # Ein Programm für Intel und Apple Silicon zugleich.
+        # One program for Intel and Apple Silicon at once.
         return "macos-universal"
     if system.startswith("win"):
-        # Windows auf ARM führt das x86_64-Programm über die Emulation aus.
+        # Windows on ARM runs the x86_64 program through emulation.
         return "windows-x86_64"
     if system.startswith("linux"):
         return f"linux-{arch}"
@@ -68,7 +69,7 @@ def executable_name(system: str | None = None) -> str:
 
 
 def find_core(bin_dir: Path | None = None) -> Path:
-    """Pfad zum Routing-Kern für die laufende Plattform (ARCH-015).
+    """Path to the routing core for the running platform (ARCH-015).
 
     @relation(ARCH-015, scope=function)
     """
@@ -104,7 +105,8 @@ def find_core(bin_dir: Path | None = None) -> Path:
 
 
 def _ensure_executable(path: Path) -> None:
-    """Setzt das Ausführungsrecht. Der Plugin-Manager von KiCad entpackt ohne."""
+    """Sets the execute permission. The plugin manager of KiCad unpacks
+    without it."""
     if os.name == "nt":
         return
     mode = path.stat().st_mode
@@ -114,18 +116,18 @@ def _ensure_executable(path: Path) -> None:
 
 
 def _popen_kwargs() -> dict:
-    """Startet den Kern, ohne dass der Nutzer ein Fenster sieht (ARCH-005).
+    """Starts the core without the user seeing a window (ARCH-005).
 
     @relation(ARCH-005, scope=function)
     """
     if os.name == "nt":
-        # Kein Konsolenfenster aufblitzen lassen.
+        # Do not let a console window flash up.
         return {"creationflags": subprocess.CREATE_NO_WINDOW}
     return {}
 
 
 def core_version(path: Path | None = None, timeout: float = 10.0) -> dict:
-    """Fragt den Kern nach seiner Version."""
+    """Asks the core for its version."""
     path = path or find_core()
     result = subprocess.run(
         [str(path), "--version"],
@@ -139,7 +141,7 @@ def core_version(path: Path | None = None, timeout: float = 10.0) -> dict:
 
 
 class CoreError(RuntimeError):
-    """Der Kern hat eine Anfrage abgelehnt oder ist abgestürzt."""
+    """The core rejected a request or crashed."""
 
     def __init__(self, code: str, message: str):
         super().__init__(f"{message} ({code})")
@@ -154,10 +156,10 @@ def run_core(
     path: Path | None = None,
     timeout: float | None = 120.0,
 ) -> dict:
-    """Schickt eine Anfrage an den Kern und gibt das Ergebnis zurück.
+    """Sends a request to the core and returns the result.
 
-    Das Protokoll steht in ``core/src/protocol.rs``: eine Anfrage als JSON auf
-    der Standardeingabe, eine Antwort als JSON auf der Standardausgabe.
+    The protocol is described in ``core/src/protocol.rs``: a request as JSON
+    on standard input, an answer as JSON on standard output.
     """
     path = path or find_core()
     request = {"schema": SCHEMA, "command": command, **(payload or {})}
@@ -172,7 +174,7 @@ def run_core(
     )
     response = None
     for line in result.stdout.splitlines():
-        # Meldungen zum Stand vor der Antwort überspringen.
+        # Skip messages about the state before the answer.
         try:
             message = json.loads(line)
         except json.JSONDecodeError:
@@ -189,32 +191,32 @@ def run_core(
 
 
 def board_status(board: dict, *, detail: bool = False, **kwargs) -> list[dict]:
-    """Routing-Stand je Netz für eine Platine aus ``kicad_board.read_board``.
+    """Routing state per net for a board from ``kicad_board.read_board``.
 
-    Mit ``detail`` nennt der Kern für unfertige Netze unter ``islands`` die
-    Gruppen verbundener Endpunkte als IDs der Pads.
+    With ``detail`` the core names, for unfinished nets under ``islands``, the
+    groups of connected endpoints as IDs of the pads.
 
     @relation(RTE-013, scope=function)
     """
     return run_core("status", {"board": board, "detail": detail}, **kwargs)["nets"]
 
 
-#: Ab diesem Stand des Ablaufs (``protocol`` in ``--version``) liest der Kern
-#: nach der Anfrage Kommandos, statt auf das Ende der Eingabe zu warten (2),
-#: kennt die Wahl der Winkel (3), die Kosten fremder Kupferflächen (4), die
-#: Nachoptimierung (5) die Eingriffstiefe (6) und die Stufe "auflösen" (7). Ein älterer Kern
-#: würde sie übergehen. Ab 12 nennt ``status`` die Endpunkte und die Länge je Lage,
-#: ab 13 kennt der Kern die Breite der Leiterbahn je Netzklasse und Lage,
-#: ab 14 die Höhe der Vias in der Leitungslänge und liegen bleibende Netze.
+#: From this level of the sequence on (``protocol`` in ``--version``) the core reads
+#: commands after the request instead of waiting for the end of the input (2), knows the
+#: choice of angles (3), the cost of foreign copper zones (4), the post-optimisation (5),
+#: the intervention level (6) and the level "rip up" (7). An older core would ignore them.
+#: From 12 on ``status`` names the endpoints and the length per layer, from 13 on the core
+#: knows the track width per net class and layer, from 14 on the height of vias in the track
+#: length and nets that stay in place.
 STREAM_PROTOCOL = 14
 
 _stream_checked: set[str] = set()
 
 
 def _require_stream(path: Path) -> None:
-    """Lehnt einen Kern ab, der älter ist als das Plugin (ARCH-016).
+    """Rejects a core that is older than the plugin (ARCH-016).
 
-    Ein älterer Kern wartete auf das Ende der Eingabe und antwortete nie.
+    An older core would wait for the end of the input and never answer.
 
     @relation(ARCH-016, scope=function)
     """
@@ -237,7 +239,7 @@ def _require_stream(path: Path) -> None:
     _stream_checked.add(key)
 
 
-#: Zeitlimit eines Routens in Millisekunden, bis es eine Einstellung dafür gibt.
+#: Time limit of a routing run in milliseconds, until there is a setting for it.
 TIME_LIMIT_MS = 600_000
 
 
@@ -249,12 +251,12 @@ def run_core_stream(
     cancel: threading.Event | None = None,
     path: Path | None = None,
 ) -> dict:
-    """Wie ``run_core``, für lange Anfragen.
+    """Like ``run_core``, for long requests.
 
-    Der Kern meldet vor der Antwort seinen Stand, je Meldung eine Zeile mit
-    dem Feld ``event``. ``on_event`` erhält diese Meldungen. Ist ``cancel``
-    gesetzt, bekommt der Kern die Zeile ``cancel`` und antwortet mit dem
-    Stand, den er erreicht hat (RTE-041).
+    Before the answer the core reports its state, one line with the field
+    ``event`` per message. ``on_event`` receives these messages. Once
+    ``cancel`` is set, the core gets the line ``cancel`` and answers with the
+    state it has reached (RTE-041).
 
     @relation(RTE-041, scope=function)
     """
@@ -283,7 +285,7 @@ def run_core_stream(
                     process.stdin.write("cancel\n")
                     process.stdin.flush()
                 except (OSError, ValueError):
-                    pass  # Der Kern ist schon fertig.
+                    pass  # The core has already finished.
                 return
 
     threads = [threading.Thread(target=read_errors, daemon=True)]
@@ -291,11 +293,11 @@ def run_core_stream(
     try:
         threads[0].start()
         try:
-            # Der Kern liest die ganze Anfrage, bevor er etwas schreibt.
+            # The core reads the whole request before it writes anything.
             process.stdin.write(json.dumps(request, separators=(",", ":")) + "\n")
             process.stdin.flush()
         except OSError:
-            pass  # Der Kern ist abgestürzt, die Ursache steht in seiner Fehlerausgabe.
+            pass  # The core crashed, the cause is in its error output.
         if cancel is not None:
             threads.append(threading.Thread(target=watch_cancel, daemon=True))
             threads[-1].start()
@@ -318,7 +320,7 @@ def run_core_stream(
         except OSError:
             pass
         if process.poll() is None and response is None:
-            # Ein Fehler im Aufrufer: Der Kern soll nicht weiterrechnen.
+            # An error in the caller: the core shall not keep computing.
             process.kill()
         process.wait()
         threads[0].join()
@@ -343,15 +345,15 @@ def route(
     timeout: float | None = None,
     **kwargs,
 ) -> dict:
-    """Routet die Netze. Die Reihenfolge legt der Kern fest.
+    """Routes the nets. The core determines the order.
 
-    ``timeout`` in Sekunden setzt das Zeitlimit des Laufs. Der Kern endet
-    dann mit dem Stand, den er erreicht hat.
+    ``timeout`` in seconds sets the time limit of the run. The core then ends
+    with the state it has reached.
 
-    Das Ergebnis nennt die neuen ``tracks`` und ``vias``, je Netz unter
-    ``nets``, ob es vollständig ist und welche Verbindungen offen bleiben,
-    und unter ``end``, warum der Lauf geendet hat. ``on_progress`` erhält
-    vor jedem Netz den Stand, ``cancel`` bricht den Lauf ab.
+    The result names the new ``tracks`` and ``vias``, per net under ``nets``
+    whether it is complete and which connections stay open, and under ``end``
+    why the run ended. ``on_progress`` receives the state before every net,
+    ``cancel`` cancels the run.
 
     @relation(RTE-001, RTE-041, scope=function)
     """

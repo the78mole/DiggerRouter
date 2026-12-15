@@ -1,8 +1,8 @@
-"""Aktion "Signalliste": öffnet das Fenster mit allen Netzen der Platine.
+"""Action "Signal list": opens the window with all nets of the board.
 
-Das Fenster läuft als eigener Prozess neben KiCad und bleibt offen, bis der
-Nutzer es schließt oder KiCad beendet wird. Ein zweiter Klick auf den Knopf
-holt das offene Fenster nach vorn, statt ein zweites zu öffnen.
+The window runs as a process of its own next to KiCad and stays open until the
+user closes it or KiCad ends. A second click on the button brings the open
+window to the front instead of opening a second one.
 
 @relation(PCB-003, SIG-002, SIG-007, ARCH-005, scope=file)
 """
@@ -23,7 +23,7 @@ AUTHKEY = b"diggerrouter-signals"
 
 
 def instance_address() -> str:
-    """Adresse des offenen Fensters, je laufendem KiCad und Nutzer eine."""
+    """Address of the open window, one per running KiCad and user."""
     socket = os.environ.get("KICAD_API_SOCKET", "")
     suffix = f"{zlib.crc32(socket.encode('utf-8')):08x}"
     if sys.platform == "win32":
@@ -33,7 +33,7 @@ def instance_address() -> str:
 
 
 def raise_running(address: str) -> bool:
-    """Holt ein schon offenes Fenster nach vorn. Falsch, wenn keines antwortet."""
+    """Brings an already open window to the front. False if none answers."""
     try:
         with Client(address, authkey=AUTHKEY) as connection:
             connection.send("raise")
@@ -45,7 +45,7 @@ def raise_running(address: str) -> bool:
 def listen(address: str) -> Listener | None:
     if sys.platform != "win32":
         try:
-            os.unlink(address)  # Rest eines Fensters, das nicht mehr antwortet.
+            os.unlink(address)  # Leftover of a window that no longer answers.
         except OSError:
             pass
     try:
@@ -55,7 +55,7 @@ def listen(address: str) -> Listener | None:
 
 
 def serve(listener: Listener, on_raise) -> None:
-    """Wartet im Hintergrund auf weitere Starts der Aktion."""
+    """Waits in the background for further starts of the action."""
 
     def loop() -> None:
         while True:
@@ -66,15 +66,16 @@ def serve(listener: Listener, on_raise) -> None:
             except EOFError:
                 continue
             except OSError:
-                return  # geschlossen
-            except Exception:  # noqa: BLE001 - falsche Gegenstelle, weiter warten
+                return  # closed
+            except Exception:  # noqa: BLE001 - wrong peer, keep waiting
                 continue
 
     threading.Thread(target=loop, name="diggerrouter-instance", daemon=True).start()
 
 
 def main() -> int:
-    """Öffnet das Fenster oder holt das offene nach vorn (SIG-007, ARCH-018).
+    """Opens the window or brings the open one to the front (SIG-007,
+    ARCH-018).
 
     @relation(SIG-007, ARCH-018, scope=function)
     """
@@ -95,7 +96,7 @@ def main() -> int:
         return 0
     listener = listen(address)
     if listener is None and raise_running(address):
-        # Ein gleichzeitiger zweiter Start war schneller.
+        # A simultaneous second start was faster.
         return 0
 
     import wx

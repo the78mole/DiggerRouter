@@ -1,18 +1,18 @@
-//! Routing-Kern von DiggerRouter.
+//! Routing core of DiggerRouter.
 //!
-//! Das Python-Plugin liest die Platine über die IPC-API von KiCad, übergibt
-//! sie als JSON an diesen Kern und bekommt das Ergebnis als JSON zurück
-//! (siehe [`protocol`]). Der Kern kennt KiCad nicht.
+//! The Python plugin reads the board through the IPC API of KiCad, passes it
+//! to this core as JSON and gets the result back as JSON (see [`protocol`]).
+//! The core does not know KiCad.
 //!
-//! Aufbau:
-//! - [`geom`]: exakte Ganzzahl-Geometrie in Nanometern,
-//! - [`model`]: Datenmodell der Platine, wie es das Plugin liefert,
-//! - [`connectivity`]: welches Kupfer eines Netzes zusammenhängt,
-//! - [`planes`]: Kupferflächen, die neues Kupfer zerteilen kann,
-//! - [`status`]: Routing-Stand je Netz,
-//! - [`route`]: Wegsuche ohne Raster für neue Leiterbahnen und Vias,
-//! - [`violations`]: Regelverletzungen, die die Platine schon enthält,
-//! - [`protocol`]: Anfragen und Antworten zwischen Plugin und Kern.
+//! Structure:
+//! - [`geom`]: exact integer geometry in nanometres,
+//! - [`model`]: data model of the board as the plugin delivers it,
+//! - [`connectivity`]: which copper of a net is connected,
+//! - [`planes`]: copper zones that new copper can split,
+//! - [`status`]: routing state per net,
+//! - [`route`]: gridless path search for new tracks and vias,
+//! - [`violations`]: rule violations that the board already contains,
+//! - [`protocol`]: requests and answers between plugin and core.
 //!
 //! @relation(ARCH-003, ARCH-014, scope=file)
 
@@ -25,5 +25,5 @@ pub mod route;
 pub mod status;
 pub mod violations;
 
-/// Version des Kerns, beim Bauen festgelegt (siehe `build.rs`).
+/// Version of the core, fixed at build time (see `build.rs`).
 pub const VERSION: &str = env!("DIGGER_CORE_VERSION");

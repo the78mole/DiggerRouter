@@ -1,8 +1,9 @@
-"""Farben aus dem Farbschema, das im PCB-Editor von KiCad eingestellt ist (SIG-017).
+"""Colours from the colour theme that is set in the PCB editor of KiCad (SIG-017).
 
-Die IPC-API liefert das Farbschema nicht. Das Plugin liest es deshalb aus den
-Einstellungen von KiCad: ``pcbnew.json`` nennt das Schema, ``colors/<name>.json``
-enthält die Farben. Fehlt etwas, gelten die Farben des Standardschemas.
+The IPC API does not deliver the colour theme. The plugin therefore reads it from
+the settings of KiCad: ``pcbnew.json`` names the theme, ``colors/<name>.json``
+contains the colours. If something is missing, the colours of the default theme
+apply.
 
 @relation(SIG-017, scope=file)
 """
@@ -14,12 +15,12 @@ import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-Color = tuple  # (rot, grün, blau), je 0 bis 255
+Color = tuple  # (red, green, blue), 0 to 255 each
 
 
 @dataclass(frozen=True)
 class Theme:
-    """Die Farben, die die Signalliste braucht. Vorgabe: Standardschema von KiCad."""
+    """The colours the signal list needs. Default: default theme of KiCad."""
 
     background: Color = (0, 16, 35)
     copper_front: Color = (200, 52, 52)
@@ -32,7 +33,7 @@ _RGB = re.compile(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)")
 
 
 def parse_color(text: object) -> Color | None:
-    """Liest ``rgb(200, 52, 52)`` oder ``rgba(0, 248, 255, 0.35)``."""
+    """Reads ``rgb(200, 52, 52)`` or ``rgba(0, 248, 255, 0.35)``."""
     match = _RGB.match(text) if isinstance(text, str) else None
     if not match:
         return None
@@ -57,15 +58,15 @@ def _lookup(data: dict, *keys: str) -> object:
 
 
 def contrast_text(background: Color) -> Color:
-    """Schwarz oder Weiß, je nachdem, was auf der Farbe besser lesbar ist."""
+    """Black or white, depending on which is easier to read on the colour."""
     red, green, blue = background
     return (0, 0, 0) if 0.299 * red + 0.587 * green + 0.114 * blue > 150 else (255, 255, 255)
 
 
 def load_theme(config_dir: Path | str | None) -> Theme:
-    """Liest das Farbschema aus dem Einstellungsverzeichnis von KiCad.
+    """Reads the colour theme from the settings directory of KiCad.
 
-    ``config_dir`` ist das Verzeichnis der KiCad-Version, zum Beispiel
+    ``config_dir`` is the directory of the KiCad version, for example
     ``~/.config/kicad/10.0``.
     """
     theme = Theme()
@@ -87,9 +88,9 @@ def load_theme(config_dir: Path | str | None) -> Theme:
 
 
 def config_dir_from_settings_path(settings_path: str | None) -> Path | None:
-    """Das Einstellungsverzeichnis von KiCad aus dem Pfad für Plugin-Einstellungen.
+    """The settings directory of KiCad from the path for plugin settings.
 
-    KiCad nennt ``<Einstellungen>/plugins/<Kennung>``.
+    KiCad names ``<settings>/plugins/<identifier>``.
     """
     if not settings_path:
         return None

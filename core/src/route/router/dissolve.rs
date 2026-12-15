@@ -1,5 +1,4 @@
-//! Stufe "auflösen": Kupfer anderer Netze wird herausgenommen und neu
-//! geroutet.
+//! Level "rip up": copper of other nets is taken out and rerouted.
 //!
 //! @relation(RTE-032, scope=file)
 
@@ -11,12 +10,12 @@ use crate::route::options::Level;
 use crate::route::world::{rip_cost, Ghost};
 
 impl Router<'_> {
-    /// Stufe "auflösen" (RTE-032): Findet die Gruppe auch mit Schieben
-    /// keinen Weg, nimmt der Kern das Kupfer anderer Netze heraus, das im
-    /// Weg ist, und legt die Verbindung. Die betroffenen Netze routet er in
-    /// den folgenden Durchgängen neu (RTE-034). Ein Stück zu entfernen
-    /// kostet von Durchgang zu Durchgang mehr (RK-052): Anfangs findet sich
-    /// schnell eine grobe Lösung, später bleibt Fertiges eher liegen.
+    /// Level "rip up" (RTE-032): if the group finds no path even with
+    /// shoving, the core takes out the copper of other nets that is in the
+    /// way and lays the connection. It reroutes the affected nets in the
+    /// following passes (RTE-034). Removing a piece costs more from pass to
+    /// pass (RK-052): at first a rough solution is found quickly, later what
+    /// is finished rather stays in place.
     ///
     /// @relation(RTE-031, RTE-032, RTE-034, RK-052, RK-053, scope=function)
     pub(in crate::route) fn dissolve(&mut self, job: &mut Job, source: usize) -> bool {
@@ -37,8 +36,8 @@ impl Router<'_> {
                 .saturating_mul(self.result.passes.max(1) as u64)
                 .min(MAX_VIA_COST),
         };
-        // Ein Netz mit Längenvorgabe bleibt liegen (RTE-031): Neu geroutet
-        // hätte es eine andere Länge, und die prüft hier niemand.
+        // A net with a length constraint stays in place (RTE-031): rerouted
+        // it would have another length, and nobody checks that here.
         let spared = self.world.busy.len();
         let limited: Vec<u32> = self
             .board
@@ -51,9 +50,9 @@ impl Router<'_> {
         self.world.busy.extend(limited);
         self.world.busy.push(job.params.net);
         let mut found = self.ghost_path(job, source, ghost);
-        // Träfe der Weg ein Netz mit Vorrang, sucht der Kern einen, der
-        // diese Netze liegen lässt (RK-042): Die erste Suche ohne Via
-        // kennt den Umweg über eine andere Lage nicht.
+        // If the path hit a net with priority, the core searches one that
+        // leaves these nets in place (RK-042): the first search without a via
+        // does not know the detour over another layer.
         let dear = |router: &Router, hit: &[u32]| {
             hit.iter().any(|&unit| {
                 router
@@ -66,8 +65,8 @@ impl Router<'_> {
             let mark = self.world.busy.len();
             let spared: Vec<u32> = self.world.priority.iter().copied().collect();
             self.world.busy.extend(spared);
-            // Der Umweg gilt nur, solange er nicht mehr kostet als der Weg
-            // durch das Netz mit Vorrang samt dessen Aufschlag.
+            // The detour counts only as long as it does not cost more than
+            // the path through the net with priority including its surcharge.
             let total = |router: &Router, path: &[(Pt, usize)], hit: &[u32]| {
                 let rip = hit
                     .iter()
@@ -109,8 +108,8 @@ impl Router<'_> {
             self.dissolved.insert(net);
             let count = self.ripped.entry((own, net)).or_insert(0);
             *count += 1;
-            // Lösen sich zwei Netze wiederholt gegenseitig auf, darf das
-            // andere dieses nicht mehr auflösen (RK-053).
+            // If two nets rip each other up repeatedly, the other one may no
+            // longer rip up this one (RK-053).
             if *count >= 2 && self.ripped.contains_key(&(net, own)) {
                 self.world.banned.insert((net, own));
             }

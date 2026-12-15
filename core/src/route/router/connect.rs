@@ -1,4 +1,4 @@
-//! Sucht den Weg für eine Verbindung, zieht ihn nach und verlegt ihn.
+//! Searches the path for a connection, smooths it and lays it.
 //!
 //! @relation(RK-001, RK-003, scope=file)
 
@@ -13,30 +13,31 @@ use crate::route::search::{direction, Anchor, Area, Outcome, Search, ANY};
 use crate::route::world::{Costly, Kind, Obstacle, Origin};
 use crate::route::{BEND_45, BEND_90, MAX_TRIES, NO_DIR, VIA_COST};
 
-/// Jedes wievielte Stück einer neuen schrägen Leiterbahn der Suche Linien gibt.
+/// Every how many-th piece of a new slanted track gives lines to the search.
 const LINE_EVERY: usize = 7;
 
-/// Höchstzahl untersuchter Knoten je Suche im Fenster und auf der Platine.
+/// Maximum number of examined nodes per search in the window and on the
+/// board.
 const BUDGET_WINDOW: usize = 250_000;
 const BUDGET_BOARD: usize = 1_000_000;
 
-/// So weit um ein Hindernis bilden seine Linien Knoten der Suche.
+/// This far around an obstacle its lines form nodes of the search.
 const LOCAL: i64 = 2_000_000;
 
-/// Ein Abschnitt eines Wegs auf einer Lage, von `begin` bis `end`.
+/// A section of a path on one layer, from `begin` to `end`.
 struct Stretch {
     layer: usize,
     begin: usize,
     end: usize,
-    /// Das erste Stück gehört zu einem Anschlusspunkt mit fester
-    /// Austrittsrichtung und bleibt, wie es ist (RK-010).
+    /// The first piece belongs to an anchor point with a fixed exit direction
+    /// and stays as it is (RK-010).
     keep_first: bool,
-    /// Dasselbe für das letzte Stück.
+    /// The same for the last piece.
     keep_last: bool,
 }
 
-/// Zerlegt den Weg in seine Abschnitte je Lage. Beim Nachziehen behält ein
-/// Anschlusspunkt mit fester Austrittsrichtung sein erstes Stück (RK-010).
+/// Splits the path into its sections per layer. When smoothing, an anchor
+/// point with a fixed exit direction keeps its first piece (RK-010).
 ///
 /// @relation(RK-010, scope=function)
 fn stretches(path: &[(Pt, usize)], sources: &[Anchor], goals: &[Anchor]) -> Vec<Stretch> {
@@ -103,10 +104,10 @@ impl Router<'_> {
         });
         let near = with(source_box, &goals);
         let extent = (near.max.x - near.min.x).max(near.max.y - near.min.y);
-        // Beim Schieben weicht Kupfer in der Nähe aus: Die Suche durch
-        // verschiebbares Kupfer und die der verdrängten Netze bleiben in
-        // einem Fenster, das für den Bogen um ein Hindernis reicht. Sonst
-        // kostete jeder Versuch die ganze Platine.
+        // When shoving, copper nearby gives way: the search through movable
+        // copper and that of the displaced nets stay in a window that is
+        // large enough for the arc around an obstacle. Otherwise every
+        // attempt would cost the whole board.
         let nearby = self.world.ghost.is_some() || self.depth > 0;
         let margin = if nearby {
             extent.max(6_000_000)
@@ -114,9 +115,9 @@ impl Router<'_> {
             (extent / 3).max(3_000_000)
         };
         let window = near.expanded(margin);
-        // Sind Vias teurer als üblich, lohnt ein weiterer Umweg ohne Via.
-        // Die Suche mit Via sieht deshalb entsprechend weiter (RK-022).
-        // Es zählt der billigste Typ, den dieses Netz setzen darf.
+        // If vias are more expensive than usual, a further detour without a
+        // via pays off. The search with a via therefore looks correspondingly
+        // further (RK-022). The cheapest type that this net may place counts.
         let cheapest = (0..3)
             .filter(|&kind| params.via_types[kind].is_some())
             .map(|kind| self.tune.via_costs[kind])
@@ -131,22 +132,22 @@ impl Router<'_> {
             .expanded(1_000_000);
 
         let source_layers = sources.iter().fold(0, |mask, s| mask | s.layers);
-        // Liegt eine Fläche des Netzes auf einer anderen Lage, ist das Via
-        // zu ihr oft der kürzere Weg als die Leiterbahn zum nächsten Pad
-        // (RK-032). Dann entscheidet die Suche mit Via über die Kosten.
+        // If a zone of the net lies on another layer, the via to it is often
+        // the shorter path than the track to the next pad (RK-032). Then the
+        // search with a via decides on the cost.
         let plane = areas.iter().any(|a| source_layers & 1 << a.layer == 0);
         let same_layer = !plane
             && (goals.iter().any(|g| source_layers & g.layers != 0)
                 || areas.iter().any(|a| source_layers & 1 << a.layer != 0));
         let multilayer = self.world.layer_count > 1 && self.vias;
-        // Erst ohne Via (RK-012), dann mit, zuletzt auf der ganzen Platine.
-        // Der letzte Versuch nimmt alle Anschlusspunkte, nicht nur die nächsten.
-        // Nach einem Fehlschlag nur noch die ganze Platine, gründlicher als
-        // zuvor (RK-050): Die Versuche im Fenster sind schon gescheitert.
+        // First without a via (RK-012), then with one, last on the whole board.
+        // The last attempt takes all anchor points, not only the nearest. After
+        // a failure only the whole board, more thoroughly than before (RK-050):
+        // the attempts in the window have already failed.
         let level = parts[source].tries.min(MAX_TRIES - 1);
         let mut attempts = Vec::new();
         if let Some((_, vias)) = self.ceiling {
-            // Die Obergrenze hält die Suche klein: ein Versuch genügt.
+            // The upper limit keeps the search small: one attempt suffices.
             attempts.push((
                 &self.tune,
                 board_window,
@@ -186,9 +187,9 @@ impl Router<'_> {
             } else {
                 (sources.as_slice(), goals.as_slice())
             };
-            // Ein Ziel, das nur auf gesperrten Lagen liegt, erreicht allein
-            // ein Via genau an seiner Stelle. Geht das nicht, würde die
-            // Suche die ganze Platine vergeblich absuchen.
+            // A target that lies only on blocked layers is reached solely by
+            // a via exactly at its place. If that does not work, the search
+            // would scan the whole board in vain.
             let open = tune.open();
             let to: Vec<Anchor> = to
                 .iter()
@@ -243,7 +244,7 @@ impl Router<'_> {
                     } else if params.tighten {
                         path = self.tighten(tune, params, path, all_sources, &all_goals);
                     }
-                    let (end, layer) = *path.last().expect("ein Weg hat ein Ende");
+                    let (end, layer) = *path.last().expect("a path has an end");
                     let other = |i: &usize| *i != source;
                     let reached = (0..parts.len())
                         .filter(other)
@@ -262,7 +263,7 @@ impl Router<'_> {
                                     .any(|a| a.layer == layer && a.holds(end, r))
                             })
                         })
-                        .expect("das Ziel gehört zu einer Gruppe");
+                        .expect("the target belongs to a group");
                     return Ok((path, reached));
                 }
                 Outcome::Limit => stuck = Stuck::Limit,
@@ -276,13 +277,12 @@ impl Router<'_> {
         Err(stuck)
     }
 
-    /// Zieht den Weg gerade (RK-002, beliebige Winkel): Zwischen zwei
-    /// Punkten derselben Lage fällt weg, was eine freie gerade Strecke
-    /// überbrückt.
+    /// Straightens the path (RK-002, any angle): between two points of the
+    /// same layer what a free straight segment bridges is dropped.
     ///
-    /// Ein Anschlusspunkt mit fester Austrittsrichtung behält sein erstes
-    /// Stück (RK-010). Auf einer Lage mit Vorzugsrichtung bleibt der Weg,
-    /// wie die Suche ihn gefunden hat: Dort hat die Richtung Vorrang.
+    /// An anchor point with a fixed exit direction keeps its first piece
+    /// (RK-010). On a layer with a preferred direction the path stays as the
+    /// search found it: there the direction has priority.
     ///
     /// @relation(RK-002, RK-010, scope=function)
     fn straighten(
@@ -301,7 +301,7 @@ impl Router<'_> {
             } = stretch;
             let rates = tune.rate[layer];
             let directed = rates[0] != rates[2];
-            // Erster und letzter Punkt, zwischen denen gekürzt werden darf.
+            // First and last point between which shortening is allowed.
             let lo = begin + usize::from(stretch.keep_first);
             let hi = end - usize::from(stretch.keep_last);
             if directed || lo >= hi {
@@ -313,7 +313,7 @@ impl Router<'_> {
                     self.world
                         .zone_extra(&costly, params.half(layer), layer, a, b, steps as u64)
                 };
-                // Aufschlag des gefundenen Wegs bis zu jedem Punkt.
+                // Surcharge of the found path up to every point.
                 let mut paid = vec![0u64; path.len()];
                 if !costly.is_empty() {
                     for i in lo + 1..=hi {
@@ -326,8 +326,8 @@ impl Router<'_> {
                         .rev()
                         .find(|&j| {
                             let (a, b) = (path[at].0, path[j].0);
-                            // Die Abkürzung darf nicht tiefer durch eine
-                            // fremde Fläche führen als der gefundene Weg.
+                            // The shortcut must not lead deeper through a
+                            // foreign zone than the found path.
                             let dearer = || extra(a, b) > paid[j] - paid[at];
                             !self.world.segment_blocked(&params, layer, a, b)
                                 && (costly.is_empty() || !dearer())
@@ -342,14 +342,14 @@ impl Router<'_> {
         out
     }
 
-    /// Strafft den Weg (RK-056): Zwischen zwei Punkten derselben Lage
-    /// ersetzt eine Gerade oder ein einzelner Knick das Stück dazwischen,
-    /// wenn das frei ist und nach den Kosten der Suche weniger kostet.
+    /// Pulls the path tight (RK-056): between two points of the same layer a
+    /// straight line or a single bend replaces the piece in between if that
+    /// is free and costs less by the costs of the search.
     ///
-    /// Die Suche kennt Knoten nur nahe an Hindernissen. Ein Weg kann
-    /// deshalb Knicke und Umwege haben, die im freien Feld niemand braucht.
-    /// Wie beim Geradeziehen behält ein Anschlusspunkt mit fester
-    /// Austrittsrichtung sein erstes Stück (RK-010).
+    /// The search knows nodes only close to obstacles. A path can therefore
+    /// have bends and detours that nobody needs in the open field. As with
+    /// straightening, an anchor point with a fixed exit direction keeps its
+    /// first piece (RK-010).
     ///
     /// @relation(RK-056, RK-010, scope=function)
     fn tighten(
@@ -371,8 +371,8 @@ impl Router<'_> {
             let hi = len - 1 - usize::from(stretch.keep_last);
             let mut run: Vec<Pt> = path[begin..=end].iter().map(|&(at, _)| at).collect();
             if lo < hi {
-                // Kosten einer Strecke wie in der Suche, `None` für eine,
-                // die die Suche nicht ginge.
+                // Cost of a segment as in the search, `None` for one that the
+                // search would not take.
                 let piece = |a: Pt, b: Pt| -> Option<(u8, u64)> {
                     let k = direction(a, b);
                     if k == NO_DIR || !octilinear(a, b) {
@@ -398,7 +398,7 @@ impl Router<'_> {
                         _ => None,
                     }
                 };
-                // Kosten des Stücks samt der Knicke zu seinen Nachbarn.
+                // Cost of the piece including the bends to its neighbours.
                 let chain = |before: Option<u8>, points: &[Pt], after: Option<u8>| {
                     let mut dir = before;
                     let mut sum = 0;
@@ -419,7 +419,7 @@ impl Router<'_> {
                         .all(|w| !self.world.track_blocked(&params, layer, w[0], w[1]))
                 };
                 let neighbour = |a: Pt, b: Pt| Some(direction(a, b)).filter(|&k| k != NO_DIR);
-                // Ein paar Runden reichen: Jede Runde kürzt nur.
+                // A few rounds suffice: every round only shortens.
                 for _ in 0..4 {
                     let mut changed = false;
                     let mut i = lo;
@@ -466,8 +466,8 @@ impl Router<'_> {
         out
     }
 
-    /// Trägt den Weg als Leiterbahnen und Vias ein. Liefert die neuen
-    /// Anschlusspunkte und die Zahl der Leiterbahnen und Vias.
+    /// Enters the path as tracks and vias. Returns the new anchor points and
+    /// the number of tracks and vias.
     pub(in crate::route) fn lay(
         &mut self,
         name: &str,
@@ -500,7 +500,7 @@ impl Router<'_> {
             if la != lb {
                 finished.extend(run.take());
                 vias += 1;
-                // Derselbe Typ, den die Suche an dieser Stelle gewählt hat.
+                // The same type that the search has chosen at this place.
                 let through = ViaSpec {
                     kind: ViaKind::Through,
                     diameter: params.via_diameter,
@@ -546,7 +546,7 @@ impl Router<'_> {
                 });
                 continue;
             }
-            // Nur Stücke derselben Geraden und Richtung verschmelzen.
+            // Only pieces of the same straight line and direction merge.
             let straight = |start: Pt, end: Pt| {
                 let (ux, uy) = ((end.x - start.x) as i128, (end.y - start.y) as i128);
                 let (vx, vy) = ((b.x - a.x) as i128, (b.y - a.y) as i128);
@@ -575,8 +575,8 @@ impl Router<'_> {
             });
             let mut octs = Vec::new();
             capsules(start, end, params.half(layer), &mut octs);
-            // Von den Stücken einer schrägen Leiterbahn bildet nur etwa
-            // jedes Millimeter eines Linien, und die beiden Enden.
+            // Of the pieces of a slanted track only about one per millimetre
+            // forms lines, and the two ends.
             let last = octs.len() - 1;
             for (i, oct) in octs.into_iter().enumerate() {
                 let obstacle = Obstacle {

@@ -1,5 +1,4 @@
-//! Ein Netz in Arbeit (`Job`): seine Gruppen und was der Lauf für es
-//! verlegt hat.
+//! A net in progress (`Job`): its groups and what the run has laid for it.
 //!
 //! @relation(RTE-002, scope=file)
 
@@ -22,47 +21,47 @@ pub(super) fn pad_ref(board: &Board, index: usize) -> PadRef {
     }
 }
 
-/// Ein Netz, das zu routen ist, mit seinem Stand.
+/// A net that is to be routed, with its state.
 pub(super) struct Job {
     pub(super) name: String,
     pub(super) params: Params,
     pub(super) parts: Vec<Component>,
     pub(super) tracks: usize,
     pub(super) vias: usize,
-    /// Die Netzklasse hat Vorrang (RK-042).
+    /// The net class has priority (RK-042).
     ///
     /// @relation(RK-042, scope=function)
     pub(super) priority: bool,
-    /// Die Netzklasse ist ausgeschlossen (RK-043).
+    /// The net class is excluded (RK-043).
     ///
     /// @relation(RK-043, scope=function)
     pub(super) excluded: bool,
-    /// Das Kupfer des Netzes, das schon auf der Platine liegt.
+    /// The copper of the net that already lies on the board.
     pub(super) copper: Vec<connectivity::Item>,
-    /// Die Gruppen vor der ersten Verbindung, mit den Stummeln.
+    /// The groups before the first connection, with the stubs.
     pub(super) base: Vec<Component>,
-    /// Die Verbindungen, die der Kern gelegt hat.
+    /// The connections that the core has laid.
     pub(super) laid: Vec<Laid>,
-    /// Das Schieben hat Kupfer des Netzes verlegt: `base` und `laid`
-    /// stimmen nicht mehr.
+    /// Shoving has relaid copper of the net: `base` and `laid` no longer
+    /// match.
     pub(super) shoved: bool,
 }
 
-/// Eine Verbindung, die der Kern gelegt hat, mit dem, was sie im Lauf
-/// belegt: Hindernisse, Leiterbahnen und Vias, je von und bis.
+/// A connection that the core has laid, with what it occupies in the run:
+/// obstacles, tracks and vias, each from and to.
 pub(super) struct Laid {
     pub(super) path: Vec<(Pt, usize)>,
     pub(super) anchors: Vec<Anchor>,
     pub(super) tracks: (usize, usize),
     pub(super) vias: (usize, usize),
-    /// Die Nachoptimierung hat sie durch eine bessere ersetzt.
+    /// The post-optimisation has replaced it by a better one.
     pub(super) dead: bool,
-    /// Ihr Stück unter den Hindernissen.
+    /// Its piece among the obstacles.
     pub(super) unit: usize,
 }
 
-/// Die Gruppen des Netzes, wenn die Verbindung `without` fehlt. `None`,
-/// wenn dann Kupfer ohne jeden Endpunkt übrig bliebe.
+/// The groups of the net if the connection `without` is missing. `None` if
+/// copper without any endpoint would then be left over.
 pub(super) fn regroup(job: &Job, without: usize) -> Option<Vec<Component>> {
     let base = job.base.len();
     let alive: Vec<usize> = (0..job.laid.len())
@@ -128,22 +127,22 @@ pub(super) fn regroup(job: &Job, without: usize) -> Option<Vec<Component>> {
 }
 
 impl Job {
-    /// Alle Endpunkte hängen zusammen. Flächen ohne Endpunkt zählen nicht.
+    /// All endpoints are connected. Zones without an endpoint do not count.
     pub(super) fn complete(&self) -> bool {
         self.parts.iter().filter(|c| !c.pads.is_empty()).count() <= 1
     }
 
-    /// Die Gruppe, die als nächste einen Anschluss suchen soll.
+    /// The group that shall look for a connection next.
     ///
-    /// Eine Gruppe, deren eigene Suche alle Wege geprüft hat, ist auch von
-    /// außen nicht zu erreichen. Sind alle anderen Gruppen so, lohnt die
-    /// Suche von dieser aus nicht.
+    /// A group whose own search has checked all paths cannot be reached from
+    /// outside either. If all other groups are like that, the search from
+    /// this one is not worthwhile.
     pub(super) fn next(&self) -> Option<usize> {
         let reachable = |c: &Component| c.stuck != Some(Stuck::Blocked);
         let count = self.parts.iter().filter(|c| reachable(c)).count();
-        // Kleine Gruppen suchen zuerst, Gruppen mit einer Fläche zuletzt:
-        // Von einem Pad aus ist die Fläche des Netzes ein nahes Ziel, von
-        // der Fläche aus wäre das Pad nur über die Pads der Fläche zu finden.
+        // Small groups search first, groups with a zone last: from a pad the
+        // zone of the net is a near target, from the zone the pad could be
+        // found only through the pads of the zone.
         self.parts
             .iter()
             .enumerate()
@@ -158,21 +157,21 @@ impl Job {
             .map(|(i, _)| i)
     }
 
-    /// Es gibt eine Gruppe, die der Kern noch versuchen darf.
+    /// There is a group that the core may still try.
     pub(super) fn open(&self) -> bool {
         !self.excluded && !self.complete() && self.next().is_some()
     }
 
-    /// Die Nachoptimierung kann etwas tun: Besser wird eine Verbindung nur,
-    /// wo nach ihr Kupfer des Netzes dazukam. An Flächen des eigenen Netzes
-    /// hängt mehr, als sich dabei zurücknehmen ließe.
+    /// The post-optimisation can do something: a connection gets better only
+    /// where copper of the net was added after it. More is attached to zones
+    /// of the own net than could be taken back in the process.
     pub(super) fn improvable(&self) -> bool {
         !self.shoved
             && self.laid.iter().filter(|laid| !laid.dead).count() >= 2
             && self.base.iter().all(|c| c.areas.is_empty())
     }
 
-    /// Mindestens eine offene Verbindung ist nicht als unmöglich erkannt.
+    /// At least one open connection is not recognised as impossible.
     pub(super) fn search_limit(&self) -> bool {
         let unproven = self
             .parts
@@ -182,7 +181,7 @@ impl Job {
         !self.complete() && unproven > 1
     }
 
-    /// Summe der kürzesten Luftlinien jeder Gruppe zu einer anderen.
+    /// Sum of the shortest straight lines of every group to another.
     pub(super) fn gap(&self, board: &Board) -> u64 {
         let at = |&i: &usize| board.pads[i].position;
         self.parts

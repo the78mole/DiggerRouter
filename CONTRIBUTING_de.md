@@ -37,9 +37,11 @@ willkommen.
   deutsche Fassung enthält: in der ersten Zeile den Titel, danach die
   Aussage, danach `Begründung:`, `Herkunft:` und `Kommentar:`, wo es sie
   gibt. Änderst du den englischen Text, dann zieh den `[DE]`-Kommentar nach.
-- **Code.** Viele vorhandene Kommentare und Testnamen sind deutsch. Lass sie,
-  wie sie sind, solange du den Code nicht ohnehin anfasst, und schreibe neue
-  auf Englisch.
+- **Code.** Kommentare, Docstrings, Fehlermeldungen des Routing-Kerns und der
+  Werkzeuge sowie Namen und Meldungen in den Workflows sind englisch. Die
+  Namen der vorhandenen Python-Tests und einige Testdaten (Namen von Netzen
+  und Regeln) sind deutsch. Lass sie, wie sie sind, solange du den Code nicht
+  ohnehin anfasst, und schreibe neue auf Englisch.
 - **Texte der Bedienoberfläche.** Schreibe den Text im Code auf Englisch und
   gib ihn durch `tr` aus `plugin/diggerrouter/i18n.py`, Werte als benannte
   Platzhalter: `tr("Routing {count} nets …", count=3)`. Nimm `N_` für Texte in

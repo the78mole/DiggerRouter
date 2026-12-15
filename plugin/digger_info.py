@@ -1,10 +1,10 @@
-"""Aktion "DiggerRouter": zeigt die Versionen und den Routing-Stand der Platine.
+"""Action "DiggerRouter": shows the versions and the routing state of the board.
 
-Mit dieser Aktion lässt sich die Installation über den Plugin-Manager prüfen:
-Sie startet den Routing-Kern, liest die offene Platine und zählt die Netze je
-Routing-Stand. KiCad zeigt die Ausgabe ab Version 10.0.1 in den Meldungen
-rechts unten in der Statusleiste. Mit älteren Versionen, auch KiCad 9, zeigt
-die Aktion sie in einem Fenster.
+This action lets the user check the installation through the plugin manager: it
+starts the routing core, reads the open board and counts the nets per routing
+state. From version 10.0.1 on, KiCad shows the output in the messages at the
+bottom right of the status bar. With older versions, including KiCad 9, the
+action shows it in a window.
 
 @relation(PCB-007, scope=file)
 """
@@ -30,12 +30,12 @@ def kicad_version() -> str:
         from kipy import KiCad
 
         return str(KiCad().get_version())
-    except Exception as error:  # noqa: BLE001 - jede Ursache wird gemeldet
+    except Exception as error:  # noqa: BLE001 - every cause is reported
         return tr("not reachable ({error})", error=error)
 
 
 def board_summary() -> str:
-    """Liest die offene Platine und zählt die Netze je Routing-Stand."""
+    """Reads the open board and counts the nets per routing state."""
     try:
         from kipy import KiCad
 
@@ -43,7 +43,7 @@ def board_summary() -> str:
 
         board = KiCad().get_board()
         counts = summarize(board_status(read_board(board)))
-    except Exception as error:  # noqa: BLE001 - jede Ursache wird gemeldet
+    except Exception as error:  # noqa: BLE001 - every cause is reported
         return tr("not readable ({error})", error=error)
     total = sum(counts.values())
     return (
@@ -60,7 +60,7 @@ def board_summary() -> str:
 
 
 def report(say) -> int:
-    """Meldet Versionen und Routing-Stand Zeile für Zeile über ``say``."""
+    """Reports versions and routing state line by line through ``say``."""
     say(f"DiggerRouter {__version__}")
     say(f"KiCad: {kicad_version()}")
     say(tr("Platform: {platform}", platform=platform_tag()))
@@ -96,7 +96,7 @@ def main() -> int:
 
     code = report(say)
     if not shows_plugin_output(kicad_version()) and not wx_problem():
-        # Vor KiCad 10.0.1 sähe der Nutzer die Ausgabe nicht (ARCH-007).
+        # Before KiCad 10.0.1 the user would not see the output (ARCH-007).
         import wx
 
         app = wx.App(False)

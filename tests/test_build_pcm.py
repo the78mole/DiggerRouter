@@ -1,4 +1,4 @@
-"""Tests für tools/build_pcm.py und die Auswahl des Routing-Kerns."""
+"""Tests for tools/build_pcm.py and the choice of the routing core."""
 
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def test_paket_hat_die_struktur_des_plugin_managers(tmp_path, core_dir):
     assert "plugins/requirements.txt" in names
     for tag in build_pcm.CORE_PLATFORMS:
         assert any(name.startswith(f"plugins/bin/{tag}/") for name in names)
-    # Nur plugins/, resources/ und metadata.json sind im Archiv erlaubt.
+    # Only plugins/, resources/ and metadata.json are allowed in the archive.
     assert {name.split("/")[0] for name in names} == {"plugins", "resources", "metadata.json"}
     assert not any("__pycache__" in name for name in names)
 
@@ -58,7 +58,7 @@ def test_paket_hat_die_struktur_des_plugin_managers(tmp_path, core_dir):
     assert entry["version"] == "1.2.3"
     assert entry["runtime"] == "ipc"
     assert entry["platforms"] == ["linux", "windows", "macos"]
-    # download_* gehören nicht in die metadata.json im Archiv.
+    # download_* do not belong in the metadata.json in the archive.
     assert not any(key.startswith("download_") for key in entry)
 
 
@@ -126,7 +126,7 @@ def test_repository_listet_alle_versionen_neueste_zuerst(tmp_path, core_dir):
 
 
 def release_dir(tmp_path: Path, core_dir: Path, version: str, tag: str | None = None) -> Path:
-    """Ein Verzeichnis, wie es der Workflow je Release herunterlädt."""
+    """A directory as the workflow downloads it per release."""
     out = build(tmp_path, core_dir, version)
     directory = tmp_path / "releases" / (tag or f"v{version}")
     directory.mkdir(parents=True)
@@ -182,7 +182,7 @@ def test_repository_lehnt_veraenderte_versionsbeschreibung_ab(tmp_path, core_dir
 def test_repository_lehnt_version_unter_fremdem_tag_ab(tmp_path, core_dir):
     """@relation(BER-011, scope=function)"""
     release_dir(tmp_path, core_dir, "1.2.3", tag="v9.9.9")
-    with pytest.raises(SystemExit, match="passt nicht zum Tag"):
+    with pytest.raises(SystemExit, match="does not match the tag"):
         build_repository(tmp_path)
 
 
@@ -190,7 +190,7 @@ def test_repository_verlangt_das_paket_neben_der_beschreibung(tmp_path, core_dir
     """@relation(BER-011, scope=function)"""
     directory = release_dir(tmp_path, core_dir, "1.2.3")
     (directory / "DiggerRouter-1.2.3-pcm.zip").unlink()
-    with pytest.raises(SystemExit, match="fehlt"):
+    with pytest.raises(SystemExit, match="is missing"):
         build_repository(tmp_path)
 
 

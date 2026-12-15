@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Vergleicht den Routing-Stand des Kerns mit der Sicht von KiCad.
+"""Compares the routing state of the core with the view of KiCad.
 
-Das Skript braucht eine laufende KiCad-Instanz (ab 10.0.1) mit eingeschalteter
-API und offener Platine. Es liest die Platine wie das Plugin, lässt den Kern
-die Gruppen verbundener Endpunkte berechnen und fragt KiCad für jedes Pad,
-welche Pads mit ihm verbunden sind. Abweichungen gibt es aus.
+The script needs a running KiCad instance (10.0.1 or later) with the API
+switched on and an open board. It reads the board like the plugin, lets the
+core compute the groups of connected endpoints and asks KiCad for every pad
+which pads are connected to it. It prints deviations.
 
     python tools/compare_connectivity.py
     python tools/compare_connectivity.py --remove 150 --seed 3
 
-``--remove`` löscht vorher zufällig gewählte Leiterbahnen und Vias, damit auch
-unfertige Netze geprüft werden. Das ändert die offene Platine: nur mit einer
-Kopie verwenden und danach nicht speichern.
+``--remove`` first deletes randomly chosen tracks and vias so that unfinished
+nets are checked too. That changes the open board: use only with a copy and do
+not save afterwards.
 
-Für die laufende Plattform muss ein Kern vorhanden sein, zum Beispiel über
+A core has to be available for the running platform, for example through
 ``DIGGERROUTER_CORE=target/release/digger-core``.
 
 @relation(RTE-011, RTE-012, scope=file)
@@ -38,19 +38,20 @@ def remove_random_items(board, count: int, seed: int) -> None:
     victims = random.Random(seed).sample(items, min(count, len(items)))
     commit = board.begin_commit()
     board.remove_items(victims)
-    board.push_commit(commit, "Test: Leiterbahnen und Vias entfernt")
+    board.push_commit(commit, "Test: tracks and vias removed")
     try:
         board.refill_zones(block=True)
-    except Exception as error:  # noqa: BLE001 - große Platinen brauchen länger
-        # Mit veralteten Füllungen wäre der Vergleich nicht aussagekräftig.
+    except Exception as error:  # noqa: BLE001 - large boards take longer
+        # With outdated fills the comparison would not be meaningful.
         raise SystemExit(
-            f"Kupferflächen neu füllen ist fehlgeschlagen ({error}). Warten, bis KiCad "
-            "fertig ist, und den Vergleich ohne --remove wiederholen."
+            f"Refilling the copper zones failed ({error}). Wait until KiCad "
+            "has finished, and repeat the comparison without --remove."
         ) from error
 
 
 def kicad_groups(board, pads) -> int | None:
-    """Zahl der Gruppen verbundener Pads laut KiCad, ``None`` ohne Antwort."""
+    """Number of groups of connected pads according to KiCad, ``None``
+    without an answer."""
     from kipy.proto.common.types import KiCadObjectType
 
     ids = {pad.id.value for pad in pads}
@@ -65,8 +66,8 @@ def kicad_groups(board, pads) -> int | None:
     for pad in pads:
         connected = board.get_connected_items(pad, types=[KiCadObjectType.KOT_PCB_PAD])
         if not connected:
-            # KiCad nennt sonst mindestens das Pad selbst. Für manche Pads
-            # bleibt die Antwort leer, dann taugt sie nicht zum Vergleich.
+            # Otherwise KiCad names at least the pad itself. For some pads the
+            # answer stays empty, then it is of no use for the comparison.
             return None
         for other in connected:
             if other.id.value in ids:
@@ -76,8 +77,8 @@ def kicad_groups(board, pads) -> int | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--remove", type=int, default=0, help="so viele Leiterbahnen und Vias löschen")
-    parser.add_argument("--seed", type=int, default=1, help="Startwert für die Auswahl")
+    parser.add_argument("--remove", type=int, default=0, help="delete this many tracks and vias")
+    parser.add_argument("--seed", type=int, default=1, help="seed for the selection")
     args = parser.parse_args()
 
     from kipy import KiCad
@@ -103,11 +104,11 @@ def main() -> int:
         compared += 1
         if groups != status[name]["groups"]:
             differing += 1
-            print(f"Abweichung in {name}: KiCad {groups} Gruppen, Kern {status[name]}")
+            print(f"Deviation in {name}: KiCad {groups} groups, core {status[name]}")
     states = collections.Counter(net["state"] for net in status.values())
     print(
-        f"{board.name}: {compared} Netze verglichen, {differing} Abweichungen, "
-        f"{unanswered} ohne Antwort von KiCad. Routing-Stand: {dict(states)}"
+        f"{board.name}: {compared} nets compared, {differing} deviations, "
+        f"{unanswered} without an answer from KiCad. Routing state: {dict(states)}"
     )
     return 1 if differing else 0
 

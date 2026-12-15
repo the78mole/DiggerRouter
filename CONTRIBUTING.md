@@ -37,8 +37,11 @@ are welcome.
   German version: the title in the first line, then the statement, then
   `Begründung:`, `Herkunft:` and `Kommentar:` where they exist. If you change
   the English text, update the `[DE]` comment too.
-- **Code.** Many existing comments and test names are German. Leave them as
-  they are unless you touch the code anyway, and write new ones in English.
+- **Code.** Comments, docstrings, error messages of the routing core and of
+  the tools, and the names and messages in the workflows are English. The
+  names of the existing Python tests and some test data (names of nets and
+  rules) are German. Leave them as they are unless you touch the code anyway,
+  and write new ones in English.
 - **Texts of the user interface.** Write the text in English in the code and
   pass it through `tr` from `plugin/diggerrouter/i18n.py`, with values as
   named placeholders: `tr("Routing {count} nets …", count=3)`. Use `N_` for

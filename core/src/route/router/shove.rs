@@ -1,4 +1,4 @@
-//! Stufe "schieben": Kupfer anderer Netze weicht einem neuen Weg.
+//! Level "shove": copper of other nets gives way to a new path.
 //!
 //! @relation(RTE-031, scope=file)
 
@@ -14,7 +14,7 @@ use crate::route::world::{Ghost, Origin, SHOVE_COST};
 use std::collections::BTreeSet;
 
 impl Router<'_> {
-    /// Darf das Stück weichen, wenn ein anderes Netz Platz braucht?
+    /// May the piece give way if another net needs room?
     fn movable(&self, unit: usize) -> bool {
         let unit = &self.world.units[unit];
         unit.gone.is_none()
@@ -23,9 +23,9 @@ impl Router<'_> {
             && !self.world.busy.contains(&unit.net)
     }
 
-    /// Die Leiterbahnen und Vias der Platine, die mit dem Stück eine
-    /// Strecke ohne Abzweig bilden: von Pad zu Pad oder bis zur nächsten
-    /// Verzweigung. Bliebe nur ein Teil davon liegen, endete er lose.
+    /// The tracks and vias of the board that form a stretch without a branch
+    /// together with the piece: from pad to pad or up to the next junction.
+    /// If only a part of it stayed in place, it would end loose.
     pub(in crate::route) fn chain(&self, unit: usize) -> Vec<usize> {
         let board = self.board;
         let units = &self.world.units;
@@ -35,7 +35,7 @@ impl Router<'_> {
         let net = units[unit].net;
         let name = self.names[net as usize].as_str();
         let layer_of = |name: &str| board.layers.iter().position(|l| l.name == name);
-        // Lagen und Enden eines Stücks der Platine.
+        // Layers and ends of a piece of the board.
         let shape = |unit: usize| -> Option<(u32, Vec<Pt>)> {
             match units[unit].origin {
                 Origin::Track(i) => {
@@ -65,8 +65,8 @@ impl Router<'_> {
                     })
             })
         };
-        // Kupfer des Netzes, das an dem Punkt anschließt: Stücke der
-        // Platine, und ob dort auch neues Kupfer endet.
+        // Copper of the net that connects at the point: pieces of the board,
+        // and whether new copper ends there too.
         let joined = |p: Pt, mask: u32, but: usize| -> (Vec<usize>, bool) {
             let mut found = Vec::new();
             let mut new = false;
@@ -107,7 +107,7 @@ impl Router<'_> {
                     continue;
                 }
                 let (others, new) = joined(p, mask, here);
-                // An einem Via geht es auf zwei Seiten weiter, sonst auf einer.
+                // At a via it continues on two sides, otherwise on one.
                 let most = if via { 2 } else { 1 };
                 if new || others.len() > most {
                     continue;
@@ -122,9 +122,8 @@ impl Router<'_> {
         chain
     }
 
-    /// Schließt das Schieben ab: meldet, was gewichen ist und welche
-    /// gesperrten Elemente im Weg sind, und gibt den Netzen für das
-    /// Aufräumen ihr verbliebenes Kupfer.
+    /// Completes the shove: reports what gave way and which locked items are
+    /// in the way, and gives the nets their remaining copper for tidying up.
     ///
     /// @relation(RTE-035, scope=function)
     pub(in crate::route) fn finish_shoving(
@@ -135,7 +134,7 @@ impl Router<'_> {
             return Vec::new();
         }
         let board = self.board;
-        // Gesperrtes, das einer offenen Verbindung im Weg ist (RTE-035).
+        // Locked copper that is in the way of an open connection (RTE-035).
         if !self.shove_locked && self.stop().is_none() {
             let mut locked: BTreeSet<usize> = BTreeSet::new();
             for job in jobs.iter().filter(|job| !job.excluded && !job.complete()) {
@@ -195,13 +194,14 @@ impl Router<'_> {
             .map(|&net| self.names[net as usize].clone())
             .collect();
         self.result.shoved.sort();
-        // Das Aufräumen misst an dem Kupfer der Platine, das noch liegt.
+        // Tidying up measures against the copper of the board that is still
+        // in place.
         let rest = self.remaining(None, false);
         let mut copper = connectivity::collect(&rest).unwrap_or_default();
         for job in jobs.iter_mut() {
             job.copper = without_planes(copper.remove(&job.name).unwrap_or_default(), &job.params);
         }
-        // Verdrängte Netze, die der Lauf nicht routet, räumt er selbst auf.
+        // Displaced nets that the run does not route, it tidies up itself.
         self.result
             .shoved
             .iter()
@@ -209,8 +209,8 @@ impl Router<'_> {
             .collect()
     }
 
-    /// Räumt die verdrängten Netze auf, die der Lauf nicht routet. Erst
-    /// nach `drop_dead`: Das Aufräumen rückt das Ergebnis zusammen.
+    /// Tidies up the displaced nets that the run does not route. Only after
+    /// `drop_dead`: tidying up compacts the result.
     pub(in crate::route) fn sweep_guests(
         &mut self,
         guests: Vec<(String, Vec<connectivity::Item>)>,
@@ -221,11 +221,11 @@ impl Router<'_> {
         }
     }
 
-    /// Der Weg der Gruppe durch Kupfer anderer Netze, das weichen darf, und
-    /// die Stücke, die er trifft. Auch er schont Kupferflächen wie jeder
-    /// andere Weg (RK-032, RK-034): Zerteilte er eine fremde Fläche oder
-    /// endete er in einem abgeschnürten Stück der eigenen, sucht der Kern
-    /// einen zweiten. `None`, wenn es keinen brauchbaren Weg gibt.
+    /// The path of the group through copper of other nets that may give way,
+    /// and the pieces it hits. It too spares copper zones like every other
+    /// path (RK-032, RK-034): if it split a foreign zone or ended in a
+    /// pinched-off piece of the own one, the core searches a second one.
+    /// `None` if there is no usable path.
     ///
     /// @relation(RK-032, RK-034, scope=function)
     #[allow(clippy::type_complexity)]
@@ -263,12 +263,12 @@ impl Router<'_> {
         found.map(|(path, reached)| (path, reached, hit))
     }
 
-    /// Stufe "schieben" (RTE-031, RK-054): Findet die Gruppe keinen Weg,
-    /// sucht der Kern einen durch verschiebbares Kupfer anderer Netze, nimmt
-    /// heraus, was im Weg ist, legt die Verbindung und verbindet die
-    /// verdrängten Netze sofort wieder. Brauchen sie selbst Platz, darf
-    /// weiteres Kupfer weichen, bis die Kette `shove_depth` lang ist. Gelingt
-    /// nicht alles, bleibt alles, wie es war.
+    /// Level "shove" (RTE-031, RK-054): if the group finds no path, the core
+    /// searches one through movable copper of other nets, takes out what is
+    /// in the way, lays the connection and connects the displaced nets again
+    /// at once. If they need room themselves, further copper may give way
+    /// until the chain is `shove_depth` long. If not everything succeeds,
+    /// everything stays as it was.
     ///
     /// @relation(RTE-031, RK-054, scope=function)
     pub(in crate::route) fn shove(&mut self, job: &mut Job, source: usize) -> bool {
@@ -284,7 +284,7 @@ impl Router<'_> {
             self.taken.len(),
             job.laid.len(),
         );
-        // Jede Stufe der Kette nimmt für sich zurück, was ihr misslingt.
+        // Every level of the chain takes back on its own what fails for it.
         let (planes, moved, touched, parts, counts) = (
             self.planes.clone(),
             self.moved.clone(),
@@ -333,8 +333,8 @@ impl Router<'_> {
         for (&net, before) in nets.iter().zip(&before) {
             self.moved.insert(net);
             self.touched.insert(net);
-            // Nur wieder verbinden, was vorher zusammenhing: Was dem Netz
-            // sonst noch fehlt, ist nicht Sache dieses Schritts.
+            // Only reconnect what was connected before: what the net lacks
+            // otherwise is not the business of this step.
             for old in before.iter().filter(|old| !old.pads.is_empty()) {
                 let parts: Vec<Component> = self
                     .parts_of(net)
@@ -373,8 +373,8 @@ impl Router<'_> {
         true
     }
 
-    /// Was weichen muss, wenn ein Weg die Stücke `hit` trifft: die Einheiten
-    /// samt allem, was an ihnen hängt, und ihre Netze.
+    /// What has to give way if a path hits the pieces `hit`: the units
+    /// including everything attached to them, and their nets.
     pub(in crate::route) fn in_the_way(&self, hit: &[u32]) -> (Vec<usize>, Vec<u32>) {
         let mut kill: Vec<usize> = Vec::new();
         for &unit in hit {
@@ -393,8 +393,8 @@ impl Router<'_> {
         (kill, nets)
     }
 
-    /// Nimmt die Einheiten `kill` der Netze `nets` aus der Welt und aus den
-    /// Flächen, samt dem, was danach lose endet.
+    /// Takes the units `kill` of the nets `nets` out of the world and out of
+    /// the zones, including what ends loose afterwards.
     pub(in crate::route) fn take_out(&mut self, kill: &[usize], nets: &[u32]) {
         let mark = self.taken.len();
         for &unit in kill {
@@ -409,22 +409,22 @@ impl Router<'_> {
         self.take_loose(nets, mark);
     }
 
-    /// Nimmt die Leiterbahnen der Platine mit heraus, die an dem Gewichenen
-    /// hingen und nun lose enden: Der Ersatz schließt irgendwo an ihr Netz
-    /// an, nicht an dieses Ende. `mark` nennt, ab wo `taken` zu diesem
-    /// Schritt gehört.
+    /// Also takes out the tracks of the board that were attached to what gave
+    /// way and now end loose: the replacement connects somewhere to their
+    /// net, not to this end. `mark` names from where on `taken` belongs to
+    /// this step.
     pub(in crate::route) fn take_loose(&mut self, nets: &[u32], mark: usize) {
         let board = self.board;
         for &net in nets {
             let name = self.names[net as usize].clone();
-            // Soll der Lauf enden, nimmt der Aufrufer den Schritt zurück.
+            // If the run shall end, the caller takes the step back.
             while self.stop().is_none() {
                 let mini = self.remaining(Some(net), true);
                 let Ok(mut copper) = connectivity::collect(&mini) else {
                     break;
                 };
                 let items = copper.remove(&name).unwrap_or_default();
-                // Wo in diesem Schritt Kupfer gewichen ist.
+                // Where copper gave way in this step.
                 let mut holes: Vec<(Pt, Pt)> = Vec::new();
                 for &unit in &self.taken[mark..] {
                     match self.world.units[unit].origin {
@@ -468,7 +468,8 @@ impl Router<'_> {
                             })
                     })
                 });
-                // Ein Via, an dem nur noch auf einer Lage etwas anschließt.
+                // A via at which something connects on only one layer any
+                // more.
                 let loose = loose.or_else(|| {
                     (0..board.vias.len()).find_map(|i| {
                         let via = &board.vias[i];

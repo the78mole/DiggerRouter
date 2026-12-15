@@ -1,8 +1,8 @@
-"""Tests für das Fenster der Signalliste.
+"""Tests for the signal list window.
 
-Sie brauchen wxPython und einen Bildschirm (im Workflow ``xvfb-run``). Für
-Linux gibt es wxPython nicht auf PyPI, die Tests laufen dort mit dem Python
-und dem wxPython der Distribution.
+They need wxPython and a screen (``xvfb-run`` in the workflow). For Linux
+there is no wxPython on PyPI, the tests run there with the Python and the
+wxPython of the distribution.
 """
 
 from __future__ import annotations
@@ -19,13 +19,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "plugin"))
 
 if os.environ.get("DIGGERROUTER_REQUIRE_WX"):
-    # Im Workflow dürfen die Tests des Fensters nicht still ausfallen.
+    # In the workflow the tests of the window must not drop out silently.
     import wx
     import wx.dataview
 else:
     wx = pytest.importorskip("wx")
     if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
-        pytest.skip("kein Bildschirm", allow_module_level=True)
+        pytest.skip("no screen", allow_module_level=True)
 
 from diggerrouter import actions, i18n, signal_window  # noqa: E402
 from diggerrouter.actions import Cancelled, DissolveResult, RouteResult  # noqa: E402
@@ -78,7 +78,8 @@ class FakeBackend:
         self.crossed = []
         self.error = None
         self.board_name = "a.kicad_pcb"
-        #: Gesetzt, wartet ``route`` nach der ersten Meldung auf den Abbruch.
+        #: Once set, ``route`` waits for the cancellation after the first
+        #: message.
         self.wait_for_cancel = False
         self.started = threading.Event()
         self.asked = []
@@ -152,7 +153,7 @@ def wait_for(app, condition, timeout=5.0):
         if condition():
             return
         time.sleep(0.01)
-    raise AssertionError("Bedingung nicht erfüllt")
+    raise AssertionError("condition not met")
 
 
 def close(app, window):
@@ -193,9 +194,9 @@ def test_liste_zeigt_die_netze(app, window):
 def test_knoepfe_je_zeile(app, window):
     """@relation(SIG-021, scope=function)"""
     model = window.model
-    # "routen" nur, wo Verbindungen fehlen (SIG-021).
+    # "route" only where connections are missing (SIG-021).
     assert [model.GetValueByRow(i, ROUTE) for i in range(4)] == ["1", "1", "0", "0"]
-    # "auflösen" nur, wo es Leiterbahnen gibt.
+    # "rip up" only where there are tracks.
     assert [model.GetValueByRow(i, DISSOLVE) for i in range(4)] == ["1", "0", "1", "0"]
 
 
@@ -206,7 +207,7 @@ def test_routen_aktualisiert_die_liste(app, window):
     window.route(window.table.checked_names())
     assert not window.route_checked.IsEnabled(), "während der Aktion gesperrt"
     wait_for(app, lambda: "geroutet" in window.message.GetLabel())
-    # Fertige Netze gehen nicht an den Kern.
+    # Finished nets do not go to the core.
     assert sorted(window.backend.routed[0]) == ["D10", "D2"]
     assert "2 Netze geroutet: 4 Leiterbahnen" in window.message.GetLabel()
     wait_for(app, lambda: not any(row.can_route for row in window.table.rows()))
@@ -218,7 +219,7 @@ def test_routen_einer_zeile(app, window):
     """@relation(SIG-021, scope=function)"""
     window._on_row_route(1)
     wait_for(app, lambda: window.backend.routed == [["D10"]])
-    # Die Netze gelten für die Platine, die die Liste zeigt.
+    # The nets apply to the board that the list shows.
     assert window.backend.route_boards == ["a.kicad_pcb"]
     wait_for(app, lambda: "D10 geroutet" in window.message.GetLabel())
 
@@ -264,13 +265,13 @@ def start_routing(app, window, names=("D10", "D2")):
 
 def test_laufendes_routen_zeigt_das_netz(app, window):
     """@relation(SIG-006, scope=function)"""
-    # SIG-006: Das Fenster zeigt, welches Netz gerade geroutet wird.
+    # SIG-006: the window shows which net is being routed.
     assert not window.cancel_button.IsShown()
     start_routing(app, window)
     assert window.message.GetLabel() == "Route D10 (0 von 2 Netzen fertig) …"
     assert window.model.GetValueByRow(1, NAME).GetText() == "▶ D10"
     assert window.cancel_button.IsShown() and window.cancel_button.IsEnabled()
-    # Die Liste bleibt bedienbar, Aktionen sind gesperrt.
+    # The list stays usable, actions are locked.
     window.search.SetValue("gnd")
     pump(app)
     assert names(window) == ["GND"]
@@ -417,7 +418,7 @@ def test_bestaetigung_gilt_nur_fuer_die_genannte_zahl(app, window, monkeypatch):
     def ask(question):
         asked.append(question)
         if len(asked) == 1:
-            # Während der Rückfrage sperrt der Nutzer ein weiteres Element.
+            # During the question the user locks another item.
             for n in window.backend.nets:
                 if n["name"] == "D2":
                     n["locked"] = 3
@@ -511,7 +512,7 @@ def test_kaputte_einstellungen_stoeren_nicht(app, tmp_path):
     assert Settings(path).get("on_top", True) is True
 
 
-# -- Einstellungen ------------------------------------------------------
+# -- Settings -----------------------------------------------------------
 
 
 def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
@@ -543,20 +544,21 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         assert dialog.direction["In1.Cu"].GetStringSelection() == "senkrecht"
         assert dialog.usage["F.Cu"].GetStringSelection() == "normal"
         assert dialog.exclude["Power"].GetValue() and dialog.priority["HS"].GetValue()
-        # RK-056: Straffen je Netzklasse, RK-057: Durchgänge der Nachoptimierung.
+        # RK-056: pulling tight per net class, RK-057: passes of the
+        # post-optimisation.
         assert not dialog.tighten["HS"].GetValue() and dialog.tighten["Default"].GetValue()
         assert dialog.optimize.GetValue() == 2
-        # RK-091: Der Hinweis nennt die Wirkung des eingegebenen Werts.
+        # RK-091: the hint names the effect of the entered value.
         assert "Ein Via zählt wie 8 mm Leiterbahn." in dialog.via_hint.GetLabel().replace("\n", " ")
-        # Ohne Änderung kommen dieselben Einstellungen zurück, auch die für
-        # Lagen und Klassen, die diese Platine nicht kennt.
+        # Without a change the same settings come back, also those for layers
+        # and classes that this board does not know.
         assert dialog.options() == before
-        # RK-036: Schleifen über Kupferflächen je Netzklasse.
+        # RK-036: loops across copper zones per net class.
         assert dialog.loops["Power"].GetValue() and not dialog.loops["HS"].GetValue()
         dialog.loops["HS"].SetValue(True)
         assert dialog.options().loop_classes == ["Alt", "HS", "Power"]
         dialog.show(before)
-        # RK-022: Kosten je Via-Typ, RK-042: Kosten für das Auflösen mit Vorrang.
+        # RK-022: cost per via type, RK-042: cost of ripping up with priority.
         assert dialog.via_cost_blind.GetValue() == 3.5 and dialog.via_cost_micro.GetValue() == 2.0
         assert dialog.priority_rip_cost.GetValue() == 250 and dialog.priority_rip_cost.IsEnabled()
         dialog.via_cost_micro.SetValue(1.5)
@@ -565,7 +567,8 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         assert dialog.options().priority_rip_cost_mm == 400
         dialog.show(before)
 
-        # RK-002: Vorgabe, Wahl je Netzklasse und der Hinweis auf Netze mit eigener Wahl.
+        # RK-002: default, choice per net class and the hint about nets with a choice of
+        # their own.
         assert dialog.angles.GetStringSelection() == "beliebig"
         assert dialog.class_angles["HS"].GetStringSelection() == "nur 90°"
         assert dialog.class_angles["Power"].GetStringSelection() == "wie Vorgabe"
@@ -602,11 +605,11 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
         }
         assert after.vias_allowed is False
         assert after.exclude_classes == ["Alt", "HS", "Power"]
-        # Eine ausgeschlossene Klasse hat keinen Vorrang.
+        # An excluded class has no priority.
         assert after.priority_classes == []
         assert after.max_passes == 2
 
-        # "Vorgaben" setzt auch zurück, was diese Platine nicht kennt.
+        # "Defaults" also resets what this board does not know.
         dialog.reset()
         assert dialog.options() == RoutingOptions()
 
@@ -618,7 +621,7 @@ def test_fenster_einstellungen_zeigt_und_liefert_die_eingaben(app):
 
 def test_einstellungen_fuer_fremde_kupferflaechen(app):
     """@relation(RK-033, scope=function)"""
-    # RK-033: Kostenfaktor als Vorgabe, je Netz und je Fläche, oder Hindernis.
+    # RK-033: cost factor as default, per net and per zone, or obstacle.
     from diggerrouter.kicad_backend import ZoneInfo
     from diggerrouter.routing_options import RoutingOptions
     from diggerrouter.settings_dialog import SettingsDialog
@@ -645,8 +648,8 @@ def test_einstellungen_fuer_fremde_kupferflaechen(app):
         assert shown[("zone", "z-gnd-f")] == ("Kostenfaktor", 1.5, True)
         assert shown[("net", "VCC")] == ("wie Vorgabe", 1.0, False)
         assert "zählt wie 3 mm" in dialog.zone_hint.GetLabel().replace("\n", " ")
-        # Ohne Änderung kommt dasselbe zurück, auch für Flächen und Netze,
-        # die diese Platine nicht kennt.
+        # Without a change the same comes back, also for zones and nets that
+        # this board does not know.
         assert dialog.options() == before
 
         mode, factor = rows[("", "")]
@@ -670,7 +673,7 @@ def test_einstellungen_fuer_fremde_kupferflaechen(app):
     finally:
         dialog.Destroy()
 
-    # Ohne Kupferflächen bleibt nur die Vorgabe.
+    # Without copper zones only the default remains.
     dialog = SettingsDialog(None, RoutingOptions(), ["F.Cu"], ["Default"])
     try:
         assert list(dialog.zone_rows) == [("", "")]
@@ -702,7 +705,7 @@ def test_knopf_einstellungen_speichert_neben_dem_projekt(app, window, monkeypatc
     assert "Einstellungen gespeichert in demo.diggerrouter.json" in window.last_message
     assert window.settings_button.IsEnabled()
 
-    # Zeigt KiCad inzwischen eine andere Platine, öffnet sich nichts.
+    # If KiCad shows another board by now, nothing opens.
     failed = []
     monkeypatch.setattr(window, "_show_error", lambda title, message: failed.append(message))
     window.backend.board_name = "b.kicad_pcb"
@@ -711,7 +714,7 @@ def test_knopf_einstellungen_speichert_neben_dem_projekt(app, window, monkeypatc
     assert "andere Platine" in failed[0] and len(shown) == 1
     window.backend.board_name = "a.kicad_pcb"
 
-    # "Abbrechen" ändert die Datei nicht.
+    # "Cancel" does not change the file.
     monkeypatch.setattr(window, "_edit_options", lambda context: shown.append(context))
     window.open_settings()
     wait_for(app, lambda: len(shown) == 2)
@@ -734,7 +737,7 @@ def test_einstellungen_brauchen_ein_gespeichertes_projekt(app, window, monkeypat
 
 def test_winkel_je_netz_ueber_das_kontextmenue(app, window, monkeypatch, tmp_path):
     """@relation(RK-002, scope=function)"""
-    # RK-002: Der Nutzer überschreibt die Winkel für einzelne Netze.
+    # RK-002: the user overrides the angles for single nets.
     from diggerrouter.kicad_backend import RoutingContext
     from diggerrouter.routing_options import RoutingOptions, load, save
 
@@ -752,10 +755,10 @@ def test_winkel_je_netz_ueber_das_kontextmenue(app, window, monkeypatch, tmp_pat
     answers = ["any"]
     window.open_angle_menu(["D10", "D2"])
     wait_for(app, lambda: load(path).net_angles == {"D2": "any", "D10": "any"})
-    # Die Netze hatten verschiedene Einstellungen.
+    # The nets had different settings.
     assert asked == [(["D10", "D2"], "")]
     assert "2 Netze" in window.last_message and "beliebig" in window.last_message
-    # Der Rest der Einstellungen bleibt.
+    # The rest of the settings stays.
     assert load(path).via_cost_mm == 8.0
 
     answers = [None]
@@ -764,7 +767,7 @@ def test_winkel_je_netz_ueber_das_kontextmenue(app, window, monkeypatch, tmp_pat
     assert asked[-1] == (["D2"], "any")
     assert "wie die Netzklasse" in window.last_message
 
-    # Ohne Wahl im Menü ändert sich nichts.
+    # Without a choice in the menu nothing changes.
     answers = [""]
     window.open_angle_menu(["D10"])
     wait_for(app, lambda: len(asked) == 3)
@@ -772,7 +775,7 @@ def test_winkel_je_netz_ueber_das_kontextmenue(app, window, monkeypatch, tmp_pat
 
 
 def choose_in_menu(window, monkeypatch, label, seen=None):
-    """Ersetzt das Aufklappen des Menüs: wählt den Eintrag mit dem Text ``label``."""
+    """Replaces the opening of the menu: picks the entry with the text ``label``."""
 
     def popup(menu):
         entries = {entry.GetItemLabelText(): entry for entry in menu.GetMenuItems()}
@@ -794,7 +797,7 @@ class ContextMenuEvent:
 
 def test_kontextmenue_gilt_fuer_die_auswahl(app, window, monkeypatch, tmp_path):
     """@relation(RK-002, scope=function)"""
-    # RK-002: Rechtsklick auf eine Zeile der Auswahl stellt alle gewählten Netze ein.
+    # RK-002: a right click on a row of the selection sets all chosen nets.
     from diggerrouter.kicad_backend import RoutingContext
     from diggerrouter.routing_options import RoutingOptions, load, save
 
@@ -805,23 +808,23 @@ def test_kontextmenue_gilt_fuer_die_auswahl(app, window, monkeypatch, tmp_path):
     first, second, third = names(window)[:3]
     seen = []
 
-    # Die Zeile gehört zur Auswahl: Das Menü gilt für beide Netze.
+    # The row belongs to the selection: the menu applies to both nets.
     window.list.UnselectAll()
     window.list.Select(window.model.GetItem(0))
     window.list.Select(window.model.GetItem(1))
     choose_in_menu(window, monkeypatch, "beliebig", seen)
     window._on_context_menu(ContextMenuEvent(window.model.GetItem(1)))
     wait_for(app, lambda: load(path).net_angles == {first: "any", second: "any"})
-    # Die Netze waren verschieden eingestellt: Keine Wahl ist angehakt.
+    # The nets were set differently: no choice is ticked.
     assert seen[-1] == {"wie Netzklasse": False, "45°": False, "nur 90°": False, "beliebig": False, "verschieden": True}
 
-    # Die Zeile gehört nicht zur Auswahl: Das Menü gilt nur für sie.
+    # The row does not belong to the selection: the menu applies only to it.
     choose_in_menu(window, monkeypatch, "nur 90°", seen)
     window._on_context_menu(ContextMenuEvent(window.model.GetItem(2)))
     wait_for(app, lambda: load(path).net_angles == {first: "any", second: "any", third: "90"})
     assert seen[-1] == {"wie Netzklasse": True, "45°": False, "nur 90°": False, "beliebig": False}
 
-    # Ein Klick neben die Zeilen öffnet kein Menü.
+    # A click next to the rows opens no menu.
     monkeypatch.setattr(window, "PopupMenu", lambda menu: pytest.fail("kein Menü erwartet"))
     window._on_context_menu(ContextMenuEvent(wx.dataview.DataViewItem()))
     pump(app)
@@ -830,7 +833,7 @@ def test_kontextmenue_gilt_fuer_die_auswahl(app, window, monkeypatch, tmp_path):
 
 def test_winkel_je_netz_kommt_in_den_aktuellen_stand(app, window, monkeypatch, tmp_path):
     """@relation(RK-002, scope=function)"""
-    # Was sich ändert, während das Menü offen ist, bleibt erhalten.
+    # What changes while the menu is open is kept.
     from diggerrouter.kicad_backend import RoutingContext
     from diggerrouter.routing_options import RoutingOptions, load, save
 
@@ -851,7 +854,7 @@ def test_winkel_je_netz_kommt_in_den_aktuellen_stand(app, window, monkeypatch, t
 
 def test_winkel_je_netz_nicht_in_ein_anderes_projekt(app, window, monkeypatch, tmp_path):
     """@relation(RTE-050, scope=function)"""
-    # Wechselt die Platine, während das Menü offen ist, wird nichts gespeichert.
+    # If the board changes while the menu is open, nothing is stored.
     from diggerrouter.kicad_backend import RoutingContext
     from diggerrouter.routing_options import RoutingOptions, load, save
 
@@ -878,7 +881,7 @@ def test_winkel_je_netz_nicht_in_ein_anderes_projekt(app, window, monkeypatch, t
 
 def test_einstellungen_nicht_in_ein_anderes_projekt(app, window, monkeypatch, tmp_path):
     """@relation(RTE-050, scope=function)"""
-    # Wechselt die Platine, während das Fenster offen ist, wird nichts gespeichert.
+    # If the board changes while the window is open, nothing is stored.
     from diggerrouter.kicad_backend import RoutingContext
     from diggerrouter.routing_options import RoutingOptions, load, save
 
@@ -905,7 +908,7 @@ def test_einstellungen_nicht_in_ein_anderes_projekt(app, window, monkeypatch, tm
 
 def test_einstellungen_mit_32_lagen(app):
     """@relation(RK-092, scope=function)"""
-    # RK-092: Alle 32 Kupferlagen sind einstellbar, das Fenster bleibt klein.
+    # RK-092: all 32 copper layers can be set, the window stays small.
     from diggerrouter.routing_options import LayerOption, RoutingOptions
     from diggerrouter.settings_dialog import SettingsDialog
 
@@ -925,7 +928,7 @@ def test_einstellungen_mit_32_lagen(app):
             {"name": "In30.Cu", "usage": "avoid", "direction": "vertical"},
             {"name": "B.Cu", "usage": "exclude", "direction": "none"},
         ]
-        # Die Liste rollt: Auch die letzte Lage ist erreichbar.
+        # The list scrolls: the last layer can be reached too.
         panel = dialog.layer_panel
         assert isinstance(panel, wx.ScrolledWindow)
         last = dialog.usage["B.Cu"]
@@ -935,9 +938,9 @@ def test_einstellungen_mit_32_lagen(app):
         pump(app)
         _, top = panel.CalcUnscrolledPosition(0, 0)
         assert top + panel.GetClientSize().height >= panel.GetVirtualSize().height - 1
-        # Die Höhe gibt die rechte Spalte vor, nicht die Zahl der Lagen. Mit
-        # der Zeile für die Wiederholungen (RK-059) ist sie je nach Schrift
-        # gut 900 Pixel hoch und passt weiter auf einen Bildschirm mit 1080.
+        # The right column determines the height, not the number of layers.
+        # With the row for the repetitions (RK-059) it is a good 900 pixels
+        # high depending on the font and still fits on a screen with 1080.
         assert dialog.GetSize().height < 950
         assert dialog.GetSize().height < small.GetSize().height + 400
     finally:
@@ -960,7 +963,7 @@ def test_einstellungen_zur_eingriffstiefe(app):
         dialog.fixed["Default"].SetValue(True)
         dialog.shove_depth.SetValue(5)
         after = dialog.options()
-        # Was die Platine nicht kennt, bleibt erhalten.
+        # What the board does not know is kept.
         assert (after.level, after.shove_depth, after.fixed_classes) == ("shove", 5, ["Alt", "Default", "Power"])
         dialog.level.SetSelection(0)
         dialog._enable()
@@ -977,7 +980,7 @@ def test_einstellungen_zur_eingriffstiefe(app):
 
 def test_rueckfrage_bei_gesperrten_elementen(app, window):
     """@relation(RTE-035, scope=function)"""
-    # RTE-035: Das Fenster fragt und gibt die Antwort an den Lauf zurück.
+    # RTE-035: the window asks and returns the answer to the run.
     asked, replies = [], []
     window._ask_unlock = lambda count: asked.append(count) or True
     window.on_locked_in_way(2, replies.append)
@@ -985,7 +988,7 @@ def test_rueckfrage_bei_gesperrten_elementen(app, window):
 
 
 def cell(win, name, col):
-    """Die Mitte einer Zelle der Liste."""
+    """The centre of a cell of the list."""
     item = win.model.GetItem(names(win).index(name))
     rect = win.list.GetItemRect(item, win._columns[col])
     return wx.Point(rect.x + rect.width // 2, rect.y + rect.height // 2)
@@ -995,18 +998,18 @@ def test_tooltips_ueber_name_und_gerouteter_laenge(app, window, monkeypatch):
     """@relation(SIG-023, SIG-024, SIG-027, SIG-028, scope=function)"""
     window.Show()
     pump(app)
-    # SIG-023: über dem Namen stehen die Bauteile des Netzes.
+    # SIG-023: over the name the components of the net appear.
     assert window.tooltip_at(cell(window, "GND", NAME)) == "R10 (1)\nU1 (3, 7)"
-    # SIG-028: über der gerouteten Länge stehen die Lagen.
+    # SIG-028: over the routed length the layers appear.
     assert window.tooltip_at(cell(window, "GND", ROUTED_LENGTH)) == "F.Cu: 2,00 mm"
-    # Ohne Leiterbahn erscheint dort kein Tooltip (SIG-029).
+    # Without a track no tooltip appears there (SIG-029).
     assert window.tooltip_at(cell(window, "D10", ROUTED_LENGTH)) == ""
-    # SIG-024: über den anderen Spalten erscheint keiner.
+    # SIG-024: over the other columns none appears.
     for col in (CHECK, PROGRESS, MIN_LENGTH, ROUTE, DISSOLVE):
         assert window.tooltip_at(cell(window, "GND", col)) == ""
-    # Unter den Zeilen ist nichts.
+    # Below the rows there is nothing.
     assert window.tooltip_at(wx.Point(60, window.list.GetSize().height - 5)) == ""
-    # Die Liste zeigt den Text an der Stelle des Mauszeigers, sobald er sich bewegt.
+    # The list shows the text at the place of the mouse pointer as soon as it moves.
     pointer = {"at": cell(window, "GND", NAME)}
     monkeypatch.setattr(wx, "GetMousePosition", lambda: window.list.ClientToScreen(pointer["at"]))
 
@@ -1024,13 +1027,13 @@ def test_tooltips_ueber_name_und_gerouteter_laenge(app, window, monkeypatch):
     assert shown() == ""
     move("GND", ROUTED_LENGTH)
     wait_for(app, lambda: shown() == "F.Cu: 2,00 mm")
-    # SIG-027: Nach einer Änderung der Platine zeigt der Tooltip den neuen
-    # Stand, auch wenn der Mauszeiger ruht.
+    # SIG-027: after a change of the board the tooltip shows the new state,
+    # even if the mouse pointer rests.
     window.backend.nets[0] = {**window.backend.nets[0], "layers": [{"name": "B.Cu", "length": 2_000_000}]}
     window._worker.refresh()
     wait_for(app, lambda: shown() == "B.Cu: 2,00 mm")
     assert window.tooltip_at(cell(window, "GND", ROUTED_LENGTH)) == "B.Cu: 2,00 mm"
-    # Verlässt der Mauszeiger die Liste, verschwindet der Tooltip.
+    # When the mouse pointer leaves the list, the tooltip disappears.
     window.list.GetEventHandler().ProcessEvent(wx.MouseEvent(wx.wxEVT_LEAVE_WINDOW))
     assert shown() == ""
 
@@ -1048,12 +1051,12 @@ def test_sprachwahl_speichert_und_oeffnet_das_fenster_neu(app, monkeypatch, tmp_
         win.choose_language(1)
         assert i18n.load_choice(settings) == "en"
         assert opened == ["en"]
-        # Die schon gewählte Sprache öffnet das Fenster nicht neu.
+        # The language already chosen does not open the window anew.
         win.choose_language(1)
         assert opened == ["en"]
     finally:
         close(app, win)
-    # Das neue Fenster zeigt die gewählte Sprache und die Auswahl.
+    # The new window shows the chosen language and the choice.
     english = SignalListWindow(FakeBackend(), language_dir=settings)
     try:
         wait_for(app, lambda: len(english.table.visible) == len(NETS))
@@ -1061,7 +1064,7 @@ def test_sprachwahl_speichert_und_oeffnet_das_fenster_neu(app, monkeypatch, tmp_
         assert english.language.GetSelection() == 1
         assert english.route_checked.GetLabel() == "route"
         assert english.GetTitle() == "DiggerRouter: Signal list"
-        # Ohne Rückruf sagt das Fenster, wann die Sprache gilt.
+        # Without a callback the window says when the language applies.
         english.choose_language(2)
         assert i18n.language() == "de"
         assert i18n.load_choice(settings) == "de"

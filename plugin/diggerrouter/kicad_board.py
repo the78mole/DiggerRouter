@@ -1,9 +1,10 @@
-"""Liest die Platine über die IPC-API von KiCad in das Datenmodell des Kerns.
+"""Reads the board through the IPC API of KiCad into the data model of the
+core.
 
-Das Ergebnis ist ein ``dict``, das sich als JSON an ``digger-core`` übergeben
-lässt. Der Aufbau steht in ``core/src/model.rs``: Längen in Nanometern, Punkte
-als ``[x, y]``, Lagen mit ihrem festen Namen (``F.Cu``, ``In1.Cu``, ...). Der
-feste Name ändert sich nicht, wenn der Nutzer eine Lage umbenennt.
+The result is a ``dict`` that can be passed to ``digger-core`` as JSON. The
+structure is described in ``core/src/model.rs``: lengths in nanometres, points
+as ``[x, y]``, layers with their fixed name (``F.Cu``, ``In1.Cu``, ...). The
+fixed name does not change when the user renames a layer.
 
 @relation(ARCH-001, ARCH-014, scope=file)
 """
@@ -15,20 +16,21 @@ from typing import Any, Iterable
 
 from .i18n import tr
 
-#: Version des Datenmodells, muss zu ``SCHEMA`` im Kern passen.
+#: Version of the data model, must match ``SCHEMA`` in the core.
 SCHEMA = 1
 
-#: Größte Abweichung zwischen einem Bogen und seinen Sehnen in Nanometern.
+#: Largest deviation between an arc and its chords in nanometres.
 ARC_ERROR_NM = 1_000.0
 
-#: So beginnen die Namen der Netze, die KiCad unverbundenen Pins gibt.
+#: This is how the names of the nets begin that KiCad gives to unconnected
+#: pins.
 UNCONNECTED_PREFIX = "unconnected-("
 
 Point = list  # [x, y]
 
 
 def flatten_arc(start: Point, mid: Point, end: Point, max_error: float = ARC_ERROR_NM) -> list[Point]:
-    """Nähert den Bogen von ``start`` über ``mid`` nach ``end`` durch Sehnen an.
+    """Approximates the arc from ``start`` over ``mid`` to ``end`` by chords.
 
     @relation(ARCH-019, scope=function)
     """
@@ -43,7 +45,7 @@ def flatten_arc(start: Point, mid: Point, end: Point, max_error: float = ARC_ERR
     a_start = math.atan2(ay - uy, ax - ux)
     ccw_mid = (math.atan2(by - uy, bx - ux) - a_start) % math.tau
     ccw_end = (math.atan2(cy - uy, cx - ux) - a_start) % math.tau
-    # Drehsinn so wählen, dass der Bogen über den mittleren Punkt läuft.
+    # Choose the sense of rotation so that the arc runs over the middle point.
     sweep = ccw_end if ccw_mid <= ccw_end else ccw_end - math.tau
     step = 2.0 * math.acos(1.0 - max_error / radius) if max_error < radius else math.pi
     segments = min(max(math.ceil(abs(sweep) / step), 2), 1 << 16)
@@ -60,7 +62,7 @@ def _xy(vector: Any) -> Point:
 
 
 def _ring(polyline: Any) -> list[Point]:
-    """Punkte eines Linienzugs von KiCad, Bögen werden zu Sehnen."""
+    """Points of a polyline of KiCad, arcs become chords."""
     points: list[Point] = []
 
     def add(point: Point) -> None:
@@ -80,7 +82,7 @@ def _ring(polyline: Any) -> list[Point]:
 
 
 def polygon_to_model(polygon: Any) -> dict | None:
-    """Ein ``PolygonWithHoles`` von KiCad im Datenmodell des Kerns.
+    """A ``PolygonWithHoles`` of KiCad in the data model of the core.
 
     @relation(ARCH-019, scope=function)
     """
@@ -92,7 +94,8 @@ def polygon_to_model(polygon: Any) -> dict | None:
 
 
 def copper_layers(board: Any) -> list[tuple[int, str]]:
-    """Die Kupferlagen der Platine von oben nach unten: ``(Lage, fester Name)``."""
+    """The copper layers of the board from top to bottom: ``(layer, fixed
+    name)``."""
     from kipy.board_types import BoardLayer
     from kipy.util.board_layer import canonical_name, is_copper_layer
 
@@ -106,19 +109,20 @@ def copper_layers(board: Any) -> list[tuple[int, str]]:
 
 
 def layer_heights(board: Any, layers: list[tuple[int, str]]) -> dict[str, tuple[int, int]]:
-    """Je Kupferlage der Abstand ihrer Oberseite und ihrer Unterseite von der
-    Oberseite des obersten Kupfers, aus dem Lagenaufbau der Platine.
+    """Per copper layer the distance of its top side and of its bottom side
+    from the top side of the topmost copper, from the stackup of the board.
 
-    Der Kern zählt damit die Höhe der Vias zur Leitungslänge (RTE-031), wie
-    es der DRC von KiCad tut: vom Kupfer der einen Lage bis zum Kupfer der
-    anderen, beide eingeschlossen. Ohne Lagenaufbau bleibt die Angabe leer.
+    With it the core counts the height of the vias towards the track length
+    (RTE-031), as the DRC of KiCad does: from the copper of one layer to the
+    copper of the other, both included. Without a stackup the value stays
+    empty.
 
     @relation(RTE-031, scope=function)
     """
     names = dict(layers)
     try:
         entries = list(board.get_stackup().layers)
-    except Exception:  # noqa: BLE001 - ohne Lagenaufbau zählt kein Via zur Länge
+    except Exception:  # noqa: BLE001 - without a stackup no via counts towards the length
         return {}
     heights: dict[str, tuple[int, int]] = {}
     depth = 0
@@ -128,18 +132,18 @@ def layer_heights(board: Any, layers: list[tuple[int, str]]) -> dict[str, tuple[
         if name is not None:
             heights[name] = (depth, depth + thickness)
         elif not heights:
-            # Lötstopp und Bestückungsdruck über dem obersten Kupfer.
+            # Solder mask and silkscreen above the topmost copper.
             continue
         depth += thickness
     return heights if len(heights) == len(layers) else {}
 
 
 def _pad_polygons(board: Any, pads: list, layer: int) -> dict[str, Any]:
-    """Kupfer der Pads auf einer Lage, nach der ID des Pads.
+    """Copper of the pads on one layer, by the ID of the pad.
 
-    ``Board.get_pad_shapes_as_polygons`` lässt Pads ohne Kupfer auf der Lage
-    aus der Liste fallen. Die Zuordnung geht damit verloren, deshalb wertet
-    diese Funktion die Antwort von KiCad selbst aus.
+    ``Board.get_pad_shapes_as_polygons`` drops pads without copper on the
+    layer from the list. The assignment is lost that way, therefore this
+    function evaluates the answer of KiCad itself.
     """
     from kipy.geometry import PolygonWithHoles
     from kipy.proto.board import board_commands_pb2
@@ -160,7 +164,7 @@ def _closed(points: list[Point]) -> list[Point]:
 
 
 def graphic_to_model(shape: Any, layer_name: str) -> dict | None:
-    """Grafik auf einer Kupferlage: gefüllte Flächen und Linien mit Breite.
+    """Graphics on a copper layer: filled areas and lines with a width.
 
     @relation(ARCH-019, scope=function)
     """
@@ -222,7 +226,7 @@ def graphic_to_model(shape: Any, layer_name: str) -> dict | None:
 
 
 def _is_no_connect(pad: Any) -> bool:
-    """Ist das Pad im Schaltplan als nicht verbunden markiert (RTE-010)?
+    """Is the pad marked as not connected in the schematic (RTE-010)?
 
     @relation(RTE-010, scope=function)
     """
@@ -233,13 +237,13 @@ def _is_no_connect(pad: Any) -> bool:
         if pin.no_connect or pin.type == base_types_pb2.ElectricalPinType.EPT_NO_CONNECT:
             return True
     except AttributeError:
-        # Vor KiCad 10.0.7 liefert die API den Pin des Symbols nicht.
+        # Before KiCad 10.0.7 the API does not deliver the pin of the symbol.
         pass
     return pad.net.name.startswith(UNCONNECTED_PREFIX)
 
 
 def _nm(value: Any) -> int | None:
-    """Länge in Nanometern oder ``None``, wenn KiCad keinen Wert nennt."""
+    """Length in nanometres or ``None`` if KiCad names no value."""
     try:
         number = int(value)
     except (TypeError, ValueError):
@@ -247,17 +251,19 @@ def _nm(value: Any) -> int | None:
     return number if number > 0 else None
 
 
-#: Werte von ``ZoneConnectionStyle`` der IPC-API (``ZCS_NONE``, ``ZCS_THERMAL``,
-#: ``ZCS_FULL``, ``ZCS_PTH_THERMAL``). Unbekannt und geerbt fehlen.
+#: Values of ``ZoneConnectionStyle`` of the IPC API (``ZCS_NONE``,
+#: ``ZCS_THERMAL``, ``ZCS_FULL``, ``ZCS_PTH_THERMAL``). Unknown and inherited
+#: are missing.
 # @relation(RK-035, scope=line)
 ZONE_CONNECTIONS = {2: "none", 3: "thermal", 4: "solid", 5: "thermal"}
 
 
 def pad_clearance(pad: Any, footprint: int | None) -> int | None:
-    """Der eigene Abstand eines Pads zu fremdem Kupfer in Nanometern (RK-074).
+    """The clearance of a pad of its own to foreign copper in nanometres
+    (RK-074).
 
-    Die Angabe am Pad geht vor der am Bauteil. Ohne beide gilt der Abstand
-    der Netzklasse: ``None``.
+    The value at the pad takes precedence over that at the component. Without
+    both the clearance of the net class applies: ``None``.
 
     @relation(RK-074, scope=function)
     """
@@ -266,12 +272,11 @@ def pad_clearance(pad: Any, footprint: int | None) -> int | None:
 
 
 def zone_connection(settings: Any) -> str | None:
-    """Anschlussart an Kupferflächen aus den Einstellungen eines Pads oder einer Fläche (RK-035).
+    """Kind of connection to copper zones from the settings of a pad or a zone (RK-035).
 
-    ``None`` heißt geerbt: Am Pad gilt dann die Angabe der Fläche. Die
-    Angabe am Footprint liefert die IPC-API nicht. Wärmefallen nur für
-    Durchsteck-Pads zählen wie Wärmefallen, denn angeschlossen ist das Pad
-    in beiden Fällen.
+    ``None`` means inherited: at the pad the value of the zone then applies. The IPC API does not
+    deliver the value at the footprint. Thermal reliefs only for through-hole pads count like
+    thermal reliefs, because the pad is connected in both cases.
 
     @relation(RK-035, scope=function)
     """
@@ -279,7 +284,7 @@ def zone_connection(settings: Any) -> str | None:
 
 
 def netclass_to_model(netclass: Any) -> dict:
-    """Vorgaben einer Netzklasse für das Routen (RTE-005).
+    """Constraints of a net class for routing (RTE-005).
 
     @relation(RTE-005, scope=function)
     """
@@ -294,8 +299,8 @@ def netclass_to_model(netclass: Any) -> dict:
     }
 
 
-#: Vorgaben der Platine, wie KiCad sie in der Projektdatei ablegt. Die IPC-API
-#: liefert sie nicht. Die Werte hier sind die Vorgaben von KiCad für neue Platinen.
+#: Constraints of the board as KiCad stores them in the project file. The IPC API
+#: does not deliver them. The values here are the defaults of KiCad for new boards.
 DEFAULT_RULES = {
     "min_clearance": 0,
     "min_copper_edge_clearance": 500_000,
@@ -310,30 +315,30 @@ DEFAULT_RULES = {
 
 
 def rules_from_project(project: dict | None) -> dict:
-    """Liest die Vorgaben der Platine aus dem Inhalt einer ``.kicad_pro``-Datei."""
+    """Reads the constraints of the board from the content of a ``.kicad_pro``
+    file."""
     rules = dict(DEFAULT_RULES)
     found = (((project or {}).get("board") or {}).get("design_settings") or {}).get("rules") or {}
     for key in rules:
         value = found.get(key)
         if isinstance(rules[key], bool):
-            # Welche Via-Typen die Platine erlaubt (RK-020).
+            # Which via types the board allows (RK-020).
             if isinstance(value, bool):
                 rules[key] = value
         elif isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
-            rules[key] = round(value * 1_000_000)  # Millimeter in der Datei
+            rules[key] = round(value * 1_000_000)  # millimetres in the file
     return rules
 
 
 class ProjectFileError(Exception):
-    """Die Projektdatei ist da, lässt sich aber nicht lesen."""
+    """The project file is there but cannot be read."""
 
 
 def read_project(board: Any) -> dict | None:
-    """Inhalt der Projektdatei, ``None`` ohne Projektdatei.
+    """Content of the project file, ``None`` without a project file.
 
-    Eine Projektdatei, die sich nicht lesen lässt, ist ein Fehler: Sonst
-    routete das Plugin mit schwächeren Vorgaben, als der Nutzer eingestellt
-    hat.
+    A project file that cannot be read is an error: otherwise the plugin would
+    route with weaker constraints than the user has set.
     """
     import json
     from pathlib import Path
@@ -341,7 +346,7 @@ def read_project(board: Any) -> dict | None:
     try:
         project = board.get_project()
         path = Path(project.path) / f"{project.name}.kicad_pro"
-    except Exception:  # noqa: BLE001 - Platine ohne Projekt
+    except Exception:  # noqa: BLE001 - board without a project
         return None
     if not path.is_file():
         return None
@@ -353,11 +358,11 @@ def read_project(board: Any) -> dict | None:
 
 
 def read_custom_rules(board: Any):
-    """Die eigenen Regeln zu Leiterbahnbreite, Leitungslänge und
-    Längengleichheit aus ``<Projekt>.kicad_dru`` (RK-040, RTE-031).
+    """The custom rules for track width, track length and length matching from
+    ``<project>.kicad_dru`` (RK-040, RTE-031).
 
-    Ohne die Datei gibt es keine. Eine Datei, die sich nicht lesen lässt, ist
-    wie bei der Projektdatei ein Fehler.
+    Without the file there are none. A file that cannot be read is an error,
+    as with the project file.
 
     @relation(RK-040, RTE-031, scope=function)
     """
@@ -368,7 +373,7 @@ def read_custom_rules(board: Any):
     try:
         project = board.get_project()
         path = Path(project.path) / f"{project.name}.kicad_dru"
-    except Exception:  # noqa: BLE001 - Platine ohne Projekt
+    except Exception:  # noqa: BLE001 - board without a project
         return custom_rules.Rules()
     if not path.is_file():
         return custom_rules.Rules()
@@ -379,10 +384,10 @@ def read_custom_rules(board: Any):
 
 
 def apply_custom_rules(class_models: dict[str, dict], rules: Any, layer_names: list[str]) -> None:
-    """Trägt je Netzklasse die Breite je Lage aus den eigenen Regeln ein (RK-040).
+    """Enters per net class the width per layer from the custom rules (RK-040).
 
-    Eine Klasse ohne eigene Breite rechnet wie der Kern mit der von
-    ``Default``.
+    A class without a width of its own computes with that of ``Default``, as the
+    core does.
 
     @relation(RK-040, scope=function)
     """
@@ -390,7 +395,7 @@ def apply_custom_rules(class_models: dict[str, dict], rules: Any, layer_names: l
 
     if not rules.widths:
         return
-    # Auch Netze ohne Klasse laufen im Kern über ``Default``.
+    # Nets without a class also run under ``Default`` in the core.
     class_models.setdefault("Default", {"name": "Default"})
     fallback = class_models["Default"].get("track_width")
     for name, model in class_models.items():
@@ -400,9 +405,9 @@ def apply_custom_rules(class_models: dict[str, dict], rules: Any, layer_names: l
 
 
 def apply_length_rules(net_models: list[dict], rules: Any) -> None:
-    """Trägt je Netz ein, was die eigenen Regeln zu Leitungslänge und
-    Längengleichheit verlangen (RTE-031): Der Kern verschiebt ein Netz nur,
-    wenn es danach noch in seinen Grenzen liegt.
+    """Enters per net what the custom rules demand for track length and length
+    matching (RTE-031): the core moves a net only if it still lies within
+    its limits afterwards.
 
     @relation(RTE-031, scope=function)
     """
@@ -415,15 +420,17 @@ def apply_length_rules(net_models: list[dict], rules: Any) -> None:
 
 
 def read_rules(board: Any) -> dict:
-    """Vorgaben der Platine aus der Projektdatei, ohne sie die Vorgaben von KiCad."""
+    """Constraints of the board from the project file, without it the defaults of
+    KiCad."""
     return rules_from_project(read_project(board))
 
 
 def microvias_from_project(project: dict | None) -> dict[str, dict]:
-    """Maße der Microvias je Netzklasse aus dem Inhalt einer ``.kicad_pro``-Datei.
+    """Dimensions of the microvias per net class from the content of a
+    ``.kicad_pro`` file.
 
-    Die IPC-API nennt sie nicht (KiCad 10.0.8), sie stehen nur in der
-    Projektdatei, in Millimetern.
+    The IPC API does not name them (KiCad 10.0.8), they are only in the project
+    file, in millimetres.
 
     @relation(RK-020, scope=function)
     """
@@ -443,22 +450,22 @@ def microvias_from_project(project: dict | None) -> dict[str, dict]:
 
 
 def project_classes(board: Any) -> list:
-    """Alle Netzklassen des Projekts, auch die, die kein Netz gerade nutzt.
+    """All net classes of the project, also those that no net uses right now.
 
-    Eine Klasse ohne eigenen Wert erbt ihn von ``Default``. Die muss der
-    Kern deshalb auch dann kennen, wenn ihr kein Netz angehört.
+    A class without a value of its own inherits it from ``Default``. The core
+    therefore has to know that one even if no net belongs to it.
     """
     try:
         return list(board.get_project().get_net_classes())
-    except Exception:  # noqa: BLE001 - dann bleiben die Klassen der Netze
+    except Exception:  # noqa: BLE001 - then the classes of the nets remain
         return []
 
 
 def text_models(board: Any, layer_names: dict) -> list[dict]:
-    """Text auf Kupferlagen als Grafik ohne Netz.
+    """Text on copper layers as graphics without a net.
 
-    Die IPC-API liefert die Striche eines Textes nicht einzeln. Der Kern
-    bekommt deshalb das umschließende Rechteck und hält davon Abstand.
+    The IPC API does not deliver the strokes of a text one by one. The core
+    therefore gets the bounding rectangle and keeps clear of it.
 
     @relation(ARCH-019, scope=function)
     """
@@ -467,8 +474,8 @@ def text_models(board: Any, layer_names: dict) -> list[dict]:
         return []
     boxes = board.get_item_bounding_box(texts)
     models = []
-    # Ohne Rechteck fehlt der Eintrag in der Antwort. Dann passt die
-    # Zuordnung nicht mehr, und jeder Text wird einzeln gefragt.
+    # Without a rectangle the entry is missing in the answer. Then the
+    # assignment no longer fits, and every text is asked for separately.
     if len(boxes) != len(texts):
         boxes = [board.get_item_bounding_box(text) for text in texts]
     for text, box in zip(texts, boxes):
@@ -489,10 +496,10 @@ def text_models(board: Any, layer_names: dict) -> list[dict]:
 
 
 def keepout_to_model(zone: Any, layer_names: dict) -> dict | None:
-    """Eine Sperrfläche von KiCad im Datenmodell des Kerns (RK-030).
+    """A keepout area of KiCad in the data model of the core (RK-030).
 
-    Sperrflächen, die weder Leiterbahnen noch Vias verbieten, entfallen.
-    ``layer_names`` nennt die Kupferlagen. Andere Lagen entfallen.
+    Keepout areas that forbid neither tracks nor vias are dropped.
+    ``layer_names`` names the copper layers. Other layers are dropped.
 
     @relation(RK-030, scope=function)
     """
@@ -508,7 +515,7 @@ def keepout_to_model(zone: Any, layer_names: dict) -> dict | None:
 
 
 def _length(item: Any, name: str) -> int | None:
-    """Eine Länge des Elements in Nanometern. ``None``, wenn es sie nicht nennt."""
+    """A length of the item in nanometres. ``None`` if it does not name one."""
     value = getattr(item, name, None)
     return int(value) if isinstance(value, (int, float)) and value > 0 else None
 
@@ -518,7 +525,7 @@ def _locked(item: Any) -> bool:
 
 
 def read_board(board: Any) -> dict:
-    """Liest alles, was der Kern von der Platine braucht.
+    """Reads everything the core needs from the board.
 
     @relation(RK-030, RK-034, scope=function)
     """
@@ -528,7 +535,7 @@ def read_board(board: Any) -> dict:
     layer_names = dict(layers)
 
     references: dict[str, str] = {}
-    # Eigener Abstand des Bauteils, je Pad (RK-074).
+    # Clearance of the component of its own, per pad (RK-074).
     footprint_clearance: dict[str, int | None] = {}
     components = []
     footprints = list(board.get_footprints())
@@ -555,15 +562,16 @@ def read_board(board: Any) -> dict:
     for name, sizes in microvias_from_project(project).items():
         if name in class_models:
             for key, value in sizes.items():
-                # Was die IPC-API nennt, geht vor.
+                # What the IPC API names takes precedence.
                 if class_models[name].get(key) is None:
                     class_models[name][key] = value
 
     pads = list(board.get_pads())
     shapes: dict[str, list[dict]] = {pad.id.value: [] for pad in pads}
     for layer, name in layers:
-        # KiCad liefert die Form auch für Lagen, auf denen das Pad gar nicht
-        # liegt. Deshalb nur die Pads fragen, die die Lage im Padstack haben.
+        # KiCad delivers the shape also for layers on which the pad does not
+        # lie at all. Therefore ask only for the pads that have the layer in
+        # their padstack.
         on_layer = [pad for pad in pads if layer in pad.padstack.layers]
         if not on_layer:
             continue
@@ -633,7 +641,7 @@ def read_board(board: Any) -> dict:
             if model is not None:
                 keepouts.append(model)
     for footprint in footprints:
-        # Sperrflächen in Footprints, zum Beispiel unter Antennen (RK-030).
+        # Keepout areas in footprints, for example under antennas (RK-030).
         for item in getattr(footprint.definition, "items", ()):
             is_rule_area = getattr(item, "is_rule_area", None)
             if callable(is_rule_area) and is_rule_area():
@@ -659,8 +667,8 @@ def read_board(board: Any) -> dict:
                 "name": zone.name,
                 "fills": fills,
                 "locked": _locked(zone),
-                # Womit KiCad die Fläche beim nächsten Füllen um fremdes
-                # Kupfer herumführt (RK-034).
+                # What KiCad leads the zone around foreign copper with at the
+                # next fill (RK-034).
                 "clearance": _length(zone, "clearance"),
                 "min_width": _length(zone, "min_thickness"),
                 "pad_connection": zone_connection(getattr(zone, "connection", None)),
@@ -671,12 +679,12 @@ def read_board(board: Any) -> dict:
     outline: list[dict] = []
     for shape in board.get_shapes():
         if shape.layer in layer_names:
-            # Auch Grafik ohne Netz: Neue Leiterbahnen müssen ihr ausweichen.
+            # Graphics without a net too: new tracks have to avoid them.
             model = graphic_to_model(shape, layer_names[shape.layer])
             if model is not None:
                 graphic_models.append(model)
         elif shape.layer == BoardLayer.BL_Edge_Cuts:
-            # Platinenrand und Ausschnitte: nur der Verlauf zählt.
+            # Board edge and cutouts: only the outline counts.
             model = graphic_to_model(shape, "Edge.Cuts")
             if model is not None:
                 outline.extend({"points": stroke["points"], "width": 0} for stroke in model["strokes"])
@@ -689,8 +697,8 @@ def read_board(board: Any) -> dict:
 
     heights = layer_heights(board, layers)
     if not heights:
-        # Ohne Lagenaufbau fehlt der Länge die Höhe der Vias: Netze mit
-        # Längenvorgabe bleiben dann beim Schieben liegen (RTE-031).
+        # Without a stackup the length lacks the height of the vias: nets with
+        # a length constraint then stay in place when shoving (RTE-031).
         for net in net_models:
             if "length" in net.get("spec", {}):
                 net["spec"]["fixed"] = True
@@ -704,9 +712,9 @@ def read_board(board: Any) -> dict:
     return {
         "layers": layer_models,
         "rules": rules_from_project(project),
-        # Eigene Regeln zur Leiterbahnbreite, die das Plugin nicht auswerten kann.
+        # Custom rules for the track width that the plugin cannot evaluate.
         "skipped_rules": custom.skipped,
-        # Eigene Regeln zu Länge und Längengleichheit, die es nicht auswerten kann.
+        # Custom rules for length and length matching that it cannot evaluate.
         "skipped_length_rules": custom.skipped_lengths,
         "classes": list(class_models.values()),
         "outline": outline,
@@ -722,7 +730,7 @@ def read_board(board: Any) -> dict:
 
 
 def summarize(nets: Iterable[dict]) -> dict[str, int]:
-    """Zählt die Netze je Routing-Stand."""
+    """Counts the nets per routing state."""
     counts = {"single": 0, "unrouted": 0, "partial": 0, "routed": 0}
     for net in nets:
         counts[net["state"]] += 1

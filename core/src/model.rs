@@ -1,31 +1,31 @@
-//! Datenmodell der Platine, wie es das Plugin an den Kern übergibt.
+//! Data model of the board as the plugin passes it to the core.
 //!
-//! Längen sind Nanometer, Punkte Paare `[x, y]`, Lagen werden über ihren
-//! Namen angesprochen (`F.Cu`, `In1.Cu`, ...). Felder, die der Kern nicht
-//! kennt, überliest er. Neue Vorgaben lassen sich so ergänzen, ohne dass sich
-//! die Schnittstelle ändert (ARCH-009, ARCH-010, ARCH-011).
+//! Lengths are nanometres, points pairs `[x, y]`, layers are addressed by
+//! their name (`F.Cu`, `In1.Cu`, ...). The core skips fields it does not
+//! know. New constraints can thus be added without the interface changing
+//! (ARCH-009, ARCH-010, ARCH-011).
 //!
 //! @relation(ARCH-009, ARCH-010, ARCH-011, scope=file)
 
 use crate::geom::Pt;
 use serde::{Deserialize, Serialize};
 
-/// Version des Datenmodells und des Protokolls.
+/// Version of the data model and of the protocol.
 pub const SCHEMA: u32 = 1;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Board {
-    /// Kupferlagen in der Reihenfolge des Lagenaufbaus, oben zuerst.
+    /// Copper layers in the order of the stackup, top first.
     pub layers: Vec<Layer>,
-    /// Vorgaben der Platine für das Routen (RTE-005).
+    /// Constraints of the board for routing (RTE-005).
     ///
     /// @relation(RTE-005, scope=function)
     #[serde(default)]
     pub rules: Rules,
-    /// Netzklassen mit ihren Vorgaben.
+    /// Net classes with their constraints.
     #[serde(default)]
     pub classes: Vec<NetClass>,
-    /// Platinenrand und Ausschnitte als Linienzüge ohne Breite.
+    /// Board edge and cutouts as polylines without width.
     #[serde(default)]
     pub outline: Vec<Stroke>,
     #[serde(default)]
@@ -40,23 +40,22 @@ pub struct Board {
     pub vias: Vec<Via>,
     #[serde(default)]
     pub zones: Vec<Zone>,
-    /// Grafik auf Kupferlagen, die zu einem Netz gehört.
+    /// Graphics on copper layers that belong to a net.
     #[serde(default)]
     pub graphics: Vec<Graphic>,
-    /// Sperrflächen der Platine und der Footprints (RK-030).
+    /// Keepout areas of the board and of the footprints (RK-030).
     ///
     /// @relation(RK-030, scope=function)
     #[serde(default)]
     pub keepouts: Vec<Keepout>,
 }
 
-/// Eine Sperrfläche: Auf ihren Lagen sind Leiterbahnen, Vias oder beides
-/// verboten.
+/// A keepout area: on its layers tracks, vias or both are forbidden.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Keepout {
     pub id: String,
-    /// Lagen der Sperrfläche. Lagen, die keine Kupferlagen sind, überliest
-    /// der Kern.
+    /// Layers of the keepout area. The core skips layers that are not copper
+    /// layers.
     pub layers: Vec<String>,
     pub polygons: Vec<PolygonData>,
     #[serde(default)]
@@ -65,7 +64,7 @@ pub struct Keepout {
     pub vias: bool,
 }
 
-/// Kleinste Abstände und Maße der Platine in Nanometern.
+/// Smallest clearances and dimensions of the board in nanometres.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Rules {
@@ -75,11 +74,11 @@ pub struct Rules {
     pub min_hole_clearance: i64,
     pub min_track_width: i64,
     pub min_via_diameter: i64,
-    /// Die Platine erlaubt Vias, die nicht alle Lagen verbinden (RK-020).
+    /// The board allows vias that do not connect all layers (RK-020).
     ///
     /// @relation(RK-020, scope=function)
     pub allow_blind_buried_vias: bool,
-    /// Die Platine erlaubt Microvias zwischen benachbarten Lagen (RK-020).
+    /// The board allows microvias between adjacent layers (RK-020).
     ///
     /// @relation(RK-020, scope=function)
     pub allow_microvias: bool,
@@ -87,7 +86,7 @@ pub struct Rules {
 }
 
 impl Default for Rules {
-    /// Die Vorgaben von KiCad für neue Platinen.
+    /// The defaults of KiCad for new boards.
     fn default() -> Self {
         Rules {
             min_clearance: 0,
@@ -103,8 +102,8 @@ impl Default for Rules {
     }
 }
 
-/// Vorgaben einer Netzklasse. Fehlt ein Wert, gilt der der Klasse `Default`
-/// und sonst eine feste Vorgabe des Kerns.
+/// Constraints of a net class. If a value is missing, that of the class
+/// `Default` applies and otherwise a fixed default of the core.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct NetClass {
     pub name: String,
@@ -112,8 +111,8 @@ pub struct NetClass {
     pub clearance: Option<i64>,
     #[serde(default)]
     pub track_width: Option<i64>,
-    /// Breite der Leiterbahn auf einzelnen Lagen, nach dem Namen der Lage
-    /// (RK-040). Auf den anderen Lagen gilt `track_width`.
+    /// Width of the track on single layers, by the name of the layer
+    /// (RK-040). On the other layers `track_width` applies.
     ///
     /// @relation(RK-040, scope=function)
     #[serde(default)]
@@ -122,7 +121,7 @@ pub struct NetClass {
     pub via_diameter: Option<i64>,
     #[serde(default)]
     pub via_drill: Option<i64>,
-    /// Maße eines Microvias (RK-020).
+    /// Dimensions of a microvia (RK-020).
     ///
     /// @relation(RK-020, scope=function)
     #[serde(default)]
@@ -134,10 +133,10 @@ pub struct NetClass {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Layer {
     pub name: String,
-    /// Abstand der Oberseite und der Unterseite des Kupfers von der
-    /// Oberseite der Platine in Nanometern. Daraus ergibt sich die Höhe
-    /// eines Vias für die Leitungslänge (RTE-031). Fehlen die Angaben,
-    /// zählt ein Via nicht zur Länge.
+    /// Distance of the top side and the bottom side of the copper from the
+    /// top side of the board in nanometres. From it follows the height of a
+    /// via for the track length (RTE-031). If the values are missing, a via
+    /// does not count towards the length.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub top: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -147,30 +146,30 @@ pub struct Layer {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Net {
     pub name: String,
-    /// Name der Netzklasse.
+    /// Name of the net class.
     #[serde(default)]
     pub class: Option<String>,
-    /// Zusätzliche Vorgaben für dieses Netz (ARCH-010).
+    /// Additional constraints for this net (ARCH-010).
     ///
     /// @relation(ARCH-010, scope=function)
     #[serde(default)]
     pub spec: NetSpec,
 }
 
-/// Vorgaben je Netz.
+/// Constraints per net.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct NetSpec {
-    /// Name des zweiten Netzes eines Paares.
+    /// Name of the second net of a pair.
     #[serde(default)]
     pub pair: Option<String>,
-    /// Längenvorgabe in Nanometern.
+    /// Length constraint in nanometres.
     #[serde(default)]
     pub length: Option<LengthSpec>,
-    /// Reihenfolge der Anschlüsse, als IDs von Pads.
+    /// Order of the connections, as IDs of pads.
     #[serde(default)]
     pub order: Vec<String>,
-    /// Das Netz bleibt beim Schieben liegen, zum Beispiel weil es mit
-    /// anderen Netzen gleich lang sein muss (RTE-031).
+    /// The net stays in place when shoving, for example because it has to be
+    /// as long as other nets (RTE-031).
     #[serde(default)]
     pub fixed: bool,
 }
@@ -183,12 +182,12 @@ pub struct LengthSpec {
     pub max: Option<i64>,
 }
 
-/// Ein Bauteil mit Rolle und Bezugsziel (ARCH-011). Beides darf leer sein.
+/// A component with role and reference target (ARCH-011). Both may be empty.
 ///
 /// @relation(ARCH-011, scope=function)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Component {
-    /// Referenzbezeichner, zum Beispiel `U3`.
+    /// Reference designator, for example `U3`.
     pub reference: String,
     #[serde(default)]
     pub role: Option<String>,
@@ -196,7 +195,7 @@ pub struct Component {
     pub target: Option<String>,
 }
 
-/// Ein Polygon: Umriss und Löcher als geschlossene Linienzüge.
+/// A polygon: outline and holes as closed polylines.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct PolygonData {
     pub outline: Vec<Pt>,
@@ -204,7 +203,7 @@ pub struct PolygonData {
     pub holes: Vec<Vec<Pt>>,
 }
 
-/// Kupfer auf einer Lage.
+/// Copper on one layer.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct LayerShape {
     pub layer: String,
@@ -214,52 +213,53 @@ pub struct LayerShape {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Pad {
     pub id: String,
-    /// Leer, wenn das Pad zu keinem Netz gehört.
+    /// Empty if the pad belongs to no net.
     #[serde(default)]
     pub net: String,
-    /// Referenzbezeichner des Bauteils.
+    /// Reference designator of the component.
     #[serde(default)]
     pub component: String,
-    /// Nummer oder Name des Pins.
+    /// Number or name of the pin.
     #[serde(default)]
     pub number: String,
     pub position: Pt,
-    /// Im Schaltplan als nicht verbunden markiert (RTE-010).
+    /// Marked as not connected in the schematic (RTE-010).
     ///
     /// @relation(RTE-010, scope=function)
     #[serde(default)]
     pub no_connect: bool,
-    /// Kupfer des Pads je Lage.
+    /// Copper of the pad per layer.
     #[serde(default)]
     pub shapes: Vec<LayerShape>,
-    /// Durchmesser der Bohrung in x und y, `None` ohne Bohrung.
+    /// Diameter of the drill hole in x and y, `None` without a drill hole.
     #[serde(default)]
     pub drill: Option<Pt>,
-    /// Anschlussart an Kupferflächen (RK-035). Ohne Angabe gilt die der
-    /// Fläche.
+    /// Kind of connection to copper zones (RK-035). Without a value that of
+    /// the zone applies.
     ///
     /// @relation(RK-035, scope=function)
     #[serde(default)]
     pub zone_connection: Option<ZoneConnection>,
-    /// Eigener Abstand des Pads oder seines Bauteils zu fremdem Kupfer. Er
-    /// gilt für das Pad anstelle des Abstands seiner Netzklasse (RK-074).
+    /// Clearance of the pad or of its component of its own to foreign copper.
+    /// It applies to the pad instead of the clearance of its net class
+    /// (RK-074).
     ///
     /// @relation(RK-074, scope=function)
     #[serde(default)]
     pub clearance: Option<i64>,
 }
 
-/// Wie ein Pad an eine Kupferfläche seines Netzes anschließt (RK-035).
+/// How a pad connects to a copper zone of its net (RK-035).
 ///
 /// @relation(RK-035, scope=function)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ZoneConnection {
-    /// Die Fläche hält Abstand, das Pad ist nicht angeschlossen.
+    /// The zone keeps clear, the pad is not connected.
     None,
-    /// Über Wärmefallen.
+    /// Through thermal reliefs.
     Thermal,
-    /// Vollflächig.
+    /// Solid.
     Solid,
 }
 
@@ -271,7 +271,7 @@ pub struct Track {
     pub layer: String,
     pub start: Pt,
     pub end: Pt,
-    /// Mittlerer Punkt eines Bogens. Ohne ihn ist die Leiterbahn gerade.
+    /// Middle point of an arc. Without it the track is straight.
     #[serde(default)]
     pub mid: Option<Pt>,
     pub width: i64,
@@ -288,7 +288,7 @@ pub struct Via {
     pub diameter: i64,
     #[serde(default)]
     pub drill: i64,
-    /// Erste und letzte Lage, die das Via verbindet.
+    /// First and last layer that the via connects.
     pub layers: (String, String),
     #[serde(default)]
     pub locked: bool,
@@ -301,43 +301,43 @@ pub struct Zone {
     pub net: String,
     #[serde(default)]
     pub name: String,
-    /// Gefülltes Kupfer je Lage. Jedes Polygon ist eine eigene Insel.
+    /// Filled copper per layer. Every polygon is an island of its own.
     #[serde(default)]
     pub fills: Vec<LayerShape>,
     #[serde(default)]
     pub locked: bool,
-    /// Abstand, den die Fläche zu fremdem Kupfer hält. Ohne Angabe gilt der
-    /// der Netzklassen.
+    /// Clearance that the zone keeps to foreign copper. Without a value that
+    /// of the net classes applies.
     #[serde(default)]
     pub clearance: Option<i64>,
-    /// Mindestbreite der Füllung.
+    /// Minimum width of the fill.
     #[serde(default)]
     pub min_width: Option<i64>,
-    /// Anschlussart für Pads, die keine eigene nennen (RK-035).
+    /// Kind of connection for pads that name none of their own (RK-035).
     ///
     /// @relation(RK-035, scope=function)
     #[serde(default)]
     pub pad_connection: Option<ZoneConnection>,
 }
 
-/// Ein Linienzug mit Breite.
+/// A polyline with a width.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Stroke {
     pub points: Vec<Pt>,
     pub width: i64,
 }
 
-/// Grafik auf einer Kupferlage: Linien, Bögen, Kreise, Rechtecke, Polygone.
+/// Graphics on a copper layer: lines, arcs, circles, rectangles, polygons.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Graphic {
     pub id: String,
     #[serde(default)]
     pub net: String,
     pub layer: String,
-    /// Gefüllte Flächen.
+    /// Filled areas.
     #[serde(default)]
     pub polygons: Vec<PolygonData>,
-    /// Linien und Umrisse.
+    /// Lines and outlines.
     #[serde(default)]
     pub strokes: Vec<Stroke>,
     #[serde(default)]

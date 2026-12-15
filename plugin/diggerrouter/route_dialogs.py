@@ -1,4 +1,4 @@
-"""Dialoge rund um ein laufendes Routen, gemeinsam für beide Knöpfe."""
+"""Dialogs around a running routing, shared by both buttons."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from .i18n import tr
 
 
 def ask_unlock(parent: wx.Window | None, count: int) -> bool:
-    """Fragt, ob auch gesperrte Leiterbahnen und Vias weichen dürfen (RTE-035).
+    """Asks whether locked tracks and vias may give way too (RTE-035).
 
     @relation(RTE-035, scope=function)
     """
@@ -31,11 +31,11 @@ def ask_unlock(parent: wx.Window | None, count: int) -> bool:
 
 
 def ask_cancel_choice(parent: wx.Window | None, state: actions.Cancelled, display: Callable[[str], str] = str) -> str:
-    """Fragt nach einem Abbruch, was mit dem Verlegten geschehen soll (RTE-042).
+    """Asks after a cancellation what shall happen to what was laid (RTE-042).
 
-    Antwortet mit ``actions.KEEP``, ``actions.DROP_ACTIVE`` oder
-    ``actions.RESTORE``. Die Wahl "löschen" gibt es nur, wenn der Lauf für das
-    Netz, an dem er gerade arbeitete, schon etwas verlegt hat.
+    Answers with ``actions.KEEP``, ``actions.DROP_ACTIVE`` or
+    ``actions.RESTORE``. The choice "delete" exists only if the run has already
+    laid something for the net it was working on.
 
     @relation(RTE-042, scope=function)
     """
@@ -69,7 +69,7 @@ def ask_cancel_choice(parent: wx.Window | None, state: actions.Cancelled, displa
     layout.Add(text, 0, wx.ALL, dialog.FromDIP(12))
     layout.Add(row, 0, wx.ALIGN_RIGHT | wx.LEFT | wx.RIGHT | wx.BOTTOM, dialog.FromDIP(12))
     dialog.SetSizerAndFit(layout)
-    # Escape behält alles: Das lässt sich mit Strg+Z noch zurücknehmen.
+    # Escape keeps everything: that can still be undone with Ctrl+Z.
     dialog.SetEscapeId(wx.ID_OK)
     if parent is None:
         dialog.CentreOnScreen()

@@ -453,7 +453,7 @@ RATIONALE: >>>
 English is the primary language of the project. German users keep the interface they know, and nobody has to set the language a second time after having set it in KiCad.
 <<<
 COMMENT: >>>
-[Claude] Request of the user of 2026-12-15. Still German in every language: the messages of the routing core about board data it cannot process.
+[Claude] Request of the user of 2026-12-15. English in every language: the messages of the routing core about board data it cannot process.
 <<<
 COMMENT: >>>
 [DE] Sprache der Bedienoberfläche
@@ -462,7 +462,7 @@ Der Nutzer muss das Plugin auf Englisch oder auf Deutsch bedienen und zwischen b
 
 Begründung: Englisch ist die Hauptsprache des Projekts. Deutsche Nutzer behalten die Oberfläche, die sie kennen, und niemand muss die Sprache ein zweites Mal einstellen, nachdem er sie in KiCad eingestellt hat.
 
-Kommentar: [Claude] Wunsch des Nutzers vom 15.12.2026. In jeder Sprache noch deutsch: die Meldungen des Routing-Kerns zu Daten der Platine, die er nicht verarbeiten kann.
+Kommentar: [Claude] Wunsch des Nutzers vom 15.12.2026. In jeder Sprache englisch: die Meldungen des Routing-Kerns zu Daten der Platine, die er nicht verarbeiten kann.
 <<<
 
 [[/SECTION]]

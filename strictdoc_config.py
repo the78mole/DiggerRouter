@@ -15,14 +15,13 @@ def create_config() -> ProjectConfig:
             "CHOICE_STATISTICS_SCREEN",
             "TREE_MAP_SCREEN",
             "DIFF",
-            # Verknüpft Anforderungen mit dem Quellcode. Der Code verweist mit
-            # @relation(UID, scope=...) auf die Anforderungen, siehe
-            # CONTRIBUTING.md.
+            # Links requirements with the source code. The code refers to the
+            # requirements with @relation(UID, scope=...), see CONTRIBUTING.md.
             "REQUIREMENT_TO_SOURCE_TRACEABILITY",
-            # Liest Python und Rust mit Tree-sitter, damit Relationen auf
-            # Funktionen zeigen können statt nur auf Dateien.
+            # Reads Python and Rust with Tree-sitter so that relations can
+            # point to functions instead of only to files.
             "SOURCE_FILE_LANGUAGE_PARSERS",
-            # ALL_FEATURES schaltet STATIC_EDITING nicht ein.
+            # ALL_FEATURES does not switch on STATIC_EDITING.
             "STATIC_EDITING",
         ],
         grammars={
@@ -31,7 +30,7 @@ def create_config() -> ProjectConfig:
         include_doc_paths=[
             "/req/sdoc/",
         ],
-        # Nur diese Dateien durchsucht StrictDoc nach @relation-Markern.
+        # StrictDoc searches only these files for @relation markers.
         include_source_paths=[
             "/core/src/**.rs",
             "/core/tests/**.rs",
