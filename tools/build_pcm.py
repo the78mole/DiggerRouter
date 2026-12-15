@@ -1,26 +1,27 @@
 #!/usr/bin/env python3
-"""Baut das Paket und das Repository für den Plugin-Manager (PCM) von KiCad.
+"""Builds the package and the repository for the plugin manager (PCM) of
+KiCad.
 
 @relation(BER-001, BER-010, scope=file)
 
-Drei Schritte, jeder ein Unterbefehl:
+Three steps, each a subcommand:
 
 ``package``
-    Packt das Plugin, den Routing-Kern aller Plattformen und ``metadata.json``
-    in ein ZIP. Schreibt daneben ``pcm-version.json`` mit Download-Adresse,
-    Größe und SHA-256 dieser Version.
+    Packs the plugin, the routing core of all platforms and ``metadata.json``
+    into a ZIP. Writes ``pcm-version.json`` next to it with download address,
+    size and SHA-256 of this version.
 
 ``repository``
-    Erzeugt aus den ``pcm-version.json`` aller Releases die Dateien
-    ``repository.json``, ``packages.json`` und ``resources.zip``. Diese drei
-    Dateien liegen auf GitHub Pages. Die Adresse von ``repository.json`` trägt
-    der Nutzer im Plugin-Manager ein.
+    Creates the files ``repository.json``, ``packages.json`` and
+    ``resources.zip`` from the ``pcm-version.json`` of all releases. These
+    three files are on GitHub Pages. The user enters the address of
+    ``repository.json`` in the plugin manager.
 
 ``validate``
-    Prüft JSON-Dateien gegen das PCM-Schema von KiCad.
+    Checks JSON files against the PCM schema of KiCad.
 
-Das Format beschreibt https://dev-docs.kicad.org/en/addons/. Die Dateien
-folgen dem Schema v1. KiCad 9 und KiCad 10 lesen es beide.
+The format is described at https://dev-docs.kicad.org/en/addons/. The files
+follow schema v1. KiCad 9 and KiCad 10 both read it.
 """
 
 from __future__ import annotations
@@ -39,7 +40,8 @@ PLUGIN_DIR = ROOT / "plugin"
 METADATA_TEMPLATE = ROOT / "pcm" / "metadata.json"
 ICON = ROOT / "pcm" / "resources" / "icon.png"
 
-#: Plattformen des Routing-Kerns und ihr Name im Plugin-Manager (ARCH-015).
+#: Platforms of the routing core and their name in the plugin manager
+#: (ARCH-015).
 # @relation(ARCH-015, BER-002, scope=range_start)
 CORE_PLATFORMS = {
     "linux-x86_64": "linux",
@@ -49,15 +51,15 @@ CORE_PLATFORMS = {
 }
 # @relation(ARCH-015, BER-002, scope=range_end)
 
-#: Älteste KiCad-Version, die das Paket anbietet (ARCH-007).
+#: Oldest KiCad version that the package offers (ARCH-007).
 # @relation(ARCH-007, scope=line)
 KICAD_VERSION_MIN = "9.0"
 
-#: Der Plugin-Manager lässt nur Zahlen zu: major[.minor[.patch]] (BER-003).
+#: The plugin manager allows only numbers: major[.minor[.patch]] (BER-003).
 # @relation(BER-003, scope=line)
 VERSION_PATTERN = re.compile(r"^\d{1,4}(\.\d{1,4}(\.\d{1,6})?)?$")
 
-#: Fester Zeitstempel, damit dieselben Eingaben dasselbe ZIP ergeben (BER-005).
+#: Fixed timestamp so that the same inputs yield the same ZIP (BER-005).
 # @relation(BER-005, scope=line)
 ZIP_DATE = (2020, 1, 1, 0, 0, 0)
 
@@ -74,13 +76,13 @@ def write_json(path: Path, data: object) -> None:
 
 
 def check_version(version: str) -> str:
-    """Lehnt eine Version ab, die der Plugin-Manager nicht annimmt (BER-003).
+    """Rejects a version that the plugin manager does not accept (BER-003).
 
     @relation(BER-003, scope=function)
     """
     if not VERSION_PATTERN.match(version):
         raise SystemExit(
-            f"Version {version!r} passt nicht zum PCM-Schema (major[.minor[.patch]], nur Ziffern)."
+            f"Version {version!r} does not match the PCM schema (major[.minor[.patch]], digits only)."
         )
     return version
 
@@ -97,7 +99,7 @@ def load_metadata() -> dict:
 
 
 def plugin_files() -> list[tuple[str, Path]]:
-    """Dateien des Python-Plugins als (Pfad im Archiv, Quelldatei)."""
+    """Files of the Python plugin as (path in the archive, source file)."""
     files = []
     for path in sorted(PLUGIN_DIR.rglob("*")):
         if not path.is_file():
@@ -106,14 +108,14 @@ def plugin_files() -> list[tuple[str, Path]]:
         if IGNORED_NAMES.intersection(relative.parts) or path.suffix in IGNORED_SUFFIXES:
             continue
         if relative.parts[0] == "bin":
-            # Der Kern kommt aus --core-dir, nicht aus dem Arbeitsverzeichnis.
+            # The core comes from --core-dir, not from the working directory.
             continue
         files.append((f"plugins/{relative.as_posix()}", path))
     return files
 
 
 def core_files(core_dir: Path, allow_missing: bool) -> tuple[list[tuple[str, Path]], list[str]]:
-    """Programme des Routing-Kerns und die Plattformen, die sie abdecken.
+    """Programs of the routing core and the platforms they cover.
 
     @relation(BER-002, scope=function)
     """
@@ -131,41 +133,41 @@ def core_files(core_dir: Path, allow_missing: bool) -> tuple[list[tuple[str, Pat
             platforms.append(pcm_platform)
     if missing and not allow_missing:
         raise SystemExit(
-            "Der Routing-Kern fehlt für: "
+            "The routing core is missing for: "
             + ", ".join(missing)
-            + f". Erwartet unter {core_dir}/<plattform>/digger-core[.exe]."
+            + f". Expected under {core_dir}/<platform>/digger-core[.exe]."
         )
     if not files:
-        raise SystemExit(f"Kein Routing-Kern unter {core_dir} gefunden.")
+        raise SystemExit(f"No routing core found under {core_dir}.")
     return files, platforms
 
 
 def version_file_content(version: str) -> bytes:
-    """Inhalt von ``_version.py`` im Paket (BER-003).
+    """Content of ``_version.py`` in the package (BER-003).
 
     @relation(BER-003, scope=function)
     """
     return (
-        '"""Version des Plugins, beim Paketieren von tools/build_pcm.py geschrieben."""\n'
+        '"""Version of the plugin, written by tools/build_pcm.py when packaging."""\n'
         "\n"
         f'__version__ = "{version}"\n'
     ).encode()
 
 
 def add_to_zip(archive: zipfile.ZipFile, name: str, data: bytes, executable: bool = False) -> None:
-    """Legt eine Datei mit festem Zeitstempel ins Archiv (BER-005).
+    """Puts a file with a fixed timestamp into the archive (BER-005).
 
     @relation(BER-005, scope=function)
     """
     info = zipfile.ZipInfo(name, date_time=ZIP_DATE)
     info.compress_type = zipfile.ZIP_DEFLATED
-    info.create_system = 3  # Unix, damit die Dateirechte im Archiv stehen
+    info.create_system = 3  # Unix, so that the file permissions are in the archive
     info.external_attr = (0o100755 if executable else 0o100644) << 16
     archive.writestr(info, data, compresslevel=9)
 
 
 def build_package(args: argparse.Namespace) -> None:
-    """Baut das Paket und seine Versionsbeschreibung (BER-001, BER-004).
+    """Builds the package and its version description (BER-001, BER-004).
 
     @relation(BER-001, BER-004, BER-005, scope=function)
     """
@@ -183,7 +185,7 @@ def build_package(args: argparse.Namespace) -> None:
         "runtime": "ipc",
     }
 
-    # Im Archiv steht nur die eigene Version, ohne download_*-Felder.
+    # The archive contains only its own version, without download_* fields.
     metadata = load_metadata()
     metadata["versions"] = [version_entry]
 
@@ -223,7 +225,7 @@ def build_package(args: argparse.Namespace) -> None:
 # --- repository --------------------------------------------------------------
 
 
-#: Felder, die eine Versionsbeschreibung enthalten darf.
+#: Fields that a version description may contain.
 FRAGMENT_KEYS = {
     "version",
     "status",
@@ -242,11 +244,11 @@ DEFAULT_DOWNLOAD_URL = (
 
 
 def check_fragment(path: Path, url_template: str, require_archive: bool) -> dict:
-    """Liest eine pcm-version.json und prüft, dass sie zu ihrem Release gehört.
+    """Reads a pcm-version.json and checks that it belongs to its release.
 
-    Die Datei kommt aus einem Release und landet in der öffentlichen
-    Paketliste. Sie darf deshalb nur auf das Paket ihres eigenen Releases
-    zeigen, und der Hash muss zum Paket passen.
+    The file comes from a release and ends up in the public package list. It
+    may therefore only point to the package of its own release, and the hash
+    has to match the package.
 
     @relation(BER-011, scope=function)
     """
@@ -256,7 +258,7 @@ def check_fragment(path: Path, url_template: str, require_archive: bool) -> dict
 
     fragment = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(fragment, dict) or not isinstance(fragment.get("version"), str):
-        raise fail("keine Versionsbeschreibung")
+        raise fail("not a version description")
     version = check_version(fragment["version"])
 
     unknown = set(fragment) - FRAGMENT_KEYS
@@ -268,30 +270,30 @@ def check_fragment(path: Path, url_template: str, require_archive: bool) -> dict
     if missing:
         raise fail(f"fehlende Felder: {', '.join(sorted(missing))}")
 
-    # Der Workflow legt je Release ein Verzeichnis mit dem Namen des Tags an.
+    # The workflow creates one directory per release with the name of the tag.
     tag = path.parent.name
     if re.match(r"^v\d", tag) and tag != f"v{version}":
-        raise fail(f"Version {version} passt nicht zum Tag {tag}")
+        raise fail(f"Version {version} does not match the tag {tag}")
 
     file_name = f"DiggerRouter-{version}-pcm.zip"
     expected_url = url_template.format(version=version, file=file_name)
     if fragment["download_url"] != expected_url:
-        raise fail(f"download_url muss {expected_url} sein")
+        raise fail(f"download_url has to be {expected_url}")
     if not re.fullmatch(r"[a-f0-9]{64}", str(fragment["download_sha256"])):
-        raise fail("download_sha256 ist kein SHA-256")
+        raise fail("download_sha256 is not a SHA-256")
 
     archive = path.parent / file_name
     if archive.is_file():
         data = archive.read_bytes()
         if sha256(data) != fragment["download_sha256"] or len(data) != fragment["download_size"]:
-            raise fail(f"Hash oder Größe passt nicht zu {archive.name}")
+            raise fail(f"Hash or size does not match {archive.name}")
     elif require_archive:
-        raise fail(f"{archive.name} fehlt neben der Versionsbeschreibung")
+        raise fail(f"{archive.name} is missing next to the version description")
     return fragment
 
 
 def load_fragments(directory: Path, url_template: str, require_archive: bool) -> list[dict]:
-    """Liest alle pcm-version.json, neueste Version zuerst.
+    """Reads all pcm-version.json, newest version first.
 
     @relation(BER-010, scope=function)
     """
@@ -299,7 +301,7 @@ def load_fragments(directory: Path, url_template: str, require_archive: bool) ->
     for path in sorted(directory.rglob("pcm-version.json")):
         fragment = check_fragment(path, url_template, require_archive)
         if fragment["version"] in by_version:
-            raise SystemExit(f"{path}: Version {fragment['version']} kommt mehrfach vor")
+            raise SystemExit(f"{path}: version {fragment['version']} occurs more than once")
         by_version[fragment["version"]] = fragment
     return sorted(by_version.values(), key=lambda f: version_key(f["version"]), reverse=True)
 
@@ -314,7 +316,7 @@ def resource_entry(url: str, data: bytes, timestamp: int) -> dict:
 
 
 def build_repository(args: argparse.Namespace) -> None:
-    """Schreibt ``repository.json``, ``packages.json`` und ``resources.zip`` (BER-010).
+    """Writes ``repository.json``, ``packages.json`` and ``resources.zip`` (BER-010).
 
     @relation(BER-010, scope=function)
     """
@@ -338,7 +340,8 @@ def build_repository(args: argparse.Namespace) -> None:
     packages_path = out_dir / "packages.json"
     write_json(packages_path, {"packages": [metadata]})
 
-    # resources.zip: je Paket ein Verzeichnis mit dem Bezeichner, darin icon.png.
+    # resources.zip: one directory per package with the identifier, icon.png in
+    # it.
     resources_path = out_dir / "resources.zip"
     with zipfile.ZipFile(resources_path, "w") as archive:
         add_to_zip(archive, f"{metadata['identifier']}/icon.png", ICON.read_bytes())
@@ -356,8 +359,8 @@ def build_repository(args: argparse.Namespace) -> None:
     }
     write_json(out_dir / "repository.json", repository)
     print(
-        f"{out_dir}/repository.json mit {len(versions)} Version(en), "
-        f"neueste: {versions[0]['version']}"
+        f"{out_dir}/repository.json with {len(versions)} version(s), "
+        f"newest: {versions[0]['version']}"
     )
 
 
@@ -365,7 +368,7 @@ def build_repository(args: argparse.Namespace) -> None:
 
 
 def validate(args: argparse.Namespace) -> None:
-    """Prüft Dateien gegen das Schema von KiCad (BER-012).
+    """Checks files against the schema of KiCad (BER-012).
 
     @relation(BER-012, scope=function)
     """
@@ -391,12 +394,12 @@ def validate(args: argparse.Namespace) -> None:
                 location = "/".join(str(p) for p in error.absolute_path) or "(Wurzel)"
                 print(f"{path}: {location}: {error.message}", file=sys.stderr)
         else:
-            print(f"{path}: gültig ({definition})")
+            print(f"{path}: valid ({definition})")
     if failed:
         raise SystemExit(1)
 
 
-# --- Kommandozeile -----------------------------------------------------------
+# --- command line ------------------------------------------------------------
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -409,7 +412,7 @@ def main(argv: list[str] | None = None) -> None:
         "--core-dir",
         type=Path,
         required=True,
-        help="Verzeichnis mit <plattform>/digger-core[.exe]",
+        help="directory with <platform>/digger-core[.exe]",
     )
     package.add_argument("--out", type=Path, default=ROOT / "dist")
     package.add_argument(
@@ -424,13 +427,13 @@ def main(argv: list[str] | None = None) -> None:
     package.add_argument(
         "--allow-missing-platforms",
         action="store_true",
-        help="Paket auch bauen, wenn der Kern für eine Plattform fehlt (nur lokal)",
+        help="build the package even if the core is missing for a platform (local only)",
     )
     package.set_defaults(func=build_package)
 
-    repository = commands.add_parser("repository", help="repository.json und packages.json bauen")
+    repository = commands.add_parser("repository", help="build repository.json and packages.json")
     repository.add_argument(
-        "--fragments", type=Path, required=True, help="Verzeichnis mit pcm-version.json der Releases"
+        "--fragments", type=Path, required=True, help="directory with the pcm-version.json of the releases"
     )
     repository.add_argument(
         "--base-url", default="https://the78mole.github.io/DiggerRouter/pcm"
@@ -443,11 +446,11 @@ def main(argv: list[str] | None = None) -> None:
     repository.add_argument(
         "--require-archives",
         action="store_true",
-        help="Abbrechen, wenn neben einer pcm-version.json das Paket-ZIP fehlt",
+        help="abort if the package ZIP is missing next to a pcm-version.json",
     )
     repository.set_defaults(func=build_repository)
 
-    check = commands.add_parser("validate", help="JSON gegen das PCM-Schema prüfen")
+    check = commands.add_parser("validate", help="check JSON against the PCM schema")
     check.add_argument("--schema", type=Path, required=True)
     check.add_argument("files", type=Path, nargs="+")
     check.set_defaults(func=validate)

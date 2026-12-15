@@ -1,4 +1,4 @@
-//! Routing-Stand über das Protokoll, wie ihn das Plugin abfragt.
+//! Routing state through the protocol as the plugin queries it.
 
 use digger_core::protocol::handle;
 use serde_json::{json, Value};
@@ -7,7 +7,7 @@ mod shared;
 
 use shared::{record, rect, track, MM};
 
-/// SMD-Pad von 1 mm x 1 mm auf einer Lage.
+/// SMD pad of 1 mm x 1 mm on one layer.
 fn pad(id: &str, net: &str, x: i64, y: i64, layer: &str) -> Value {
     json!({
         "id": id, "net": net, "component": "U1", "number": id, "position": [x, y],
@@ -36,7 +36,7 @@ fn net<'a>(result: &'a Value, name: &str) -> &'a Value {
         .unwrap()
         .iter()
         .find(|n| n["name"] == name)
-        .unwrap_or_else(|| panic!("Netz {name} fehlt in {result}"))
+        .unwrap_or_else(|| panic!("net {name} is missing in {result}"))
 }
 
 fn xy(result: &Value, name: &str) -> (u64, u64) {
@@ -47,7 +47,7 @@ fn xy(result: &Value, name: &str) -> (u64, u64) {
     )
 }
 
-/// Vier Pads in einer Reihe im Abstand von 10 mm.
+/// Four pads in a row at a distance of 10 mm.
 fn four_pads() -> Vec<Value> {
     (0..4)
         .map(|i| pad(&format!("p{i}"), "N", i * 10 * MM, 0, "F.Cu"))
@@ -90,7 +90,7 @@ fn beispiele_aus_rte_012() {
 /// @relation(RTE-014, scope=function)
 #[test]
 fn angefangene_verbindung_zaehlt_eins() {
-    // RTE-014: Eine Leiterbahn hängt an einem Pad und endet im Freien.
+    // RTE-014: a track is attached to a pad and ends in the open.
     let stub = status(json!({
         "pads": four_pads(),
         "tracks": [track("t", "N", "F.Cu", (0, 0), (5 * MM, 0))]
@@ -98,11 +98,11 @@ fn angefangene_verbindung_zaehlt_eins() {
     assert_eq!(xy(&stub, "N"), (1, 4));
     assert_eq!(net(&stub, "N")["state"], "partial");
 
-    // Ein Via allein auf einem Pad ist noch keine angefangene Leiterbahn.
+    // A via alone on a pad is not yet a started track.
     let via_only = status(json!({"pads": four_pads(), "vias": [via("v", "N", 0, 0)]}));
     assert_eq!(xy(&via_only, "N"), (0, 4));
 
-    // Eine Leiterbahn, die an keinem Pad hängt, zählt nicht.
+    // A track that is attached to no pad does not count.
     let loose = status(json!({
         "pads": four_pads(),
         "tracks": [track("t", "N", "F.Cu", (3 * MM, 5 * MM), (7 * MM, 5 * MM))]
@@ -121,46 +121,46 @@ fn leiterbahnen_verbinden_ueber_gemeinsames_kupfer_einer_lage() {
         ]
     };
 
-    // Zwei Stücke mit Knick, das zweite beginnt auf dem ersten.
+    // Two pieces with a bend, the second begins on the first.
     let bent = status(json!({"pads": pads(), "tracks": [
         track("t1", "N", "F.Cu", (0, 0), (5 * MM, 3 * MM)),
         track("t2", "N", "F.Cu", (5 * MM, 3 * MM), (10 * MM, 0)),
     ]}));
     assert_eq!(xy(&bent, "N"), (2, 2));
 
-    // Lücke von 0,5 mm zwischen den Stücken.
+    // Gap of 0.5 mm between the pieces.
     let gap = status(json!({"pads": pads(), "tracks": [
         track("t1", "N", "F.Cu", (0, 0), (4 * MM, 0)),
         track("t2", "N", "F.Cu", (4 * MM + MM / 2, 0), (10 * MM, 0)),
     ]}));
     assert_eq!(xy(&gap, "N"), (1, 2));
 
-    // Das zweite Stück liegt auf einer anderen Lage, ohne Via.
+    // The second piece lies on another layer, without a via.
     let other_layer = status(json!({"pads": pads(), "tracks": [
         track("t1", "N", "F.Cu", (0, 0), (5 * MM, 0)),
         track("t2", "N", "B.Cu", (5 * MM, 0), (10 * MM, 0)),
     ]}));
     assert_eq!(xy(&other_layer, "N"), (1, 2));
 
-    // Eine Leiterbahn läuft durch beide Pads, ohne in ihnen zu enden.
+    // A track runs through both pads without ending in them.
     let through = status(json!({"pads": pads(), "tracks": [
         track("t1", "N", "F.Cu", (-5 * MM, MM / 4), (15 * MM, MM / 4)),
     ]}));
     assert_eq!(xy(&through, "N"), (2, 2));
 
-    // Die Leiterbahn endet knapp neben dem Pad, ihr Kupfer überlappt es.
+    // The track ends just next to the pad, its copper overlaps it.
     let edge = status(json!({"pads": pads(), "tracks": [
         track("t1", "N", "F.Cu", (0, 0), (10 * MM - MM / 2 - MM / 10, 0)),
     ]}));
     assert_eq!(xy(&edge, "N"), (2, 2));
 
-    // Berühren in genau einem Punkt genügt nicht.
+    // Touching in exactly one point does not suffice.
     let tangent = status(json!({"pads": pads(), "tracks": [
         track("t1", "N", "F.Cu", (0, 0), (10 * MM - MM / 2 - MM / 8, 0)),
     ]}));
     assert_eq!(xy(&tangent, "N"), (1, 2));
 
-    // Eine Leiterbahn eines fremden Netzes verbindet nichts.
+    // A track of a foreign net connects nothing.
     let foreign = status(json!({"pads": pads(), "tracks": [
         track("t1", "X", "F.Cu", (0, 0), (10 * MM, 0)),
     ]}));
@@ -203,11 +203,11 @@ fn bogen_verbindet_und_hat_bogenlaenge() {
 /// @relation(RTE-011, scope=function)
 #[test]
 fn kupferflaeche_verbindet_pads_und_vias() {
-    // RTE-011: Fläche auf B.Cu, zwei Pads auf F.Cu über je ein Via angebunden,
-    // ein Durchsteck-Pad liegt mit Wärmefalle in der Fläche.
+    // RTE-011: zone on B.Cu, two pads on F.Cu connected through one via each,
+    // a through-hole pad lies in the zone with a thermal relief.
     let fill = json!({
         "outline": [[-5 * MM, -5 * MM], [35 * MM, -5 * MM], [35 * MM, 5 * MM], [-5 * MM, 5 * MM]],
-        // Freistellung um das Durchsteck-Pad, zwei Stege bleiben stehen.
+        // Clearance around the through-hole pad, two spokes stay.
         "holes": [
             [[19 * MM, -MM], [21 * MM, -MM], [21 * MM, -MM / 10], [19 * MM, -MM / 10]],
             [[19 * MM, MM / 10], [21 * MM, MM / 10], [21 * MM, MM], [19 * MM, MM]]
@@ -241,7 +241,7 @@ fn kupferflaeche_verbindet_pads_und_vias() {
     assert_eq!(xy(&with, "GND"), (3, 3));
     assert_eq!(net(&with, "GND")["routed_length"], 4 * MM);
 
-    // Eine Fläche eines anderen Netzes verbindet nichts.
+    // A zone of another net connects nothing.
     let foreign = status(board(json!([
         {"id": "z", "net": "VCC", "fills": [{"layer": "B.Cu", "polygons": [fill]}]}
     ])));
@@ -260,9 +260,9 @@ fn leiterbahn_schliesst_nur_mit_dem_ende_an_eine_kupferflaeche_an() {
                        "fills": [{"layer": "B.Cu", "polygons": [rect(0, 0, 10 * MM, 10 * MM)]}]}]
         })
     };
-    // Das Ende liegt in der Fläche.
+    // The end lies in the zone.
     assert_eq!(xy(&status(board(4 * MM)), "GND"), (2, 2));
-    // Das Ende liegt vor der Fläche.
+    // The end lies in front of the zone.
     assert_eq!(xy(&status(board(6 * MM)), "GND"), (1, 2));
 }
 
@@ -278,7 +278,7 @@ fn aneinanderstossende_kupferflaechen_und_ueberlappende_pads_sind_verbunden() {
     });
     assert_eq!(xy(&status(zones), "GND"), (2, 2));
 
-    // Zwei Pads im Abstand von 0,8 mm, jedes 1 mm breit.
+    // Two pads at a distance of 0.8 mm, each 1 mm wide.
     let pads =
         json!({"pads": [pad("a", "N", 0, 0, "F.Cu"), pad("b", "N", 8 * MM / 10, 0, "F.Cu")]});
     assert_eq!(xy(&status(pads), "N"), (2, 2));
@@ -300,7 +300,7 @@ fn grafik_auf_kupfer_verbindet() {
     assert_eq!(
         net(&status(board("N")), "N")["routed_length"],
         0,
-        "Grafik ist keine Leiterbahn"
+        "graphics are not a track"
     );
 }
 
@@ -338,7 +338,7 @@ fn endpunkte_nach_rte_010() {
     assert_eq!(
         names,
         ["A", "SINGLE"],
-        "nach Name sortiert, ohne No-Connect und ohne Netz"
+        "sorted by name, without no-connect and without a net"
     );
     assert_eq!(net(&result, "A")["min_length"], 5 * MM);
     assert_eq!(net(&result, "SINGLE")["state"], "single");
@@ -348,7 +348,7 @@ fn endpunkte_nach_rte_010() {
 /// @relation(SIG-019, scope=function)
 #[test]
 fn spannbaum_ueber_mehrere_endpunkte() {
-    // Quadrat mit 10 mm Kante: drei Kanten genügen.
+    // Square with 10 mm edge: three edges suffice.
     let result = status(json!({"pads": [
         pad("a", "N", 0, 0, "F.Cu"), pad("b", "N", 10 * MM, 0, "F.Cu"),
         pad("c", "N", 10 * MM, 10 * MM, "F.Cu"), pad("d", "N", 0, 10 * MM, "F.Cu")
@@ -388,7 +388,7 @@ fn detail_nennt_die_gruppen() {
 /// @relation(RK-075, scope=function)
 #[test]
 fn reihenfolge_der_eingabe_aendert_das_ergebnis_nicht() {
-    // RK-075: KiCad darf Elemente in anderer Reihenfolge liefern.
+    // RK-075: KiCad may deliver items in another order.
     let mut pads = four_pads();
     let mut tracks = vec![
         track("t0", "N", "F.Cu", (0, 0), (10 * MM, 0)),
@@ -405,7 +405,7 @@ fn reihenfolge_der_eingabe_aendert_das_ergebnis_nicht() {
 #[test]
 fn fehler_kommen_als_antwort() {
     let answer = |text: &str| serde_json::to_value(handle(text)).unwrap();
-    assert_eq!(answer("kein json")["error"]["code"], "invalid_request");
+    assert_eq!(answer("not json")["error"]["code"], "invalid_request");
     assert_eq!(
         answer(r#"{"schema": 99, "command": "status"}"#)["error"]["code"],
         "unsupported_schema"
@@ -443,8 +443,8 @@ fn netz_ohne_endpunkt_bleibt_mit_leiterbahnen_sichtbar() {
 /// @relation(RK-035, scope=function)
 #[test]
 fn anschlussart_des_pads_an_die_kupferflaeche() {
-    // RK-035: Drei Pads liegen in der Füllung der Fläche. Das erste hat
-    // die Anschlussart des Falls, die anderen schließen vollflächig an.
+    // RK-035: three pads lie in the fill of the zone. The first has the kind
+    // of connection of the case, the others connect solid.
     let board = |first: Value, zone: Value| {
         let mut a = pad("1", "GND", 0, 0, "F.Cu");
         a["zone_connection"] = first;
@@ -462,25 +462,25 @@ fn anschlussart_des_pads_an_die_kupferflaeche() {
         })
     };
     let connected = |first: Value, zone: Value| xy(&status(board(first, zone)), "GND");
-    // Ohne Angabe, mit Wärmefallen und vollflächig verbindet die Füllung.
+    // Without a value, with thermal reliefs and solid the fill connects.
     assert_eq!(connected(json!(null), json!(null)), (3, 3));
     assert_eq!(connected(json!("thermal"), json!(null)), (3, 3));
     assert_eq!(connected(json!("solid"), json!("none")), (3, 3));
-    // Ein Pad ohne Anschluss an Flächen ist nicht verbunden, auch wenn die
-    // Füllung es berührt.
+    // A pad without a connection to zones is not connected, even if the fill
+    // touches it.
     assert_eq!(connected(json!("none"), json!(null)), (2, 3));
-    // Die Vorgabe der Fläche gilt für Pads ohne eigene Angabe.
+    // The default of the zone applies to pads without a value of their own.
     assert_eq!(connected(json!(null), json!("none")), (2, 3));
-    // Die Angabe am Pad geht vor.
+    // The value at the pad takes precedence.
     assert_eq!(connected(json!("thermal"), json!("none")), (3, 3));
 }
 
 /// @relation(SIG-025, SIG-029, scope=function)
 #[test]
 fn endpunkte_und_laenge_je_lage() {
-    // SIG-025: Endpunkte mit Bauteil und Nummer, ohne Pads mit No-Connect.
-    // SIG-029: Länge je Lage in der Reihenfolge des Lagenaufbaus, Lagen ohne
-    // Leiterbahn fehlen, die Summe ist die geroutete Länge.
+    // SIG-025: endpoints with component and number, without pads with
+    // no-connect. SIG-029: length per layer in the order of the stackup,
+    // layers without a track are missing, the sum is the routed length.
     let part = |id: &str, component: &str, number: &str, x: i64| {
         let mut p = pad(id, "N", x, 0, "F.Cu");
         p["component"] = json!(component);
@@ -507,7 +507,7 @@ fn endpunkte_und_laenge_je_lage() {
         json!([{"name": "F.Cu", "length": 11_500_000}, {"name": "B.Cu", "length": 5 * MM}])
     );
     assert_eq!(n["routed_length"], 16_500_000);
-    // Ohne Leiterbahn gibt es keine Lage.
+    // Without a track there is no layer.
     let none = status(json!({"pads": four_pads()}));
     assert_eq!(net(&none, "N")["layers"], json!([]));
 }

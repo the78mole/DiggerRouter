@@ -1,4 +1,4 @@
-"""Tests für ``tools/build_site.py`` (Übersichtsseite für GitHub Pages)."""
+"""Tests for ``tools/build_site.py`` (overview page for GitHub Pages)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import build_site  # noqa: E402
 
-# Zusammengesetzt, damit StrictDoc diese Datei nicht für einen Verweis hält.
+# Put together so that StrictDoc does not take this file for a reference.
 MARKER = "@" + "relation"
 
 SDOC = """[DOCUMENT]
@@ -21,29 +21,29 @@ TITLE: Test
 
 [REQUIREMENT]
 UID: T-001
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
+STATUS: Verified
+MILESTONE: Base
 TITLE: Eins
 STATEMENT: >>>
-STATUS: Abgestimmt steht nur im Text.
+STATUS: Agreed steht nur im Text.
 <<<
 
 [REQUIREMENT]
 UID: T-002
-STATUS: Umgesetzt
-AUSBAUSTUFE: Basis
+STATUS: Implemented
+MILESTONE: Base
 TITLE: Zwei
 
 [REQUIREMENT]
 UID: T-003
-STATUS: Abgestimmt
-AUSBAUSTUFE: Basis
+STATUS: Agreed
+MILESTONE: Base
 TITLE: Drei
 
 [REQUIREMENT]
 UID: T-004
-STATUS: Abgestimmt
-AUSBAUSTUFE: Später
+STATUS: Agreed
+MILESTONE: Later
 TITLE: Vier
 """
 
@@ -58,7 +58,7 @@ JUNIT = """<?xml version="1.0"?>
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """Ein kleines Repository mit Anforderungen, Code und Export."""
+    """A small repository with requirements, code and export."""
     (tmp_path / "req" / "sdoc").mkdir(parents=True)
     (tmp_path / "req" / "sdoc" / "01.sdoc").write_text(SDOC, encoding="utf-8")
     (tmp_path / "core" / "src").mkdir(parents=True)
@@ -88,14 +88,14 @@ def test_anforderungen_werden_nach_status_und_ausbaustufe_gezaehlt(repo: Path) -
     metrics = json.loads((build(repo) / "metrics.json").read_text(encoding="utf-8"))
     req = metrics["requirements"]
     assert req["all"]["total"] == 4
-    assert req["all"]["by_status"] == {"Verifiziert": 1, "Umgesetzt": 1, "Abgestimmt": 2, "Vorschlag": 0}
+    assert req["all"]["by_status"] == {"Verified": 1, "Implemented": 1, "Agreed": 2, "Proposed": 0}
     assert req["basis"]["total"] == 3
     assert req["basis"]["done"] == 2
 
 
 def test_verweise_zaehlen_nur_aus_den_quellpfaden(repo: Path) -> None:
     """@relation(BER-021, scope=function)"""
-    # T-002 steht nur in docs/, das StrictDoc nicht durchsucht.
+    # T-002 is only in docs/, which StrictDoc does not search.
     links = json.loads((build(repo) / "metrics.json").read_text(encoding="utf-8"))["requirements"]["links"]
     assert links == {"done": 2, "done_linked": 1, "total": 4, "total_linked": 2}
 
@@ -108,7 +108,7 @@ def test_export_zieht_um_und_alte_adressen_leiten_weiter(repo: Path) -> None:
     redirect = (out / "choice_statistics.html").read_text(encoding="utf-8")
     assert 'url=anforderungen/choice_statistics.html' in redirect
     assert "anforderungen/" in (out / "404.html").read_text(encoding="utf-8")
-    # Die Startseite ist die Übersicht, nicht der Export.
+    # The start page is the overview, not the export.
     assert "Stand der Umsetzung" in (out / "index.html").read_text(encoding="utf-8")
 
 
@@ -191,5 +191,7 @@ def test_logo_erscheint_auf_der_uebersichtsseite(repo: Path) -> None:
     assert 'src="logo.png"' not in (build(repo) / "index.html").read_text(encoding="utf-8")
     (repo / "docs" / "logo.png").write_bytes(b"png")
     out = build(repo)
-    assert 'src="logo.png"' in (out / "index.html").read_text(encoding="utf-8")
+    index = (out / "index.html").read_text(encoding="utf-8")
+    header = index[index.index("<header>") : index.index("</header>")]
+    assert '<img class="logo" src="logo.png" alt="Logo von DiggerRouter">' in header
     assert (out / "logo.png").read_bytes() == b"png"

@@ -1,13 +1,12 @@
-//! Bestimmt, welches Kupfer eines Netzes elektrisch zusammenhängt.
+//! Determines which copper of a net is electrically connected.
 //!
-//! Die Regeln folgen dem Ratsnest von KiCad und sind gegen KiCad 10 geprüft:
-//! - Zwei Stücke Kupfer desselben Netzes sind verbunden, wenn sie sich auf
-//!   einer gemeinsamen Lage überlappen. Das gilt für Leiterbahnen, Vias,
-//!   Pads und für Grafik auf Kupferlagen, die zu einem Netz gehört.
-//! - Eine gefüllte Kupferfläche verbindet Pads und Vias, deren Kupfer sie
-//!   berührt, und Leiterbahnen, deren Ende in ihr liegt (RTE-011). Jede Insel
-//!   einer Kupferfläche zählt für sich. Zwei Flächen desselben Netzes, die
-//!   aneinanderstoßen, sind verbunden.
+//! The rules follow the ratsnest of KiCad and are checked against KiCad 10:
+//! - Two pieces of copper of the same net are connected if they overlap on a
+//!   common layer. That applies to tracks, vias, pads and to graphics on
+//!   copper layers that belong to a net.
+//! - A filled copper zone connects pads and vias whose copper it touches, and
+//!   tracks whose end lies in it (RTE-011). Every island of a copper zone
+//!   counts on its own. Two zones of the same net that adjoin are connected.
 //!
 //! @relation(RTE-011, scope=file)
 
@@ -15,7 +14,7 @@ use crate::geom::{flatten_arc, point_near_polyline, polylines_near, segments, BB
 use crate::model::{Board, PolygonData, ZoneConnection};
 use std::collections::{BTreeMap, HashMap};
 
-/// Größte Abweichung zwischen einem Bogen und seinen Sehnen in Nanometern.
+/// Largest deviation between an arc and its chords in nanometres.
 const ARC_ERROR_NM: f64 = 1_000.0;
 
 #[derive(Debug)]
@@ -24,11 +23,11 @@ pub enum ModelError {
         layer: String,
         item: String,
     },
-    /// Die Platine hat mehr Kupferlagen, als der Kern verwaltet.
+    /// The board has more copper layers than the core manages.
     TooManyLayers {
         count: usize,
     },
-    /// Die Bohrung eines Vias ist nicht kleiner als sein Durchmesser.
+    /// The drill hole of a via is not smaller than its diameter.
     InvalidVia {
         net: String,
         diameter: i64,
@@ -40,11 +39,11 @@ impl std::fmt::Display for ModelError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ModelError::UnknownLayer { layer, item } => {
-                write!(f, "Element {item} liegt auf der unbekannten Lage {layer:?}")
+                write!(f, "Item {item} lies on the unknown layer {layer:?}")
             }
             ModelError::TooManyLayers { count } => write!(
                 f,
-                "Die Platine hat {count} Kupferlagen. DiggerRouter verwaltet höchstens {MAX_LAYERS}."
+                "The board has {count} copper layers. DiggerRouter manages at most {MAX_LAYERS}."
             ),
             ModelError::InvalidVia {
                 net,
@@ -52,8 +51,8 @@ impl std::fmt::Display for ModelError {
                 drill,
             } => write!(
                 f,
-                "Die Netzklasse von {net:?} verlangt Vias mit {} mm Durchmesser und {} mm Bohrung. \
-                 Die Bohrung muss kleiner sein als das Via.",
+                "The net class of {net:?} requires vias with {} mm diameter and {} mm drill hole. \
+                 The drill hole has to be smaller than the via.",
                 *diameter as f64 / 1e6,
                 *drill as f64 / 1e6
             ),
@@ -63,8 +62,8 @@ impl std::fmt::Display for ModelError {
 
 impl std::error::Error for ModelError {}
 
-/// Größte Zahl von Kupferlagen (RK-092). So viele kennt KiCad: F.Cu, 30
-/// Innenlagen und B.Cu. Der Kern führt Lagen als Bitmaske in 32 Bit.
+/// Largest number of copper layers (RK-092). KiCad knows this many: F.Cu, 30
+/// inner layers and B.Cu. The core keeps layers as a bit mask in 32 bits.
 ///
 /// @relation(RK-092, scope=function)
 pub const MAX_LAYERS: usize = 32;
@@ -76,19 +75,20 @@ pub fn check_layers(board: &Board) -> Result<(), ModelError> {
     }
 }
 
-/// Woher ein Stück Kupfer stammt. Der Index zeigt in die Liste der Platine.
+/// Where a piece of copper comes from. The index points into the list of the
+/// board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Pad(usize),
     Track(usize),
     Via(usize),
-    /// Eine Insel einer Kupferfläche.
+    /// An island of a copper zone.
     Zone(usize),
     Graphic(usize),
 }
 
 enum Shape {
-    /// Linienzug mit Radius: Leiterbahn, Bogen oder (ein Punkt) Via.
+    /// Polyline with radius: track, arc or (one point) via.
     Stroke {
         points: Vec<Pt>,
         radius: i64,
@@ -97,24 +97,23 @@ enum Shape {
 }
 
 struct Part {
-    /// Erste und letzte Lage als Index in den Lagenaufbau.
+    /// First and last layer as index into the stackup.
     layers: (usize, usize),
     shape: Shape,
     bbox: BBox,
 }
 
-/// Ein Stück Kupfer eines Netzes.
+/// A piece of copper of a net.
 pub struct Item {
     pub source: Source,
     parts: Vec<Part>,
-    /// Enden einer Leiterbahn. Nur mit ihnen schließt sie an eine
-    /// Kupferfläche an.
+    /// Ends of a track. Only with them it connects to a copper zone.
     anchors: Vec<Pt>,
     bbox: BBox,
-    /// Länge der Leiterbahn in Nanometern, sonst 0.
+    /// Length of the track in nanometres, otherwise 0.
     pub length: f64,
-    /// Anschlussart an Kupferflächen (RK-035): am Pad seine eigene, an der
-    /// Insel die Vorgabe ihrer Fläche.
+    /// Kind of connection to copper zones (RK-035): at the pad its own, at
+    /// the island the default of its zone.
     ///
     /// @relation(RK-035, scope=function)
     plane: Option<ZoneConnection>,
@@ -125,21 +124,21 @@ impl Item {
         self.bbox
     }
 
-    /// Berührt sich das Kupfer der beiden Elemente?
+    /// Does the copper of the two items touch?
     pub fn touches(&self, other: &Item) -> bool {
         self.bbox.intersects(&other.bbox) && connected(self, other)
     }
 
-    /// Liegt der Punkt auf der Lage im Kupfer des Elements?
+    /// Does the point lie in the copper of the item on the layer?
     pub fn holds(&self, p: Pt, layer: usize) -> bool {
         self.parts
             .iter()
             .any(|part| part.layers.0 <= layer && layer <= part.layers.1 && hits(p, part))
     }
 
-    /// Die erste gemeinsame Lage, auf der das Kupfer der beiden Elemente
-    /// näher als `gap` beieinander liegt (RK-074). Mit einem `gap` von
-    /// höchstens 0 zählt nur Kupfer, das sich berührt oder überlappt.
+    /// The first common layer on which the copper of the two items lies
+    /// closer together than `gap` (RK-074). With a `gap` of at most 0 only
+    /// copper that touches or overlaps counts.
     ///
     /// @relation(RK-074, scope=function)
     pub fn closer_than(&self, other: &Item, gap: i64) -> Option<usize> {
@@ -164,8 +163,8 @@ impl Item {
         None
     }
 
-    /// Die erste Lage, auf der das Kupfer des Elements näher als `gap` an
-    /// der Strecke `a`-`b` liegt (RK-074).
+    /// The first layer on which the copper of the item lies closer than `gap`
+    /// to the segment `a`-`b` (RK-074).
     ///
     /// @relation(RK-074, scope=function)
     pub fn closer_to_line(&self, a: Pt, b: Pt, gap: i64) -> Option<usize> {
@@ -185,7 +184,7 @@ impl Item {
             .map(|part| part.layers.0)
     }
 
-    /// Lage und Umriss, wenn das Element die Insel einer Kupferfläche ist.
+    /// Layer and outline if the item is the island of a copper zone.
     pub fn island(&self) -> Option<(usize, &Polygon)> {
         match (self.source, self.parts.first()) {
             (Source::Zone(_), Some(part)) => match &part.shape {
@@ -197,14 +196,14 @@ impl Item {
     }
 }
 
-/// Das Kupfer eines Netzes und seine zusammenhängenden Gruppen.
+/// The copper of a net and its connected groups.
 pub struct NetCopper {
     pub items: Vec<Item>,
-    /// Gruppe je Element, gleiche Zahl heißt elektrisch verbunden.
+    /// Group per item, the same number means electrically connected.
     pub group: Vec<usize>,
 }
 
-/// Die Nummer jeder Kupferlage der Platine nach ihrem Namen.
+/// The number of every copper layer of the board by its name.
 pub(crate) fn layer_map(board: &Board) -> HashMap<&str, usize> {
     board
         .layers
@@ -214,8 +213,8 @@ pub(crate) fn layer_map(board: &Board) -> HashMap<&str, usize> {
         .collect()
 }
 
-/// Die Nummer der Lage `name`. `item` nennt im Fehler das Element, das sie
-/// verwendet.
+/// The number of the layer `name`. `item` names in the error the item that
+/// uses it.
 pub(crate) fn layer_index(
     layers: &HashMap<&str, usize>,
     name: &str,
@@ -230,7 +229,7 @@ pub(crate) fn layer_index(
         })
 }
 
-/// Die Polygone der Platine mit ihren Löchern. Entartete fallen weg.
+/// The polygons of the board with their holes. Degenerate ones are dropped.
 pub(crate) fn build_polygons(data: &[PolygonData]) -> Vec<Polygon> {
     data.iter()
         .filter_map(|p| {
@@ -246,7 +245,7 @@ fn polygons_bbox(polygons: &[Polygon]) -> Option<BBox> {
     polygons.iter().map(Polygon::bbox).reduce(BBox::union)
 }
 
-/// Die Polygone als Kupfer auf einer Lage. `None`, wenn keines übrig bleibt.
+/// The polygons as copper on one layer. `None` if none remains.
 fn polygon_part(data: &[PolygonData], layer: usize) -> Option<Part> {
     let polygons = build_polygons(data);
     let bbox = polygons_bbox(&polygons)?;
@@ -257,7 +256,7 @@ fn polygon_part(data: &[PolygonData], layer: usize) -> Option<Part> {
     })
 }
 
-/// Sammelt das Kupfer aller Netze. Elemente ohne Netz entfallen.
+/// Collects the copper of all nets. Items without a net are dropped.
 pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError> {
     check_layers(board)?;
     let layers = layer_map(board);
@@ -303,7 +302,7 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
         };
         let radius = track.width / 2;
         let bbox = BBox::of_points(points.iter().copied())
-            .expect("eine Leiterbahn hat zwei Punkte")
+            .expect("a track has two points")
             .expanded(radius);
         nets.entry(track.net.clone()).or_default().push(Item {
             source: Source::Track(index),
@@ -410,7 +409,7 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
     Ok(nets)
 }
 
-/// Liegt der Punkt `anchor` im Kupfer `part`?
+/// Does the point `anchor` lie in the copper `part`?
 fn hits(anchor: Pt, part: &Part) -> bool {
     if !part.bbox.contains(anchor) {
         return false;
@@ -421,18 +420,18 @@ fn hits(anchor: Pt, part: &Part) -> bool {
     }
 }
 
-/// Überlappt sich das Kupfer der beiden Teile?
+/// Does the copper of the two parts overlap?
 ///
-/// Wie in KiCad schließt Kupfer, das sich nur in einem Punkt berührt, bei
-/// Leiterbahnen und Vias nicht an. Polygone, die aneinanderstoßen, zählen als
-/// verbunden: So liegen benachbarte Kupferflächen desselben Netzes.
+/// As in KiCad, copper that touches only in one point does not connect for
+/// tracks and vias. Polygons that adjoin count as connected: that is how
+/// neighbouring copper zones of the same net lie.
 fn collide(a: &Part, b: &Part) -> bool {
     within(a, b, -1)
 }
 
-/// Liegt das Kupfer der beiden Stücke höchstens `reach` auseinander? Mit
-/// -1 muss es sich berühren oder überlappen: Linienzüge dürfen sich dann
-/// nicht nur streifen, Polygone zählen schon, wenn sie aneinanderstoßen.
+/// Is the copper of the two pieces at most `reach` apart? With -1 it has to
+/// touch or overlap: polylines must then not merely graze each other,
+/// polygons count already when they adjoin.
 fn within(a: &Part, b: &Part, reach: i64) -> bool {
     match (&a.shape, &b.shape) {
         (Shape::Polygons(pa), Shape::Polygons(pb)) => pa.iter().any(|x| {
@@ -461,11 +460,10 @@ fn within(a: &Part, b: &Part, reach: i64) -> bool {
     }
 }
 
-/// Ein Pad, das an Kupferflächen nicht anschließen soll, ist mit der Insel
-/// nicht verbunden, auch wenn eine veraltete Füllung es noch berührt
-/// (RK-035). Die Angabe am Pad geht vor der an der Fläche. Mit Wärmefallen
-/// und vollflächig entscheidet die Füllung: Erreicht kein Steg das Pad,
-/// berührt sie es nicht.
+/// A pad that shall not connect to copper zones is not connected to the
+/// island, even if an outdated fill still touches it (RK-035). The value at
+/// the pad takes precedence over that at the zone. With thermal reliefs and
+/// solid the fill decides: if no spoke reaches the pad, it does not touch it.
 ///
 /// @relation(RK-035, scope=function)
 fn kept_apart(a: &Item, b: &Item) -> bool {
@@ -490,8 +488,7 @@ fn connected(a: &Item, b: &Item) -> bool {
                 continue;
             }
             let touching = match (a.source, b.source) {
-                // Eine Leiterbahn schließt nur mit einem Ende an eine
-                // Kupferfläche an.
+                // A track connects to a copper zone only with an end.
                 (Source::Zone(_), Source::Track(_)) => b.anchors.iter().any(|&p| hits(p, pa)),
                 (Source::Track(_), Source::Zone(_)) => a.anchors.iter().any(|&p| hits(p, pb)),
                 _ => collide(pa, pb),
@@ -504,7 +501,7 @@ fn connected(a: &Item, b: &Item) -> bool {
     false
 }
 
-/// Disjunkte Mengen über den Nummern 0 bis `len` - 1.
+/// Disjoint sets over the numbers 0 to `len` - 1.
 pub(crate) struct UnionFind(Vec<usize>);
 
 impl UnionFind {
@@ -522,20 +519,20 @@ impl UnionFind {
 
     pub(crate) fn union(&mut self, a: usize, b: usize) {
         let (a, b) = (self.find(a), self.find(b));
-        // Die kleinere Nummer gewinnt, damit das Ergebnis nicht von der
-        // Reihenfolge der Vergleiche abhängt. Beim Routen steht so eine
-        // Gruppe mit Kupfer der Platine unter einer Nummer von ihm.
+        // The smaller number wins so that the result does not depend on the
+        // order of the comparisons. During routing a group with copper of the
+        // board thus stands under a number of it.
         if a != b {
             self.0[a.max(b)] = a.min(b);
         }
     }
 }
 
-/// Fasst das Kupfer eines Netzes zu verbundenen Gruppen zusammen.
+/// Combines the copper of a net into connected groups.
 pub fn group(items: Vec<Item>) -> NetCopper {
     let mut uf = UnionFind::new(items.len());
-    // Nach linkem Rand sortiert muss jedes Element nur mit denen verglichen
-    // werden, die vor seinem rechten Rand beginnen.
+    // Sorted by the left edge, every item has to be compared only with those
+    // that begin before its right edge.
     let mut order: Vec<usize> = (0..items.len()).collect();
     order.sort_by_key(|&i| items[i].bbox.min.x);
     for (pos, &i) in order.iter().enumerate() {

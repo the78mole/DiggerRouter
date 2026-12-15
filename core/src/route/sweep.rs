@@ -1,4 +1,4 @@
-//! Aufräumen: entfernt Kupfer eines Netzes, das nichts verbindet.
+//! Tidying up: removes copper of a net that connects nothing.
 //!
 //! @relation(RK-058, scope=file)
 
@@ -7,24 +7,24 @@ use crate::connectivity;
 use crate::geom::{point_near_segment, Pt};
 use crate::model::Board;
 
-/// Was `sweep_net` entfernt hat.
+/// What `sweep_net` has removed.
 pub(super) struct Swept {
     pub(super) tracks: usize,
     pub(super) vias: usize,
-    /// Strecken, auf denen keine Leiterbahn mehr liegt.
+    /// Segments on which no track lies any more.
     pub(super) cleared: Vec<(Pt, Pt)>,
-    /// Stellen, an denen kein Via mehr sitzt.
+    /// Places at which no via sits any more.
     pub(super) cleared_vias: Vec<Pt>,
 }
 
-/// Teilt eine neue Leiterbahn dort, wo ein kurzes neues Stück desselben
-/// Netzes mitten auf ihr endet, und nennt je Netz die Zahl der Teilungen.
+/// Splits a new track where a short new piece of the same net ends in the
+/// middle of it, and names the number of splits per net.
 ///
-/// Die Prüfung von KiCad zählt eine Leiterbahn, die beide Enden eines Stücks
-/// berührt, nur für das Ende, das einem ihrer eigenen Enden näher liegt.
-/// Liegt das andere Ende des Stücks näher, gilt das Ende auf der Leiterbahn
-/// als offen (`track_dangling`), obwohl es angeschlossen ist. Nach der
-/// Teilung endet die Leiterbahn selbst an dieser Stelle (UR-016).
+/// The check of KiCad counts a track that touches both ends of a piece only
+/// for the end that lies closer to one of its own ends. If the other end of
+/// the piece lies closer, the end on the track counts as open
+/// (`track_dangling`) although it is connected. After the split the track
+/// itself ends at this place (UR-016).
 ///
 /// @relation(RK-058, UR-016, scope=function)
 pub(super) fn split_at_short_branches(result: &mut RouteResult) -> Vec<(String, usize)> {
@@ -58,11 +58,11 @@ pub(super) fn split_at_short_branches(result: &mut RouteResult) -> Vec<(String, 
     split
 }
 
-/// Entfernt vom Kern gelegtes Kupfer des Netzes, das nichts verbindet: Vias,
-/// an denen nur auf einer Lage Kupfer des Netzes anschließt (RK-025), und
-/// Leiterbahnstücke mit einem Ende, das nirgends anschließt (RK-058). Ragt
-/// eine Leiterbahn nur über ihren letzten Anschluss hinaus, wird sie bis
-/// dorthin gekürzt. `copper` ist das Kupfer der Platine: Es bleibt.
+/// Removes copper of the net laid by the core that connects nothing: vias at
+/// which copper of the net connects on only one layer (RK-025), and track
+/// pieces with an end that connects nowhere (RK-058). If a track only sticks
+/// out beyond its last connection, it is shortened to there. `copper` is the
+/// copper of the board: it stays.
 ///
 /// @relation(RK-025, RK-058, scope=function)
 pub(super) fn sweep_net(
@@ -76,9 +76,9 @@ pub(super) fn sweep_net(
             .layers
             .iter()
             .position(|l| l.name == name)
-            .expect("die Lage stammt vom Kern")
+            .expect("the layer comes from the core")
     };
-    // (Index im Ergebnis, Lage) des neuen Kupfers dieses Netzes.
+    // (index in the result, layer) of the new copper of this net.
     let mut tracks: Vec<(usize, usize)> = result
         .tracks
         .iter()
@@ -96,7 +96,7 @@ pub(super) fn sweep_net(
         let mut changed = false;
         let seen = &*result;
         let old = |p: Pt, layer: usize| copper.iter().any(|item| item.holds(p, layer));
-        // Vias, an denen nicht auf zwei Lagen etwas anschließt.
+        // Vias at which nothing connects on two layers.
         let keep: Vec<bool> = vias
             .iter()
             .map(|&v| {
@@ -116,7 +116,7 @@ pub(super) fn sweep_net(
             .collect();
         let mut keep = keep.into_iter();
         vias.retain(|&v| {
-            let stays = keep.next().expect("je Via ein Urteil");
+            let stays = keep.next().expect("one verdict per via");
             if !stays {
                 gone_vias.push(v);
                 gone_at.push(seen.vias[v].position);
@@ -124,7 +124,7 @@ pub(super) fn sweep_net(
             }
             stays
         });
-        // Leiterbahnen mit einem losen Ende.
+        // Tracks with a loose end.
         let mut at = 0;
         while at < tracks.len() {
             let (i, layer) = tracks[at];
@@ -137,10 +137,10 @@ pub(super) fn sweep_net(
                     .map(|&(j, _)| &laid.tracks[j])
             };
             let via_at = |p: Pt| vias.iter().any(|&v| laid.vias[v].position == p);
-            // Eine Leiterbahn, in deren Kupfer das ganze Stück liegt, hält
-            // keines seiner Enden: Sonst bliebe ein Rest stehen, der kürzer
-            // ist als ihre halbe Breite, und mit ihm alles, was nur an ihm
-            // hängt (UR-016).
+            // A track in whose copper the whole piece lies holds none of its
+            // ends: otherwise a remainder would stay that is shorter than
+            // half its width, and with it everything that is attached only to
+            // it (UR-016).
             let joined = |p: Pt, other: Pt| {
                 old(p, layer)
                     || via_at(p)
@@ -154,7 +154,7 @@ pub(super) fn sweep_net(
                 at += 1;
                 continue;
             }
-            // Wo auf der Leiterbahn anderes neues Kupfer anschließt.
+            // Where other new copper connects on the track.
             let mut points: Vec<Pt> = Vec::new();
             let mut loose = false;
             for q in others()
@@ -177,7 +177,7 @@ pub(super) fn sweep_net(
             points.sort_by_key(|p| start.dist2(*p));
             points.dedup();
             match (points.first(), points.last()) {
-                // Schließt etwas nur ungefähr an, bleibt sie ganz.
+                // If something connects only approximately, it stays whole.
                 _ if loose => at += 1,
                 (Some(&a), Some(&b)) if a != b => {
                     if (a, b) == (start, end) {

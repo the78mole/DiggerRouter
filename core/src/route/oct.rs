@@ -1,25 +1,25 @@
-//! Achtecke, mit denen der Kern jedes Hindernis umschließt, und die Zerlegung
-//! von Flächen und Leiterbahnen in Achtecke.
+//! Octagons with which the core encloses every obstacle, and the
+//! decomposition of areas and tracks into octagons.
 //!
 //! @relation(RK-001, RK-005, scope=file)
 
 use crate::geom::{BBox, Pt};
 
-/// Schräge Leiterbahnen in anderen Winkeln zerfallen in Stücke dieser Länge.
+/// Slanted tracks at other angles fall into pieces of this length.
 const PIECE: i64 = 150_000;
 
-/// Koordinaten eines Punktes in den vier Richtungen: x, y, x + y, x - y.
+/// Coordinates of a point in the four directions: x, y, x + y, x - y.
 pub(super) fn coords(p: Pt) -> [i64; 4] {
     [p.x, p.y, p.x + p.y, p.x - p.y]
 }
 
-/// `d * sqrt(2)`, aufgerundet, mit einem Nanometer Reserve.
+/// `d * sqrt(2)`, rounded up, with one nanometre of reserve.
 fn diagonal(d: i64) -> i64 {
     ((d as i128 * 1_414_213_563 + 999_999_999) / 1_000_000_000) as i64 + 1
 }
 
-/// Ein Achteck mit Seiten in den acht Richtungen, als Schranken für
-/// x, y, x + y und x - y.
+/// An octagon with sides in the eight directions, as bounds for x, y, x + y
+/// and x - y.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Oct {
     pub(super) lo: [i64; 4],
@@ -44,15 +44,15 @@ impl Oct {
         result
     }
 
-    /// Umschließt alle Punkte, die höchstens `r` von der Strecke entfernt sind.
+    /// Encloses all points that are at most `r` away from the segment.
     pub(super) fn capsule(a: Pt, b: Pt, r: i64) -> Oct {
         Oct::of_points([a, b])
-            .expect("zwei Punkte")
+            .expect("two points")
             .inflated(r.max(0))
     }
 
-    /// Um `d` nach allen Seiten vergrößert. Enthält jeden Punkt, der weniger
-    /// als `d` vom Achteck entfernt ist.
+    /// Enlarged by `d` on all sides. Contains every point that is less than
+    /// `d` away from the octagon.
     pub(super) fn inflated(&self, d: i64) -> Oct {
         let e = diagonal(d);
         let by = [d, d, e, e];
@@ -71,15 +71,15 @@ impl Oct {
         }
     }
 
-    /// Liegt der Punkt im Inneren?
+    /// Does the point lie in the interior?
     pub(super) fn contains(&self, c: [i64; 4]) -> bool {
         (0..4).all(|i| self.lo[i] < c[i] && c[i] < self.hi[i])
     }
 
-    /// Läuft die Strecke durch das Innere? Sie beginnt bei `c` und ändert
-    /// ihre Koordinaten in `n` Schritten um je `rate`.
+    /// Does the segment run through the interior? It starts at `c` and
+    /// changes its coordinates in `n` steps by `rate` each.
     pub(super) fn hit_by(&self, c: [i64; 4], rate: [i64; 4], n: i64) -> bool {
-        // Offenes Intervall der Schritte im Inneren, in halben Schritten.
+        // Open interval of the steps in the interior, in half steps.
         let (mut from, mut to) = (i64::MIN, i64::MAX);
         for i in 0..4 {
             let r = rate[i];
@@ -101,11 +101,13 @@ impl Oct {
         from < to && from < 2 * n && to > 0
     }
 
-    /// Läuft die Strecke von `a` nach `b` durch das Innere? Für Strecken in
-    /// beliebigem Winkel, mit Brüchen gerechnet und damit ohne Rundung.
+    /// Does the segment from `a` to `b` run through the interior? For
+    /// segments at any angle, computed with fractions and thus without
+    /// rounding.
     pub(super) fn crossed_by(&self, a: Pt, b: Pt) -> bool {
         let (ca, cb) = (coords(a), coords(b));
-        // Offenes Intervall des Streckenanteils im Inneren, als Brüche.
+        // Open interval of the share of the segment in the interior, as
+        // fractions.
         let (mut from, mut to) = ((0i128, 1i128), (1i128, 1i128));
         for i in 0..4 {
             let d = (cb[i] - ca[i]) as i128;
@@ -115,7 +117,7 @@ impl Oct {
                 }
                 continue;
             }
-            // Eintritt und Austritt als Brüche mit positivem Nenner.
+            // Entry and exit as fractions with a positive denominator.
             let (lo, hi) = ((self.lo[i] - ca[i]) as i128, (self.hi[i] - ca[i]) as i128);
             let (enter, leave) = if d > 0 {
                 ((lo, d), (hi, d))
@@ -133,11 +135,11 @@ impl Oct {
     }
 }
 
-/// Wie weit eine Rundung über den Linienzug hinausragt, der sie annähert.
+/// How far a rounding sticks out beyond the polyline that approximates it.
 ///
-/// KiCad liefert runde Pads als Vieleck, dessen Ecken auf der Rundung
-/// liegen. Das Kupfer reicht zwischen zwei Ecken um die Pfeilhöhe weiter
-/// (RK-005). Sie folgt aus der Länge der Sehne und dem Winkel an der Ecke.
+/// KiCad delivers round pads as a polygon whose corners lie on the rounding.
+/// Between two corners the copper reaches further by the sagitta (RK-005). It
+/// follows from the length of the chord and the angle at the corner.
 ///
 /// @relation(RK-005, scope=function)
 fn curve_slack(outline: &[Pt]) -> i64 {
@@ -155,7 +157,7 @@ fn curve_slack(outline: &[Pt]) -> i64 {
             continue;
         }
         let turn = (ux * vy - uy * vx).atan2(ux * vx + uy * vy).abs();
-        // Scharfe Ecken sind echte Ecken, keine Rundung.
+        // Sharp corners are real corners, not a rounding.
         if turn > 0.0 && turn < 0.6 {
             slack = slack.max(lu.max(lv) / 2.0 * (turn / 4.0).tan());
         }
@@ -163,7 +165,7 @@ fn curve_slack(outline: &[Pt]) -> i64 {
     slack.ceil() as i64
 }
 
-/// Achteck um ein Vieleck samt der Rundungen, die es annähert.
+/// Octagon around a polygon including the roundings it approximates.
 pub(super) fn polygon_oct(outline: &[Pt]) -> Option<Oct> {
     let oct = Oct::of_points(outline.iter().copied())?;
     Some(match curve_slack(outline) {
@@ -172,23 +174,23 @@ pub(super) fn polygon_oct(outline: &[Pt]) -> Option<Oct> {
     })
 }
 
-/// Höchste Höhe eines Streifens mit schrägen Seiten in `area_octs`.
+/// Largest height of a strip with slanted sides in `area_octs`.
 const BAND: i64 = 500_000;
 
-/// Mehr Achtecke als diese bildet `area_octs` für ein Vieleck nicht.
+/// `area_octs` does not form more octagons than this for one polygon.
 const MAX_AREA_OCTS: usize = 4096;
 
-/// Achtecke, die zusammen die Fläche eines Vielecks überdecken.
+/// Octagons that together cover the area of a polygon.
 ///
-/// Das Vieleck zerfällt in waagerechte Streifen zwischen den Höhen seiner
-/// Ecken. Jeder Streifen besteht aus Trapezen, um jedes liegt ein Achteck.
-/// Bei senkrechten Seiten und Seiten unter 45° ist das genau, sonst ragt es
-/// um einen Bruchteil der Streifenhöhe über. Die Überdeckung ist nie zu klein.
+/// The polygon falls into horizontal strips between the heights of its
+/// corners. Every strip consists of trapezoids, an octagon lies around each.
+/// For vertical sides and sides at 45° that is exact, otherwise it sticks out
+/// by a fraction of the strip height. The cover is never too small.
 pub(super) fn area_octs(outline: &[Pt], out: &mut Vec<Oct>) {
     area_octs_with_holes(outline, &[], out);
 }
 
-/// Wie `area_octs`, ohne die Löcher mit den Kanten `holes`.
+/// Like `area_octs`, without the holes with the edges `holes`.
 pub(super) fn area_octs_with_holes(outline: &[Pt], holes: &[(Pt, Pt)], out: &mut Vec<Oct>) {
     let n = outline.len();
     let start = out.len();
@@ -223,7 +225,7 @@ pub(super) fn area_octs_with_holes(outline: &[Pt], holes: &[(Pt, Pt)], out: &mut
             .filter(|(a, b)| a.y <= top && b.y >= bottom)
             .collect();
         if crossing.len() & 1 == 1 {
-            // Kein einfaches Vieleck: lieber zu viel sperren.
+            // Not a simple polygon: rather block too much.
             return whole(out);
         }
         crossing.sort_by_key(|&e| x_at(e, top) + x_at(e, bottom));
@@ -252,7 +254,7 @@ pub(super) fn area_octs_with_holes(outline: &[Pt], holes: &[(Pt, Pt)], out: &mut
             }
         }
     }
-    // Rundungen, die das Vieleck annähert, ragen über seine Sehnen hinaus.
+    // Roundings that the polygon approximates stick out beyond its chords.
     let slack = curve_slack(outline);
     if slack > 0 {
         for oct in &mut out[start..] {
@@ -266,8 +268,8 @@ pub(super) fn octilinear(a: Pt, b: Pt) -> bool {
     dx == 0 || dy == 0 || dx.abs() == dy.abs()
 }
 
-/// Achtecke um eine Strecke mit Radius `r`. Strecken in anderen Winkeln
-/// zerfallen in kurze Stücke, damit die Achtecke eng anliegen.
+/// Octagons around a segment with radius `r`. Segments at other angles fall
+/// into short pieces so that the octagons fit closely.
 pub(super) fn capsules(a: Pt, b: Pt, r: i64, out: &mut Vec<Oct>) {
     if octilinear(a, b) {
         out.push(Oct::capsule(a, b, r));

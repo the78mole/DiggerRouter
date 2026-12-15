@@ -1,4 +1,4 @@
-//! Die Stufen, aus denen ein Lauf besteht, und ihr gemeinsamer Stand (`Run`).
+//! The stages that a run consists of and their shared state (`Run`).
 //!
 //! @relation(ARCH-012, scope=file)
 
@@ -12,17 +12,17 @@ use crate::connectivity::{self, build_polygons, ModelError};
 use crate::model::Board;
 use std::collections::BTreeSet;
 
-/// Was ein Lauf von `route_nets_with` vorgibt.
+/// What `route_nets_with` specifies for a run.
 #[derive(Default)]
 pub(super) struct Plan {
-    /// Nummer des Laufs, ab 1.
+    /// Number of the run, from 1.
     pub(super) attempt: u32,
-    /// Netze, die vor allen anderen an die Reihe kommen (RK-059).
+    /// Nets that get their turn before all others (RK-059).
     pub(super) first: BTreeSet<String>,
 }
 
-/// Das Netz gehört zu einer der genannten Netzklassen. Ohne Klasse zählt
-/// es zu `Default`.
+/// The net belongs to one of the named net classes. Without a class it counts
+/// as `Default`.
 pub(super) fn in_classes(board: &Board, classes: &[String], name: &str) -> bool {
     let class = board
         .nets
@@ -33,7 +33,7 @@ pub(super) fn in_classes(board: &Board, classes: &[String], name: &str) -> bool 
     classes.iter().any(|c| c == class)
 }
 
-/// Der Stand eines Laufs, den die Stufen miteinander teilen (ARCH-012).
+/// The state of a run that the stages share with each other (ARCH-012).
 ///
 /// @relation(ARCH-012, scope=function)
 pub(super) struct Run<'a> {
@@ -41,25 +41,24 @@ pub(super) struct Run<'a> {
     pub(super) options: &'a Options,
     pub(super) plan: Plan,
     pub(super) router: Router<'a>,
-    /// Die Netze des Laufs: erst die gewählten, dann die, die der Kern von
-    /// sich aus neu routen musste.
+    /// The nets of the run: first the chosen ones, then those that the core
+    /// had to reroute on its own.
     pub(super) jobs: Vec<Job>,
-    /// Je Name der Eingabe sein Netz in `jobs` oder gleich seine Meldung.
+    /// Per name of the input its net in `jobs` or its message right away.
     pub(super) slots: Vec<Result<usize, NetReport>>,
-    /// Zahl der gewählten Netze in `jobs`.
+    /// Number of chosen nets in `jobs`.
     pub(super) asked: usize,
-    /// Zahl der Netze für die Meldung zum Stand.
+    /// Number of nets for the message about the state.
     pub(super) total: usize,
-    /// Warum die Wegsuche geendet hat, solange nicht alles verbunden ist.
+    /// Why the path search ended, as long as not everything is connected.
     pub(super) end: Option<End>,
     pub(super) progress: &'a mut dyn FnMut(&Progress),
 }
 
 impl Run<'_> {
-    /// Hält nach der Vorbereitung fest, womit die Wegsuche beginnt: den
-    /// Stand jedes Netzes und die Zahl der Netze. Erst nach allen Stufen
-    /// der Vorbereitung, damit auch eine neue Stufe dort noch etwas ändern
-    /// kann.
+    /// Records after the preparation what the path search begins with: the
+    /// state of every net and the number of nets. Only after all stages of
+    /// the preparation, so that a new stage can still change something there.
     pub(super) fn snapshot(&mut self) {
         for job in &mut self.jobs {
             job.base = job.parts.clone();
@@ -69,27 +68,27 @@ impl Run<'_> {
     }
 }
 
-/// Abschnitt des Ablaufs, zu dem eine Stufe gehört (ARCH-012). Die Stufen
-/// laufen in dieser Reihenfolge.
+/// Section of the sequence that a stage belongs to (ARCH-012). The stages run
+/// in this order.
 ///
 /// @relation(ARCH-012, scope=function)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Phase {
-    /// Vor der Wegsuche: Was jedes Netz mitbringt und braucht.
+    /// Before the path search: what every net brings along and needs.
     Prepare,
-    /// Verbindungen herstellen.
+    /// Make connections.
     Search,
-    /// Das Ergebnis verbessern und aufräumen. Hierher gehören später
-    /// Mäander für den Längenabgleich.
+    /// Improve and tidy up the result. Meanders for length matching belong
+    /// here later.
     Post,
-    /// Das Ergebnis prüfen und melden. Hierher gehört später die Prüfung
-    /// der Schutzbeschaltung.
+    /// Check and report the result. The check of the protection circuit
+    /// belongs here later.
     Check,
 }
 
-/// Eine Stufe des Ablaufs (ARCH-012). Jede Stufe arbeitet nur auf dem
-/// gemeinsamen Stand des Laufs: Eine neue Stufe kommt in die Liste von
-/// `default_stages`, ohne dass sich die anderen ändern.
+/// A stage of the sequence (ARCH-012). Every stage works only on the shared
+/// state of the run: a new stage goes into the list of `default_stages`
+/// without the others changing.
 ///
 /// @relation(ARCH-012, ARCH-009, scope=function)
 pub(super) trait Stage {
@@ -97,7 +96,7 @@ pub(super) trait Stage {
     fn run(&self, run: &mut Run) -> Result<(), ModelError>;
 }
 
-/// Die Stufen des Kerns in der Reihenfolge, in der sie laufen.
+/// The stages of the core in the order in which they run.
 ///
 /// @relation(ARCH-012, scope=function)
 pub(super) fn default_stages() -> Vec<Box<dyn Stage>> {
@@ -111,7 +110,7 @@ pub(super) fn default_stages() -> Vec<Box<dyn Stage>> {
     ]
 }
 
-/// Vorbereitung: Stummel vor den Pads, die sie brauchen (RK-011, RK-012).
+/// Preparation: stubs in front of the pads that need them (RK-011, RK-012).
 struct Stubs;
 
 impl Stage for Stubs {
@@ -127,7 +126,7 @@ impl Stage for Stubs {
     }
 }
 
-/// Wegsuche in Durchgängen (RK-050), mit Schieben und Auflösen.
+/// Path search in passes (RK-050), with shoving and ripping up.
 struct Passes;
 
 impl Stage for Passes {
@@ -148,10 +147,9 @@ impl Stage for Passes {
         } = run;
         let mut stagnant = 0;
         while end.is_none() {
-            // Aufgelöste Netze, die nicht gewählt waren, routet der Kern
-            // selbst neu (RTE-034).
-            // Ebenso Netze, von deren Fläche der Lauf Pads abgetrennt hat:
-            // Die Lücke hat der Kern gerissen, also schließt er sie (RK-034).
+            // Ripped-up nets that were not chosen are rerouted by the core
+            // itself (RTE-034). Likewise nets from whose zone the run has cut
+            // off pads: the core tore the gap, so it closes it (RK-034).
             let mut reopened: BTreeSet<u32> = router.dissolved.iter().copied().collect();
             reopened.extend(
                 router
@@ -163,8 +161,8 @@ impl Stage for Passes {
             );
             for net in reopened {
                 let name = &router.names[net as usize];
-                // Ausgeschlossene Netze bleiben, wie sie sind: Ihre
-                // abgetrennten Pads meldet der Kern nur.
+                // Excluded nets stay as they are: the core only reports their
+                // pads that were cut off.
                 if !router.dissolved.contains(&net)
                     && in_classes(board, &options.exclude_classes, name)
                 {
@@ -174,8 +172,9 @@ impl Stage for Passes {
                     continue;
                 }
                 let rest = router.remaining(Some(net), false);
-                // Ließe sich der Stand nicht lesen, gälte das Netz als fertig,
-                // obwohl ihm Kupfer fehlt: Der Lauf endet mit dem Fehler.
+                // If the state could not be read, the net would count as
+                // finished although it lacks copper: the run ends with the
+                // error.
                 let copper = connectivity::collect(&rest)?
                     .remove(name)
                     .unwrap_or_default();
@@ -194,22 +193,22 @@ impl Stage for Passes {
                 });
                 *total += 1;
             }
-            // Im letzten Durchgang löst der Kern nichts mehr auf: Was er
-            // auflöste, könnte er nicht mehr neu routen.
+            // In the last pass the core no longer rips up anything: what it
+            // ripped up it could no longer reroute.
             router.may_dissolve = router.result.passes + 1 < options.max_passes;
             router.refresh(jobs);
             for part in jobs.iter_mut().flat_map(|job| job.parts.iter_mut()) {
                 part.skip = false;
             }
-            // Netze mit Vorrang zuerst (RK-042), dann die bisher gescheiterten
-            // (RK-059), dann die mit wenigen Ausweichmöglichkeiten (RK-051).
+            // Nets with priority first (RK-042), then those that failed so far
+            // (RK-059), then those with few alternatives (RK-051).
             let mut order: Vec<((bool, bool, u64), usize)> = jobs
                 .iter()
                 .enumerate()
                 .filter(|(_, job)| job.open())
                 .map(|(i, job)| {
                     let later = !plan.first.contains(&job.name);
-                    // Die Länge zählt, gewichtet mit den freien Austritten.
+                    // The length counts, weighted with the free exits.
                     let weight = EXIT_BASE + u64::from(router.exits(job));
                     let key = (!job.priority, later, job.gap(board) * weight);
                     (key, i)
@@ -264,7 +263,7 @@ impl Stage for Passes {
     }
 }
 
-/// Nachbearbeitung: die Nachoptimierung (RK-057).
+/// Post-processing: the post-optimisation (RK-057).
 struct Optimize;
 
 impl Stage for Optimize {
@@ -283,10 +282,11 @@ impl Stage for Optimize {
             ..
         } = run;
         router.refresh(jobs);
-        // Nachoptimierung (RK-057): solange sie etwas verbessert.
+        // Post-optimisation (RK-057): as long as it improves something.
         for _ in 0..options.optimize_passes {
             let mut improved = false;
-            // In der Reihenfolge der Namen, damit die der Eingabe nichts ändert.
+            // In the order of the names so that the order of the input changes
+            // nothing.
             let mut order: Vec<usize> = (0..jobs.len()).filter(|&i| jobs[i].improvable()).collect();
             order.sort_by(|&a, &b| jobs[a].name.cmp(&jobs[b].name));
             let count = order.len();
@@ -315,8 +315,8 @@ impl Stage for Optimize {
     }
 }
 
-/// Nachbearbeitung: Aufräumen. Verschobene Netze abschließen, Reste und
-/// unbenutzte Stummel entfernen.
+/// Post-processing: tidying up. Complete moved nets, remove leftovers and
+/// unused stubs.
 struct Tidy;
 
 impl Stage for Tidy {
@@ -353,7 +353,7 @@ impl Stage for Tidy {
     }
 }
 
-/// Prüfung: der Stand jedes Netzes und das Ende des Laufs.
+/// Check: the state of every net and the end of the run.
 struct Report;
 
 impl Stage for Report {
@@ -377,13 +377,13 @@ impl Stage for Report {
                 Err(report) => report,
             })
             .collect();
-        // Auch was der Kern von sich aus neu routen musste, meldet er.
+        // The core also reports what it had to reroute on its own.
         for job in &jobs[*asked..] {
             let report = router.report(job);
             router.result.nets.push(report);
         }
-        // Genannt wird, wessen Kupfer der Platine gewichen ist. Was der Lauf
-        // selbst gelegt und wieder aufgelöst hat, ist nur ein Zwischenstand.
+        // Named is whose copper of the board gave way. What the run itself
+        // laid and ripped up again is only an intermediate state.
         router.result.dissolved = router
             .dissolved
             .iter()
@@ -397,9 +397,9 @@ impl Stage for Report {
             .map(|&net| router.names[net as usize].clone())
             .collect();
         router.result.dissolved.sort();
-        // Ist alles verbunden, zählt das, auch wenn im selben Augenblick ein
-        // Abbruch oder das Zeitlimit kam. Ein Name, den die Platine nicht
-        // kennt, ist nicht verbunden.
+        // If everything is connected, that counts, even if a cancellation or
+        // the time limit came at the same moment. A name that the board does
+        // not know is not connected.
         router.result.end = if router
             .result
             .nets
@@ -415,8 +415,8 @@ impl Stage for Report {
     }
 }
 
-/// Prüfung: Kupferflächen, die das neue Kupfer kreuzt oder zerteilt
-/// (RK-032, RK-034).
+/// Check: copper zones that the new copper crosses or splits (RK-032,
+/// RK-034).
 struct ZoneCheck;
 
 impl Stage for ZoneCheck {
@@ -434,8 +434,8 @@ impl Stage for ZoneCheck {
             .zip(&router.plane_rules)
             .filter(|(plane, _)| !plane.cut.is_empty())
             .filter_map(|(plane, rule)| {
-                // Abgetrennte Pads, die inzwischen eine Leiterbahn mit dem
-                // Hauptteil der Insel verbindet, sind kein Hinweis mehr.
+                // Pads cut off that a track connects with the main part of
+                // the island by now are no longer a hint.
                 let joined = router.joined_to(rule.0, plane);
                 let pads: Vec<_> = plane
                     .cut
@@ -460,7 +460,7 @@ impl Stage for ZoneCheck {
     }
 }
 
-/// Zahl der fertig verbundenen Netze, die der Lauf routet.
+/// Number of completely connected nets that the run routes.
 fn completed(jobs: &[Job]) -> usize {
     jobs.iter()
         .filter(|job| !job.excluded && job.complete())
@@ -484,7 +484,7 @@ fn crossed_zones(board: &Board, result: &RouteResult) -> Vec<String> {
                         .iter()
                         .any(|i| i.near_segment(t.start, t.end, t.width / 2))
                 });
-            // Ein durchgehendes Via trifft jede Lage.
+            // A through via hits every layer.
             tracks
                 || result.vias.iter().filter(|v| v.net != zone.net).any(|v| {
                     islands

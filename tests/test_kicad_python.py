@@ -1,11 +1,11 @@
-"""Tests, die das echte kicad-python brauchen.
+"""Tests that need the real kicad-python.
 
-Sie prüfen, was das Plugin an die IPC-API von KiCad übergibt und von ihr
-erwartet: die Objekte für neue Leiterbahnen und Vias, die Namen der Lagen und
-die Zahlenwerte der API. Ein laufendes KiCad brauchen sie nicht.
+They check what the plugin hands to the IPC API of KiCad and expects from it:
+the objects for new tracks and vias, the names of the layers and the numeric
+values of the API. They do not need a running KiCad.
 
-Ohne kicad-python werden sie übersprungen. Im Workflow dürfen sie nicht still
-ausfallen: Dort ist ``DIGGERROUTER_REQUIRE_KIPY`` gesetzt.
+Without kicad-python they are skipped. In the workflow they must not drop out
+silently: ``DIGGERROUTER_REQUIRE_KIPY`` is set there.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from diggerrouter import actions, kicad_backend, kicad_board  # noqa: E402
 
 
 class Board:
-    """Platzhalter für ``kipy.board.Board``: Netze und eingeschaltete Lagen."""
+    """Placeholder for ``kipy.board.Board``: nets and enabled layers."""
 
     def __init__(self, nets=("A", "B"), layers=(BoardLayer.BL_F_Cu, BoardLayer.BL_B_Cu)):
         self.nets = []
@@ -44,7 +44,7 @@ class Board:
         return list(self.nets)
 
     def get_enabled_layers(self):
-        # KiCad nennt auch Lagen ohne Kupfer, und nicht in der Reihenfolge des Aufbaus.
+        # KiCad also names layers without copper, and not in the order of the stackup.
         return [BoardLayer.BL_F_SilkS, *reversed(self.layers), BoardLayer.BL_Edge_Cuts]
 
 
@@ -55,7 +55,7 @@ def xy(vector):
     return (vector.x, vector.y)
 
 
-def test_leiterbahnen_des_kerns_als_objekte_der_api():
+def test_tracks_of_the_core_as_objects_of_the_api():
     """@relation(ARCH-001, RTE-001, scope=function)"""
     result = {
         "tracks": [
@@ -71,11 +71,11 @@ def test_leiterbahnen_des_kerns_als_objekte_der_api():
     assert (first.width, first.layer, first.net.name) == (250_000, BoardLayer.BL_F_Cu, "A")
     assert (xy(second.start), xy(second.end)) == ((-5, 7), (-5, 900_001))
     assert (second.width, second.layer, second.net.name) == (800_001, BoardLayer.BL_B_Cu, "B")
-    # Neue Elemente sind nicht gesperrt.
+    # New items are not locked.
     assert not first.locked and not second.locked
 
 
-def test_vias_des_kerns_als_objekte_der_api():
+def test_vias_of_the_core_as_objects_of_the_api():
     """@relation(ARCH-001, RK-020, scope=function)"""
     via = {"net": "B", "position": [4_000_000, -1_000_000], "diameter": 600_000, "drill": 300_000}
     result = {
@@ -84,12 +84,12 @@ def test_vias_des_kerns_als_objekte_der_api():
             {**via, "kind": "through", "layers": ["F.Cu", "B.Cu"]},
             {**via, "kind": "blind", "layers": ["In1.Cu", "In2.Cu"], "net": "A"},
             {**via, "kind": "micro", "layers": ["F.Cu", "In1.Cu"], "diameter": 300_000, "drill": 100_000},
-            # Ein älterer Kern nennt den Typ nicht: durchgehend.
+            # An older core does not name the type: through.
             via,
         ],
     }
     track, through, blind, micro, plain = actions.build_items(Board(layers=FOUR_LAYERS), result)
-    # Erst die Leiterbahnen, dann die Vias.
+    # First the tracks, then the vias.
     assert isinstance(track, Track) and track.layer == BoardLayer.BL_In1_Cu
     assert all(isinstance(item, Via) for item in (through, blind, micro, plain))
 
@@ -102,7 +102,7 @@ def test_vias_des_kerns_als_objekte_der_api():
     assert xy(through.position) == (4_000_000, -1_000_000)
     assert (through.diameter, through.drill_diameter) == (600_000, 300_000)
     assert through.net.name == "B"
-    # RK-020: Typ und Lagen der anderen Vias kommen in KiCad an.
+    # RK-020: type and layers of the other vias arrive in KiCad.
     assert blind.type == ViaType.VT_BLIND_BURIED
     assert layers(blind) == (BoardLayer.BL_In1_Cu, BoardLayer.BL_In2_Cu)
     assert blind.net.name == "A"
@@ -111,20 +111,20 @@ def test_vias_des_kerns_als_objekte_der_api():
     assert (micro.diameter, micro.drill_diameter) == (300_000, 100_000)
 
 
-def test_ergebnis_ohne_kupfer_und_unbekanntes_netz():
+def test_result_without_copper_and_unknown_net():
     """@relation(ARCH-001, scope=function)"""
     assert actions.build_items(Board(), {"tracks": [], "vias": []}) == []
-    unknown = {"net": "fehlt", "layer": "F.Cu", "start": [0, 0], "end": [1, 1], "width": 250_000}
+    unknown = {"net": "missing", "layer": "F.Cu", "start": [0, 0], "end": [1, 1], "width": 250_000}
     with pytest.raises(KeyError):
         actions.build_items(Board(), {"tracks": [unknown], "vias": []})
     inner = {**unknown, "net": "A", "layer": "In1.Cu"}
-    # Die Lage gibt es auf dieser Platine nicht.
+    # The layer does not exist on this board.
     with pytest.raises(KeyError):
         actions.build_items(Board(), {"tracks": [inner], "vias": []})
 
 
-def test_neues_kupfer_liest_das_plugin_wieder_wie_der_kern_es_nannte():
-    """Was ``build_items`` anlegt, versteht ``read_board`` beim nächsten Lauf.
+def test_plugin_reads_new_copper_back_as_the_core_named_it():
+    """What ``build_items`` creates, ``read_board`` understands on the next run.
 
     @relation(ARCH-001, RK-020, scope=function)
     """
@@ -152,14 +152,14 @@ def test_neues_kupfer_liest_das_plugin_wieder_wie_der_kern_es_nannte():
         )
 
 
-def test_alle_32_kupferlagen_in_der_reihenfolge_der_platine():
+def test_all_32_copper_layers_in_the_order_of_the_board():
     """@relation(RK-092, scope=function)"""
-    # RK-092: F.Cu, In1.Cu bis In30.Cu, B.Cu.
+    # RK-092: F.Cu, In1.Cu to In30.Cu, B.Cu.
     from kipy.util.board_layer import is_copper_layer
 
     class AllLayers:
         def get_enabled_layers(self):
-            # KiCad nennt die Lagen nicht in der Reihenfolge des Aufbaus.
+            # KiCad does not name the layers in the order of the stackup.
             return sorted(BoardLayer.values(), reverse=True)
 
     names = [name for _, name in kicad_board.copper_layers(AllLayers())]
@@ -167,7 +167,7 @@ def test_alle_32_kupferlagen_in_der_reihenfolge_der_platine():
     assert all(is_copper_layer(layer) for layer, _ in kicad_board.copper_layers(AllLayers()))
 
 
-def test_werte_der_anschlussart_stimmen_mit_der_ipc_api():
+def test_values_of_the_zone_connection_match_the_ipc_api():
     """@relation(RK-035, scope=function)"""
     from kipy.proto.board import board_types_pb2 as types
 
@@ -175,7 +175,7 @@ def test_werte_der_anschlussart_stimmen_mit_der_ipc_api():
     assert {getattr(types, name): value for name, value in names.items()} == kicad_board.ZONE_CONNECTIONS
 
 
-def test_fehlerklassen_von_kicad_python():
+def test_error_classes_of_kicad_python():
     """@relation(ARCH-001, scope=function)"""
     from kipy import errors
     from kipy.proto.common import ApiStatusCode
@@ -185,5 +185,5 @@ def test_fehlerklassen_von_kicad_python():
     assert issubclass(api_error, Exception) and issubclass(connection_error, Exception)
     assert set(busy) == {ApiStatusCode.AS_BUSY, ApiStatusCode.AS_NOT_READY, ApiStatusCode.AS_TIMEOUT}
     assert len(set(busy)) == 3
-    # So meldet kicad-python den Code: Das Backend erkennt ihn daran.
-    assert errors.ApiError("beschäftigt", code=ApiStatusCode.AS_BUSY).code in busy
+    # This is how kicad-python reports the code: the backend recognises it by that.
+    assert errors.ApiError("busy", code=ApiStatusCode.AS_BUSY).code in busy

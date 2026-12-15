@@ -1,4 +1,4 @@
-"""Tests für die Einstellungen des Routens."""
+"""Tests for the settings of the routing."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def test_einstellungen_fuer_den_kern():
             {"name": "F.Cu", "usage": "prefer", "direction": "horizontal"},
             {"name": "In1.Cu", "usage": "exclude", "direction": "none"},
         ],
-        # RK-022: Kosten je Via-Typ.
+        # RK-022: cost per via type.
         "vias": {
             "allowed": False,
             "cost": 12_500_000,
@@ -98,7 +98,7 @@ def test_einstellungen_fuer_den_kern():
 
 def test_unbekannte_lagen_und_klassen_bleiben_weg():
     """@relation(RTE-051, scope=function)"""
-    # Eine Lage, die es nicht mehr gibt, soll das Routen nicht verhindern.
+    # A layer that no longer exists shall not prevent routing.
     options = RoutingOptions(
         layers={"F.Cu": LayerOption("avoid"), "In1.Cu": LayerOption("exclude")},
         exclude_classes=["Power", "Alt"],
@@ -171,7 +171,7 @@ def test_wiederholungen_mit_ausweichstrategie():
     assert options.fallback_runs == 0
     assert options.to_core()["fallback_runs"] == 0
     assert RoutingOptions.from_json(options.to_json()).fallback_runs == 0
-    # Mehr Strategien als der Kern kennt, gibt es nicht.
+    # There are no more strategies than the core knows.
     assert RoutingOptions.from_json({"fallback_runs": 50}).fallback_runs == routing_options.FALLBACK_RUNS_MAX
     assert RoutingOptions.from_json({"fallback_runs": "viele"}).fallback_runs == routing_options.FALLBACK_RUNS_MAX
 
@@ -235,7 +235,7 @@ def test_ausgeschlossene_netze_sind_nicht_unvollstaendig():
     )
     assert result.excluded == ["VCC"]
     assert result.incomplete == []
-    # RK-059: Ohne Angabe des Kerns war es ein Lauf.
+    # RK-059: without a value from the core it was one run.
     assert result.attempts == 1
     solved["attempts"] = 3
     again = actions.route(
@@ -262,7 +262,7 @@ def test_rueckmeldung_nennt_ausgeschlossene_netze():
 
 def test_nan_und_unendlich_bekommen_die_vorgabe(tmp_path):
     """@relation(RTE-051, scope=function)"""
-    # json liest NaN und Infinity ohne Fehler.
+    # json reads NaN and Infinity without an error.
     path = tmp_path / "demo.diggerrouter.json"
     path.write_text('{"via_cost_mm": NaN, "time_limit_min": Infinity, "max_passes": NaN}', encoding="utf-8")
     assert routing_options.load(path) == RoutingOptions()
@@ -283,8 +283,8 @@ def test_speichern_ersetzt_die_datei_in_einem_schritt(tmp_path, monkeypatch):
     except OSError:
         pass
     else:
-        raise AssertionError("der Fehler muss beim Aufrufer ankommen")
-    # Die alte Datei steht noch, und es bleibt kein Rest liegen.
+        raise AssertionError("the error has to reach the caller")
+    # The old file is still there, and no leftover remains.
     assert routing_options.load(path).via_cost_mm == 8.0
     assert [entry.name for entry in tmp_path.iterdir()] == [path.name]
 
@@ -297,7 +297,7 @@ def test_speichern_folgt_keinem_verweis(tmp_path):
     try:
         path.symlink_to(other)
     except (OSError, NotImplementedError):
-        return  # Die Plattform erlaubt hier keine Verweise.
+        return  # The platform does not allow links here.
     routing_options.save(path, RoutingOptions(via_cost_mm=8.0))
     assert other.read_text(encoding="utf-8") == "bleibt"
     assert not path.is_symlink()
@@ -335,7 +335,7 @@ def test_winkel_je_netzklasse_und_netz():
 
 def test_kostenfaktor_fuer_fremde_kupferflaechen(tmp_path):
     """@relation(RK-033, scope=function)"""
-    # RK-033: Vorgabe, je Netz der Fläche und je Fläche, als Faktor oder Hindernis.
+    # RK-033: default, per net of the zone and per zone, as factor or obstacle.
     options = RoutingOptions(zone_cost=3.0, zone_net_costs={"GND": "obstacle"}, zone_costs={"z-1": 1.0, "z-2": 12.5})
     assert options.to_core()["zones"] == {
         "cost": 3.0,
@@ -346,7 +346,7 @@ def test_kostenfaktor_fuer_fremde_kupferflaechen(tmp_path):
     routing_options.save(path, options)
     assert routing_options.load(path) == options
 
-    # Was nicht passt, fällt weg oder kommt in die Grenzen.
+    # What does not fit is dropped or brought within the limits.
     loaded = RoutingOptions.from_json(
         {
             "zone_cost": "Hindernis",
@@ -388,14 +388,14 @@ def test_eingriffstiefe_aus_kaputter_datei():
 
 def test_ohne_projekt_gelten_die_vorgaben_des_plugins():
     """@relation(RTE-033, scope=function)"""
-    # RTE-033: Auch ohne gespeicherte Einstellungen ist die Stufe "schieben".
+    # RTE-033: also without stored settings the level is "shove".
     model = {"layers": [{"name": "F.Cu"}], "classes": [{"name": "Default"}]}
     assert actions.core_options(object(), model) == RoutingOptions().to_core(["F.Cu"], ["Default"])
 
 
 def test_stufe_aufloesen():
     """@relation(RTE-030, scope=function)"""
-    # RTE-030: drei Stufen.
+    # RTE-030: three levels.
     assert [value for value, _ in routing_options.LEVELS] == ["none", "shove", "dissolve"]
     options = RoutingOptions.from_json({"level": "dissolve"})
     assert options.to_core()["level"] == "dissolve"
@@ -422,7 +422,7 @@ def test_routen_nimmt_fertige_netze_mit_schleifen_mit():
         asked.extend(todo)
         return {"tracks": [], "vias": [], "nets": [], "end": "complete"}
 
-    # Die Namen kommen als Iterator: Er wird nur einmal durchlaufen.
+    # The names come as an iterator: it is run through only once.
     actions.route(
         object(),
         iter(["GND", "A"]),
@@ -432,7 +432,7 @@ def test_routen_nimmt_fertige_netze_mit_schleifen_mit():
         options=lambda board, model: {"loop_classes": ["Power"]},
     )
     assert asked == ["A", "GND"]
-    # Ohne die Einstellung bleibt das fertige Netz außen vor.
+    # Without the setting the finished net is left out.
     asked.clear()
     actions.route(
         object(),

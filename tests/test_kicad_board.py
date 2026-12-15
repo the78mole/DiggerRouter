@@ -1,7 +1,7 @@
-"""Tests für das Auslesen der Platine und den Aufruf des Kerns.
+"""Tests for reading the board and calling the core.
 
-Die Tests brauchen kein KiCad. Objekte der IPC-API sind durch einfache
-Platzhalter ersetzt. Der Abgleich mit einer laufenden KiCad-Instanz steht in
+The tests need no KiCad. Objects of the IPC API are replaced by simple
+placeholders. The comparison with a running KiCad instance is in
 ``tools/compare_connectivity.py``.
 """
 
@@ -49,7 +49,7 @@ def test_bogen_laeuft_ueber_den_mittleren_punkt():
     assert points[0] == [-r, 0] and points[-1] == [r, 0]
     assert all(y >= 0 for _, y in points)
     assert all(abs(math.hypot(x, y) - r) < 2 for x, y in points)
-    # Die Sehnen weichen höchstens um den erlaubten Fehler vom Bogen ab.
+    # The chords deviate from the arc by at most the allowed error.
     for (x0, y0), (x1, y1) in zip(points, points[1:]):
         assert r - math.hypot((x0 + x1) / 2, (y0 + y1) / 2) <= kicad_board.ARC_ERROR_NM + 1
     reverse = kicad_board.flatten_arc([r, 0], [0, r], [-r, 0])
@@ -88,7 +88,7 @@ def test_netze_je_routing_stand():
 
 
 def built_core() -> Path | None:
-    """Der mit ``cargo build`` gebaute Kern, falls vorhanden."""
+    """The core built with ``cargo build``, if available."""
     override = os.environ.get(core.ENV_OVERRIDE)
     if override and Path(override).is_file():
         return Path(override)
@@ -106,8 +106,8 @@ def core_path():
     path = built_core()
     if path is None:
         if os.environ.get("CI"):
-            pytest.fail("Routing-Kern ist nicht gebaut, im Workflow muss er vorhanden sein")
-        pytest.skip("Routing-Kern ist nicht gebaut (cargo build)")
+            pytest.fail("the routing core is not built, in the workflow it has to be available")
+        pytest.skip("the routing core is not built (cargo build)")
     return path
 
 
@@ -156,7 +156,7 @@ def test_vorgaben_der_platine_aus_der_projektdatei():
     rules = kicad_board.rules_from_project(project)
     assert rules["min_clearance"] == 150_000
     assert rules["min_copper_edge_clearance"] == 300_000
-    # Fehlende und unbrauchbare Werte fallen auf die Vorgaben von KiCad zurück.
+    # Missing and unusable values fall back to the defaults of KiCad.
     assert rules["min_hole_to_hole"] == kicad_board.DEFAULT_RULES["min_hole_to_hole"]
     assert rules["min_via_diameter"] == kicad_board.DEFAULT_RULES["min_via_diameter"]
     assert kicad_board.rules_from_project(None) == kicad_board.DEFAULT_RULES
@@ -171,7 +171,7 @@ def board_with_project(directory, classes=()):
 def test_vorgaben_aus_der_datei_des_projekts(tmp_path):
     """@relation(RTE-005, scope=function)"""
     board = board_with_project(tmp_path)
-    # Ohne Projektdatei gelten die Vorgaben von KiCad.
+    # Without a project file the defaults of KiCad apply.
     assert kicad_board.read_rules(board) == kicad_board.DEFAULT_RULES
     (tmp_path / "demo.kicad_pro").write_text('{"board": {"design_settings": {"rules": {"min_clearance": 0.3}}}}')
     assert kicad_board.read_rules(board)["min_clearance"] == 300_000
@@ -179,7 +179,7 @@ def test_vorgaben_aus_der_datei_des_projekts(tmp_path):
 
 def test_kaputte_projektdatei_ist_ein_fehler(tmp_path):
     """@relation(UR-011, scope=function)"""
-    # Sonst routete das Plugin mit schwächeren Vorgaben als eingestellt.
+    # Otherwise the plugin would route with weaker constraints than set.
     (tmp_path / "demo.kicad_pro").write_text("{kaputt")
     with pytest.raises(kicad_board.ProjectFileError):
         kicad_board.read_rules(board_with_project(tmp_path))
@@ -200,7 +200,7 @@ def test_vorgaben_der_netzklasse():
         "name": "Power", "clearance": 200_000, "track_width": 500_000, "via_diameter": None, "via_drill": None,
         "microvia_diameter": None, "microvia_drill": None,
     }
-    # RK-020: Maße des Microvias.
+    # RK-020: dimensions of the microvia.
     netclass.microvia_diameter, netclass.microvia_drill = 300_000, 100_000
     model = kicad_board.netclass_to_model(netclass)
     assert (model["microvia_diameter"], model["microvia_drill"]) == (300_000, 100_000)
@@ -215,10 +215,10 @@ def test_erlaubte_via_typen_aus_der_projektdatei():
     }}}}
     rules = kicad_board.rules_from_project(project)
     assert rules["allow_blind_buried_vias"] is True
-    # Was kein Wahrheitswert ist, erlaubt nichts.
+    # What is not a boolean allows nothing.
     assert rules["allow_microvias"] is False
     assert rules["min_microvia_diameter"] == 200_000
-    # Die Maße der Microvias stehen nur in der Projektdatei.
+    # The dimensions of the microvias are only in the project file.
     project = {"net_settings": {"classes": [
         {"name": "Default", "microvia_diameter": 0.3, "microvia_drill": 0.1},
         {"name": "Power", "microvia_diameter": 0, "microvia_drill": "x"},
@@ -242,7 +242,7 @@ def test_text_auf_kupfer_wird_zum_hindernis():
         def get_item_bounding_box(self, items):
             box = SimpleNamespace(pos=point(MM, 2 * MM), size=point(4 * MM, MM))
             if isinstance(items, list):
-                return [box]  # KiCad lässt Einträge ohne Rechteck weg
+                return [box]  # KiCad leaves out entries without a rectangle
             return box if items.id.value == "oben" else None
 
     (model,) = kicad_board.text_models(Board(), {3: "F.Cu"})
@@ -252,7 +252,7 @@ def test_text_auf_kupfer_wird_zum_hindernis():
 
 def test_kern_versteht_die_einstellungen_der_kupferflaechen(core_path):
     """@relation(RK-033, scope=function)"""
-    # RK-033: Die Namen der Felder des Plugins passen zu denen des Kerns.
+    # RK-033: the names of the fields of the plugin match those of the core.
     from diggerrouter.routing_options import RoutingOptions
 
     def square(x, half):
@@ -280,7 +280,7 @@ def test_kern_versteht_die_einstellungen_der_kupferflaechen(core_path):
     assert crossed() == ["B"]
     assert crossed(zone_cost="obstacle") == []
     assert crossed(zone_net_costs={"B": 20.0}) == []
-    # Die Angabe an der Fläche geht vor Netz und Vorgabe.
+    # The value at the zone takes precedence over net and default.
     assert crossed(zone_cost="obstacle", zone_net_costs={"B": 20.0}, zone_costs={"z1": 1.0}) == ["B"]
 
 
@@ -312,7 +312,7 @@ def test_kern_routet_ein_netz(core_path):
 
 
 def many_nets(count: int) -> dict:
-    """Je Netz zwei Pads im Abstand von 4 mm, die Netze in einem Raster."""
+    """Per net two pads at a distance of 4 mm, the nets in a grid."""
     pads, nets = [], []
     for i in range(count):
         x, y = (i % 20) * 8 * MM, (i // 20) * 3 * MM
@@ -363,7 +363,7 @@ def test_kern_bricht_auf_zuruf_ab(core_path):
     result = core.route(board, names, on_progress=on_progress, cancel=cancel, path=core_path)
     assert result["end"] == "cancelled"
     done = [net for net in result["nets"] if net["complete"]]
-    # Was bis zum Abbruch verlegt war, kommt zurück (RTE-041).
+    # What was laid up to the cancellation comes back (RTE-041).
     assert 4 <= len(done) < len(names)
     assert len(result["tracks"]) == len(done)
 
@@ -396,7 +396,7 @@ def test_zeitlimit_in_sekunden(core_path):
 @pytest.mark.skipif(os.name == "nt", reason="braucht ein Shell-Skript als Kern")
 def test_aelterer_kern_wird_abgelehnt(tmp_path):
     """@relation(ARCH-016, scope=function)"""
-    # Ein Kern vor diesem Stand wartete auf das Ende der Eingabe.
+    # A core before this level would wait for the end of the input.
     old = tmp_path / "digger-core"
     old.write_text('#!/bin/sh\necho \'{"name":"digger-core","version":"0.0.0"}\'\n', encoding="utf-8")
     old.chmod(0o755)
@@ -432,7 +432,7 @@ def rule_area(tracks, vias, layers=("F.Cu", "Edge.Cuts")):
 
 def test_sperrflaeche_nennt_was_sie_verbietet():
     """@relation(RK-030, scope=function)"""
-    # RK-030: nur Kupferlagen, getrennt nach Leiterbahnen und Vias.
+    # RK-030: only copper layers, separated by tracks and vias.
     names = {"F.Cu": "F.Cu", "B.Cu": "B.Cu"}
     model = kicad_board.keepout_to_model(rule_area(True, False), names)
     assert model["layers"] == ["F.Cu"]
@@ -453,12 +453,12 @@ def test_anschlussart_an_kupferflaechen():
     def style(value):
         return kicad_board.zone_connection(SimpleNamespace(zone_connection=value))
 
-    # Die Zahlen sind die Werte von ZoneConnectionStyle der IPC-API.
+    # The numbers are the values of ZoneConnectionStyle of the IPC API.
     assert style(2) == "none"
     assert style(3) == "thermal"
     assert style(5) == "thermal"
     assert style(4) == "solid"
-    # Unbekannt und geerbt: Am Pad gilt die Angabe der Fläche.
+    # Unknown and inherited: at the pad the value of the zone applies.
     assert style(0) is None and style(1) is None
     assert kicad_board.zone_connection(None) is None
 
@@ -483,16 +483,16 @@ def test_fertige_netze_mit_schleifen_ueber_flaechen():
         {"name": "SIG", "state": "routed", "endpoints": 2},
     ]
     options = {"loop_classes": ["Power"]}
-    # Nur fertige Netze der Klasse mit eigener Kupferfläche: Die unfertigen
-    # kommen ohnehin an die Reihe.
+    # Only finished nets of the class with a copper zone of their own: the
+    # unfinished ones get their turn anyway.
     assert actions.loop_nets(model, status, None, options) == ["GND"]
     assert actions.loop_nets(model, status, ["VCC", "SIG"], options) == []
     assert actions.loop_nets(model, status, None, {"loop_classes": []}) == []
     assert actions.loop_nets(model, status, None, None) == []
-    # Ein Netz ohne Angabe gehört zur Klasse "Default".
+    # A net without a value belongs to the class "Default".
     plain = {"nets": [{"name": "GND", "class": None}], "zones": [{"net": "GND"}]}
     assert actions.loop_nets(plain, status, None, {"loop_classes": ["Default"]}) == ["GND"]
-    # Die Namen dürfen als Iterator kommen.
+    # The names may come as an iterator.
     assert actions.loop_nets(model, status, iter(["GND"]), options) == ["GND"]
 
 
@@ -500,8 +500,9 @@ def test_eigener_abstand_von_pad_und_bauteil():
     """@relation(RK-074, scope=function)"""
     assert kicad_board.pad_clearance(SimpleNamespace(copper_clearance_override=None), None) is None
     assert kicad_board.pad_clearance(SimpleNamespace(copper_clearance_override=None), 250_000) == 250_000
-    # Die Angabe am Pad geht vor der am Bauteil, auch mit 0.
+    # The value at the pad takes precedence over that at the component, also
+    # with 0.
     assert kicad_board.pad_clearance(SimpleNamespace(copper_clearance_override=100_000), 250_000) == 100_000
     assert kicad_board.pad_clearance(SimpleNamespace(copper_clearance_override=0), 250_000) == 0
-    # Ältere Fassungen der IPC-API kennen die Angabe nicht.
+    # Older versions of the IPC API do not know the value.
     assert kicad_board.pad_clearance(SimpleNamespace(), None) is None

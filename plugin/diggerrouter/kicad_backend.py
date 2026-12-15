@@ -1,4 +1,4 @@
-"""Zugriff des Plugins auf die offene Platine über die IPC-API von KiCad.
+"""Access of the plugin to the open board through the IPC API of KiCad.
 
 @relation(ARCH-001, ARCH-006, scope=file)
 """
@@ -10,27 +10,28 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import actions, routing_options
+from .i18n import tr
 from .actions import DissolveResult, RouteResult
 from .core import board_status
 from .kicad_board import copper_layers, project_classes, read_board
 
-#: Wartezeit auf eine Antwort von KiCad in Millisekunden. Das Auslesen großer
-#: Platinen braucht mehrere Sekunden.
+#: Time to wait for an answer from KiCad in milliseconds. Reading large boards
+#: takes several seconds.
 TIMEOUT_MS = 15000
 
 IDENTIFIER = "com.github.the78mole.diggerrouter"
 
 
 class BackendUnavailable(Exception):
-    """KiCad ist nicht erreichbar oder hat keine Platine offen."""
+    """KiCad cannot be reached or has no board open."""
 
 
 class BackendNoBoard(Exception):
-    """KiCad läuft, hat aber keine Platine offen."""
+    """KiCad is running but has no board open."""
 
 
 class BackendBusy(Exception):
-    """KiCad kann gerade nicht antworten, zum Beispiel während der Nutzer routet."""
+    """KiCad cannot answer right now, for example while the user is routing."""
 
 
 def _connect() -> Any:
@@ -40,10 +41,10 @@ def _connect() -> Any:
 
 
 def _kipy_errors() -> tuple:
-    """Fehlerklassen von kicad-python und die Codes für "KiCad ist beschäftigt".
+    """Error classes of kicad-python and the codes for "KiCad is busy".
 
-    Ohne kicad-python (Tests mit einer Platzhalter-Verbindung) sind die
-    Klassen leer, ``except`` fängt dann nichts.
+    Without kicad-python (tests with a placeholder connection) the classes are
+    empty, ``except`` then catches nothing.
     """
     try:
         from kipy.errors import ApiError
@@ -57,7 +58,7 @@ def _kipy_errors() -> tuple:
 
 @dataclass
 class ZoneInfo:
-    """Eine Kupferfläche, wie das Fenster "Einstellungen" sie nennt."""
+    """A copper zone as the "Settings" window names it."""
 
     id: str
     net: str
@@ -66,27 +67,27 @@ class ZoneInfo:
 
     @property
     def label(self) -> str:
-        where = ", ".join(self.layers) or "keiner Kupferlage"
-        return f"{self.net} auf {where}" + (f" ({self.name})" if self.name else "")
+        where = ", ".join(self.layers) or tr("no copper layer")
+        return tr("{net} on {where}", net=self.net, where=where) + (f" ({self.name})" if self.name else "")
 
 
 @dataclass
 class RoutingContext:
-    """Was das Fenster "Einstellungen" über die Platine wissen muss."""
+    """What the "Settings" window has to know about the board."""
 
-    #: Datei der Einstellungen. ``None``, solange die Platine zu keinem
-    #: gespeicherten Projekt gehört.
+    #: File of the settings. ``None`` as long as the board belongs to no saved
+    #: project.
     path: Path | None
-    #: Kupferlagen von oben nach unten.
+    #: Copper layers from top to bottom.
     layers: list[str] = field(default_factory=list)
     classes: list[str] = field(default_factory=list)
     options: routing_options.RoutingOptions = field(default_factory=routing_options.RoutingOptions)
-    #: Kupferflächen mit Netz, in der Reihenfolge der Anzeige.
+    #: Copper zones with a net, in the order of display.
     zones: list[ZoneInfo] = field(default_factory=list)
 
 
 def board_zones(board: Any) -> list[ZoneInfo]:
-    """Die Kupferflächen der Platine, die zu einem Netz gehören (RK-033).
+    """The copper zones of the board that belong to a net (RK-033).
 
     @relation(RK-033, scope=function)
     """
@@ -102,18 +103,18 @@ def board_zones(board: Any) -> list[ZoneInfo]:
 
 
 class KiCadBackend:
-    """Liest den Routing-Stand und führt Aktionen auf der Platine aus.
+    """Reads the routing state and carries out actions on the board.
 
-    Die Verbindung entsteht beim ersten Zugriff, also im Arbeits-Thread des
-    Fensters, und wird nach einem Verbindungsfehler neu aufgebaut.
+    The connection is created on first access, that is in the worker thread of
+    the window, and is rebuilt after a connection error.
     """
 
     def __init__(self, connect: Callable[[], Any] = _connect, status: Callable[..., list] = board_status):
         self._connect = connect
         self._status = status
         self._kicad: Any = None
-        #: Name der zuletzt gelesenen Platine. Daran erkennt das Fenster
-        #: einen Wechsel der Platine.
+        #: Name of the board read last. By it the window detects a change of
+        #: the board.
         self.board_name: str | None = None
 
     def _call(self, function: Callable[[Any], Any]) -> Any:
@@ -132,17 +133,17 @@ class KiCadBackend:
                 raise BackendBusy(str(error)) from error
             if "at least one board" in str(error):
                 self.board_name = None
-                raise BackendNoBoard("In KiCad ist keine Platine offen.") from error
+                raise BackendNoBoard(tr("No board is open in KiCad.")) from error
             raise
 
     def status(self) -> list[dict]:
         return self._status(self._call(read_board))
 
     def dissolve(self, nets: list[str], allow_locked: int) -> DissolveResult | int:
-        """Löst die Netze auf, wenn höchstens ``allow_locked`` Elemente gesperrt sind.
+        """Rips up the nets if at most ``allow_locked`` items are locked.
 
-        Sind es mehr, als der Nutzer bestätigt hat, löscht die Funktion nichts
-        und gibt die aktuelle Zahl zurück (RTE-007).
+        If there are more than the user confirmed, the function deletes nothing and
+        returns the current number (RTE-007).
 
         @relation(RTE-007, scope=function)
         """
@@ -165,25 +166,25 @@ class KiCadBackend:
         decide: Callable[[actions.Cancelled], str] | None = None,
         unlock: Callable[[int], bool] | None = None,
     ) -> RouteResult:
-        """Ergänzt die fehlenden Verbindungen der Netze (RTE-001).
+        """Adds the missing connections of the nets (RTE-001).
 
-        ``board_name`` ist die Platine, auf der der Nutzer die Netze gewählt
-        hat. Ist inzwischen eine andere offen, routet die Funktion nichts.
-        ``progress``, ``cancel``, ``decide`` und ``unlock`` wie bei ``actions.route``.
+        ``board_name`` is the board on which the user chose the nets. If another one
+        is open by now, the function routes nothing. ``progress``, ``cancel``,
+        ``decide`` and ``unlock`` as in ``actions.route``.
 
         @relation(RTE-001, ARCH-004, scope=function)
         """
 
         def run(board: Any) -> RouteResult:
             if board_name is not None and getattr(board, "name", None) != board_name:
-                raise actions.BoardChanged("In KiCad ist inzwischen eine andere Platine offen. Es wurde nichts geroutet.")
+                raise actions.BoardChanged(tr("A different board is open in KiCad in the meantime. Nothing was routed."))
             extra = {"progress": progress, "cancel": cancel, "decide": decide, "unlock": unlock}
             return actions.route(board, nets, **{key: value for key, value in extra.items() if value is not None})
 
         return self._call(run)
 
     def routing_context(self) -> RoutingContext:
-        """Lagen, Netzklassen und gespeicherte Einstellungen der offenen Platine."""
+        """Layers, net classes and stored settings of the open board."""
 
         def run(board: Any) -> RoutingContext:
             path = routing_options.options_path(board)
@@ -195,7 +196,7 @@ class KiCadBackend:
         return self._call(run)
 
     def selection(self) -> tuple[int, list[str]]:
-        """Zahl der ausgewählten Elemente im PCB-Editor und ihre Netze (PCB-002).
+        """Number of selected items in the PCB editor and their nets (PCB-002).
 
         @relation(PCB-002, scope=function)
         """
@@ -211,46 +212,47 @@ class KiCadBackend:
 
 
 def settings_path_from(ask: Callable[[str], str], identifier: str) -> str | None:
-    """Verzeichnis für Einstellungen des Plugins, erfragt mit ``ask``.
+    """Directory for settings of the plugin, asked for with ``ask``.
 
-    KiCad 9 weist gerade die gültigen Kennungen (mit Punkten) als ungültig
-    ab und nimmt nur Namen ohne Punkt an. Dann nennt ein solcher Name das
-    Verzeichnis, in dem die Einstellungen aller Plugins liegen.
+    KiCad 9 rejects exactly the valid identifiers (with dots) as invalid and
+    accepts only names without a dot. Such a name then yields the directory
+    that holds the settings of all plugins.
 
     @relation(ARCH-007, scope=function)
     """
     try:
         return ask(identifier)
-    except Exception as error:  # noqa: BLE001 - zweiter Versuch nur bei diesem Fehler
-        # Antwortet KiCad gar nicht, kostete die zweite Frage nur Zeit.
+    except Exception as error:  # noqa: BLE001 - second attempt only for this error
+        # If KiCad does not answer at all, the second question would only cost
+        # time.
         if "identifier" not in str(error):
             return None
     try:
         probe = "diggerrouter"
         path = Path(ask(probe))
-    except Exception:  # noqa: BLE001 - ohne Pfad gelten die Vorgaben
+    except Exception:  # noqa: BLE001 - without a path the defaults apply
         return None
     return str(path.parent / identifier) if path.name == probe else None
 
 
 def plugin_settings_path() -> str | None:
-    """Verzeichnis für Einstellungen des Plugins, wie KiCad es nennt."""
+    """Directory for settings of the plugin as KiCad names it."""
     try:
         from kipy import KiCad
 
         kicad = KiCad(timeout_ms=3000)
-    except Exception:  # noqa: BLE001 - ohne Pfad gelten die Vorgaben
+    except Exception:  # noqa: BLE001 - without a path the defaults apply
         return None
     return settings_path_from(kicad.get_plugin_settings_path, IDENTIFIER)
 
 
 def shows_plugin_output(version: tuple[int, int, int] | None) -> bool:
-    """Zeigt diese Version von KiCad, was eine Aktion ausgibt?
+    """Does this version of KiCad show what an action prints?
 
-    Ab 10.0.1 stehen die Ausgaben in den Meldungen von KiCad. Davor sieht
-    der Nutzer sie nicht, auch nicht mit KiCad 9. Ohne bekannte Version
-    gilt das Alte: Ein Fenster zu viel schadet weniger als eine Meldung,
-    die niemand sieht.
+    From 10.0.1 on the output appears in the messages of KiCad. Before that
+    the user does not see it, not with KiCad 9 either. Without a known version
+    the old behaviour applies: one window too many does less harm than a
+    message nobody sees.
 
     @relation(ARCH-007, scope=function)
     """
@@ -258,11 +260,11 @@ def shows_plugin_output(version: tuple[int, int, int] | None) -> bool:
 
 
 def kicad_version() -> tuple[int, int, int] | None:
-    """Version des laufenden KiCad oder ``None``, wenn sie nicht zu erfahren ist."""
+    """Version of the running KiCad or ``None`` if it cannot be found out."""
     try:
         from kipy import KiCad
 
         version = KiCad(timeout_ms=3000).get_version()
         return int(version.major), int(version.minor), int(version.patch)
-    except Exception:  # noqa: BLE001 - ohne Version gelten die Vorgaben
+    except Exception:  # noqa: BLE001 - without a version the defaults apply
         return None

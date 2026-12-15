@@ -1,11 +1,11 @@
-//! Bausteine für Platinen, die mehrere Testdateien verwenden.
+//! Building blocks for boards that several test files use.
 
 use serde_json::{json, Value};
 
 pub const MM: i64 = 1_000_000;
 pub const WIDTH: i64 = 250_000;
 
-/// Ein Rechteck um die Mitte `cx`, `cy` als Polygon.
+/// A rectangle around the centre `cx`, `cy` as a polygon.
 pub fn rect(cx: i64, cy: i64, w: i64, h: i64) -> Value {
     json!({"outline": [
         [cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2],
@@ -13,15 +13,15 @@ pub fn rect(cx: i64, cy: i64, w: i64, h: i64) -> Value {
     ]})
 }
 
-/// Eine Leiterbahn von 0,25 mm Breite.
+/// A track of 0.25 mm width.
 pub fn track(id: &str, net: &str, layer: &str, a: (i64, i64), b: (i64, i64)) -> Value {
     json!({"id": id, "net": net, "layer": layer, "start": [a.0, a.1], "end": [b.0, b.1], "width": WIDTH})
 }
 
-/// Legt die Anfrage als Datei ab, wenn `DIGGER_RECORD_REQUESTS` einen Ordner
-/// nennt. Mit diesen Anfragen vergleicht `tools/compare_cores.py` zwei
-/// Fassungen des Kerns. Der Name der Datei folgt aus dem Inhalt: Gleiche
-/// Anfragen landen in derselben Datei.
+/// Stores the request as a file if `DIGGER_RECORD_REQUESTS` names a folder.
+/// `tools/compare_cores.py` compares two versions of the core with these
+/// requests. The name of the file follows from its content: equal requests
+/// end up in the same file.
 pub fn record(request: &Value) {
     use std::hash::{Hash, Hasher};
 
@@ -37,14 +37,14 @@ pub fn record(request: &Value) {
     if target.exists() {
         return;
     }
-    std::fs::create_dir_all(&dir).expect("Ordner für die Anfragen");
-    // Erst unter eigenem Namen schreiben: Die Tests laufen nebeneinander.
+    std::fs::create_dir_all(&dir).expect("folder for the requests");
+    // Write under an own name first: the tests run side by side.
     let part = dir.join(format!("{name}.{:?}.part", std::thread::current().id()));
-    std::fs::write(&part, text).expect("Anfrage schreiben");
+    std::fs::write(&part, text).expect("write the request");
     if let Err(error) = std::fs::rename(&part, &target) {
-        // Ein anderer Test war mit derselben Anfrage schneller. Unter
-        // Windows lässt sich die Datei dann nicht ersetzen.
+        // Another test was faster with the same request. On Windows the
+        // file cannot be replaced then.
         let _ = std::fs::remove_file(&part);
-        assert!(target.exists(), "Anfrage ablegen: {error}");
+        assert!(target.exists(), "store the request: {error}");
     }
 }

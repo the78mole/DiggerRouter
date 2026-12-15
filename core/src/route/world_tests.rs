@@ -1,10 +1,10 @@
-//! Tests für die Hindernisse des Kerns: Was aus der Platine wird und welchen
-//! Abstand eine neue Leiterbahn und ein neues Via davon halten.
+//! Tests for the obstacles of the core: what the board turns into and which
+//! distance a new track and a new via keep from it.
 //!
-//! Die Tests fragen nur, ob an einer Stelle ein Via oder eine Leiterbahn
-//! passt. Den nötigen Abstand rechnen sie selbst aus den Regeln der Platine.
-//! Alle Breiten und Durchmesser sind ungerade, damit auch das Runden der
-//! halben Maße geprüft ist.
+//! The tests only ask whether a via or a track fits at a place. They compute
+//! the required distance themselves from the rules of the board. All widths
+//! and diameters are odd so that the rounding of the half sizes is checked
+//! too.
 //!
 //! @relation(RK-016, RK-023, scope=file)
 
@@ -17,12 +17,12 @@ use crate::model::Board;
 use serde_json::{json, Value};
 
 const MM: i64 = 1_000_000;
-/// Abstand der Netzklasse.
+/// Clearance of the net class.
 const CLEARANCE: i64 = 200_000;
-/// Breite der Leiterbahnen von A und ihre aufgerundete Hälfte.
+/// Width of the tracks of A and its half, rounded up.
 const WIDTH: i64 = 250_001;
 const HALF: i64 = 125_001;
-/// Via von A: Durchmesser und Bohrung mit ihren aufgerundeten Hälften.
+/// Via of A: diameter and drill with their halves, rounded up.
 const VIA: i64 = 600_001;
 const VIA_HALF: i64 = 300_001;
 const DRILL: i64 = 300_001;
@@ -31,7 +31,7 @@ const EDGE: i64 = 310_000;
 const HOLE_TO_HOLE: i64 = 240_000;
 const HOLE_CLEARANCE: i64 = 260_000;
 
-/// Platine mit zwei Lagen und den Netzen A (wird geroutet) und B.
+/// Board with two layers and the nets A (is routed) and B.
 fn board(extra: Value) -> Board {
     let mut board = json!({
         "layers": [{"name": "F.Cu"}, {"name": "B.Cu"}],
@@ -41,40 +41,40 @@ fn board(extra: Value) -> Board {
                      "via_diameter": VIA, "via_drill": DRILL}],
         "nets": [{"name": "A", "class": "Default"}, {"name": "B", "class": "Default"}],
     });
-    for (key, value) in extra.as_object().expect("ein Objekt") {
+    for (key, value) in extra.as_object().expect("an object") {
         board[key] = value.clone();
     }
-    serde_json::from_value(board).expect("eine gültige Platine")
+    serde_json::from_value(board).expect("a valid board")
 }
 
-/// Die Hindernisse der Platine und die Vorgaben des Netzes A.
+/// The obstacles of the board and the parameters of net A.
 fn world(board: &Board) -> (World, Params) {
     let nets = net_params(board);
-    let world = build_world(board, &nets, &Layers::of(board)).expect("Hindernisse der Platine");
+    let world = build_world(board, &nets, &Layers::of(board)).expect("obstacles of the board");
     let params = nets.params[nets.ids["A"] as usize];
     (world, params)
 }
 
-/// Passt ein Via von A von der ersten auf die zweite Lage an diese Stelle?
+/// Does a via of A from the first to the second layer fit at this place?
 fn via_fits(world: &World, p: &Params, at: Pt) -> bool {
     world.via_choice(p, &[1, 1, 1], at, 0, 1).is_some()
 }
 
-/// Passt eine senkrechte Leiterbahn von A bei `x` auf die Lage?
+/// Does a vertical track of A at `x` fit on the layer?
 fn track_fits(world: &World, p: &Params, layer: usize, x: i64) -> bool {
     let (a, b) = (Pt::new(x, -MM / 2), Pt::new(x, MM / 2));
-    // Beide Prüfungen des Kerns müssen dasselbe sagen.
+    // Both checks of the core have to agree.
     let blocked = world.track_blocked(p, layer, a, b);
     assert_eq!(blocked, world.segment_blocked(p, layer, a, b), "x = {x}");
     !blocked
 }
 
-/// Der kleinste Abstand von `x = 0` nach rechts, ab dem `fits` gilt. Einen
-/// Nanometer näher ist kein Platz mehr.
+/// The smallest distance from `x = 0` to the right from which `fits` holds.
+/// One nanometre closer there is no room any more.
 fn first_fit(fits: impl Fn(i64) -> bool) -> i64 {
-    assert!(!fits(0), "bei 0 ist schon Platz");
+    assert!(!fits(0), "there is room at 0 already");
     let (mut blocked, mut free) = (0, 5 * MM);
-    assert!(fits(free), "auch weit weg ist kein Platz");
+    assert!(fits(free), "no room even far away");
     while free - blocked > 1 {
         let middle = (blocked + free) / 2;
         if fits(middle) {
@@ -86,13 +86,13 @@ fn first_fit(fits: impl Fn(i64) -> bool) -> i64 {
     free
 }
 
-/// Abstand der Mitte eines Vias von A zum Hindernis bei `x = 0`.
+/// Distance of the centre of a via of A from the obstacle at `x = 0`.
 fn via_distance(board: &Board) -> i64 {
     let (world, p) = world(board);
     first_fit(|x| via_fits(&world, &p, Pt::new(x, 0)))
 }
 
-/// Abstand der Mittellinie einer Leiterbahn von A zum Hindernis bei `x = 0`.
+/// Distance of the centre line of a track of A from the obstacle at `x = 0`.
 fn track_distance(board: &Board, layer: usize) -> i64 {
     let (world, p) = world(board);
     first_fit(|x| track_fits(&world, &p, layer, x))
@@ -119,7 +119,7 @@ fn foreign_track_keeps_track_and_via_at_the_clearance_of_the_class() {
     let copper = 150_001 + CLEARANCE + MARGIN;
     assert_eq!(track_distance(&b, 0), copper + HALF);
     assert_eq!(via_distance(&b), copper + VIA_HALF);
-    // Auf der anderen Lage stört sie keine Leiterbahn.
+    // On the other layer it is in the way of no track.
     let (world, p) = world(&b);
     assert!(track_fits(&world, &p, 1, 0));
 }
@@ -141,16 +141,16 @@ fn copper_of_the_own_net_is_no_obstacle() {
     assert!(via_fits(&world, &p, Pt::new(0, 0)));
 }
 
-/// Der größere Abstand zweier Netzklassen gilt.
+/// The larger clearance of two net classes applies.
 #[test]
 fn wider_clearance_of_the_other_class_counts() {
     let mut b = board(json!({"tracks": [track("B", "F.Cu", 300_001)]}));
     b.classes.push(
-        serde_json::from_value(json!({"name": "Weit", "clearance": 450_000})).expect("Klasse"),
+        serde_json::from_value(json!({"name": "Wide", "clearance": 450_000})).expect("class"),
     );
-    b.nets[1].class = Some("Weit".into());
+    b.nets[1].class = Some("Wide".into());
     assert_eq!(track_distance(&b, 0), 150_001 + 450_000 + MARGIN + HALF);
-    // Der Mindestabstand der Platine geht noch darüber.
+    // The minimum clearance of the board goes beyond that.
     b.rules.min_clearance = 500_000;
     assert_eq!(via_distance(&b), 150_001 + 500_000 + MARGIN + VIA_HALF);
 }
@@ -178,12 +178,12 @@ fn via_over_part_of_the_layers_blocks_only_there() {
     let (world, p) = world(&b);
     let free: Vec<bool> = (0..4).map(|l| track_fits(&world, &p, l, 0)).collect();
     assert_eq!(free, [true, false, false, true]);
-    // Ein durchgehendes Via trifft es auf den inneren Lagen.
+    // A through via hits it on the inner layers.
     assert!(!via_fits(&world, &p, Pt::new(0, 0)));
 }
 
-/// RK-023: Zur Bohrung im eigenen Netz hält die neue Bohrung den Abstand
-/// Bohrung zu Bohrung, das Kupfer darf sich berühren.
+/// RK-023: from a hole of the own net the new drill keeps the hole to hole
+/// distance, the copper may touch.
 ///
 /// @relation(RK-023, scope=function)
 #[test]
@@ -197,8 +197,8 @@ fn hole_of_the_own_net_keeps_the_new_drill_away() {
     );
     let (world, p) = world(&b);
     assert!(track_fits(&world, &p, 0, 0));
-    // Ebenso bei der Bohrung eines Pads. Sie ist länglich: Das größere Maß
-    // zählt in jeder Richtung.
+    // The same for the hole of a pad. It is oblong: the larger size counts
+    // in every direction.
     let pad = json!({"id": "p1", "net": "A", "position": [0, 0], "drill": [600_000, 900_000],
                      "shapes": [{"layer": "F.Cu", "polygons": [square(700_000)]},
                                 {"layer": "B.Cu", "polygons": [square(700_000)]}]});
@@ -209,7 +209,7 @@ fn hole_of_the_own_net_keeps_the_new_drill_away() {
     );
 }
 
-/// Eine Bohrung ohne Netz und fast ohne Kupfer.
+/// A hole without a net and almost without copper.
 fn bare_hole() -> Value {
     json!({"pads": [{"id": "p1", "net": "", "position": [0, 0], "drill": [1_000_000, 1_000_000],
                      "shapes": [{"layer": "F.Cu", "polygons": [square(100_000)]}]}]})
@@ -219,19 +219,19 @@ fn bare_hole() -> Value {
 #[test]
 fn foreign_hole_keeps_copper_and_drill_away() {
     let b = board(bare_hole());
-    // Kupfer zu Bohrung, auf jeder Lage.
+    // Copper to hole, on every layer.
     for layer in 0..2 {
         assert_eq!(
             track_distance(&b, layer),
             500_000 + HOLE_CLEARANCE + MARGIN + HALF
         );
     }
-    // Beim Via entscheidet hier der Rand des Kupfers ...
+    // For the via the edge of the copper decides here ...
     assert_eq!(
         via_distance(&b),
         500_000 + HOLE_CLEARANCE + MARGIN + VIA_HALF
     );
-    // ... und mit großem Abstand Bohrung zu Bohrung die Bohrung.
+    // ... and with a large hole to hole distance the drill.
     let mut b = b;
     b.rules.min_hole_to_hole = 700_000;
     assert_eq!(via_distance(&b), 500_000 + 700_000 + MARGIN + DRILL_HALF);
@@ -241,17 +241,17 @@ fn foreign_hole_keeps_copper_and_drill_away() {
 #[test]
 fn via_stays_out_of_a_small_pad_of_the_own_net() {
     let b = board(json!({"pads": [smd("A", 500_000)]}));
-    // Das Via berührt das Pad höchstens von außen.
+    // The via touches the pad from outside at most.
     assert_eq!(via_distance(&b), 500_000 + VIA_HALF);
     let (mut world, p) = world(&b);
     assert!(track_fits(&world, &p, 0, 0));
-    // Mit der Einstellung "Via im Pad" darf es hinein.
+    // With the option "via in pad" it may go inside.
     world.via_in_pad = true;
     assert!(via_fits(&world, &p, Pt::new(0, 0)));
 }
 
-/// RK-016: Ein Pad ab dem Dreifachen des Via-Durchmessers gilt als
-/// thermisches Pad, dort sitzt ein Via des eigenen Netzes immer.
+/// RK-016: a pad from three times the via diameter counts as a thermal pad,
+/// a via of the own net always fits there.
 ///
 /// @relation(RK-016, scope=function)
 #[test]
@@ -261,7 +261,7 @@ fn via_fits_into_a_large_pad_of_the_own_net() {
     assert!(via_fits(&w, &p, Pt::new(0, 0)));
     let (w, p) = world(&board(json!({"pads": [smd("A", large - 1)]})));
     assert!(!via_fits(&w, &p, Pt::new(0, 0)));
-    // Lang, aber schmal ist nicht groß.
+    // Long but narrow is not large.
     let narrow = json!({"id": "p1", "net": "A", "position": [0, 0],
         "shapes": [{"layer": "F.Cu", "polygons": [{"outline": [
             [-3 * MM, -400_000], [3 * MM, -400_000], [3 * MM, 400_000], [-3 * MM, 400_000]]}]}]});
@@ -269,7 +269,7 @@ fn via_fits_into_a_large_pad_of_the_own_net() {
     assert!(!via_fits(&w, &p, Pt::new(0, 0)));
 }
 
-/// RK-074: Der eigene Abstand eines Pads gilt, wenn er größer ist.
+/// RK-074: the own clearance of a pad applies if it is larger.
 ///
 /// @relation(RK-074, scope=function)
 #[test]
@@ -284,12 +284,12 @@ fn foreign_pad_keeps_its_own_clearance() {
     let copper = 500_000 + 350_000 + MARGIN;
     assert_eq!(track_distance(&b, 0), copper + HALF);
     assert_eq!(via_distance(&b), copper + VIA_HALF);
-    // Auf der Lage ohne Kupfer des Pads ist Platz.
+    // On the layer without copper of the pad there is room.
     let (world, p) = world(&b);
     assert!(track_fits(&world, &p, 1, 0));
 }
 
-/// Linien und Flächen auf Kupfer, zum Beispiel Text.
+/// Lines and areas on copper, for example text.
 #[test]
 fn graphic_on_copper_is_an_obstacle_on_its_layer() {
     let line = json!({"id": "g1", "layer": "B.Cu",
@@ -304,9 +304,9 @@ fn graphic_on_copper_is_an_obstacle_on_its_layer() {
     assert_eq!(via_distance(&b), 400_000 + CLEARANCE + MARGIN + VIA_HALF);
 }
 
-/// Ein einzelner Punkt ist ein Kreis. Er liegt knapp vor einer Grenze des
-/// Rasters, in dem der Kern die Hindernisse sucht: Auch von der Zelle
-/// daneben aus muss er gefunden werden.
+/// A single point is a circle. It lies just before a border of the grid in
+/// which the core looks up the obstacles: it has to be found from the cell
+/// next to it too.
 #[test]
 fn single_point_is_found_from_the_neighbouring_cell() {
     let dot = json!({"id": "g1", "layer": "F.Cu",
@@ -314,10 +314,7 @@ fn single_point_is_found_from_the_neighbouring_cell() {
     let b = board(json!({"graphics": [dot]}));
     let (w, p) = world(&b);
     let reach = 50_001 + CLEARANCE + MARGIN + VIA_HALF;
-    assert!(
-        900_000 + reach > MM,
-        "die Stelle liegt in der nächsten Zelle"
-    );
+    assert!(900_000 + reach > MM, "the place lies in the next cell");
     assert!(!via_fits(&w, &p, Pt::new(900_000 + reach - 1, 500_000)));
     assert!(via_fits(&w, &p, Pt::new(900_000 + reach, 500_000)));
     let reach = 50_001 + CLEARANCE + MARGIN + HALF;
@@ -358,7 +355,7 @@ fn keepout_bans_what_it_names_on_its_copper_layers() {
         fits(&keepout(json!(["F.Cu", "B.Cu"]), false, true)),
         (true, true, false)
     );
-    // Ohne Verbot für Kupfer und auf Lagen ohne Kupfer gilt sie nicht.
+    // Without a ban for copper and on layers without copper it does not apply.
     assert_eq!(
         fits(&keepout(json!(["F.Cu", "B.Cu"]), false, false)),
         (true, true, true)
@@ -367,8 +364,8 @@ fn keepout_bans_what_it_names_on_its_copper_layers() {
         fits(&keepout(json!(["F.SilkS"]), true, true)),
         (true, true, true)
     );
-    // Außerhalb ist Platz, auch dicht am Rand: Die Fläche sperrt die Mitte
-    // der Leiterbahn und des Vias nur bis zu deren halber Breite.
+    // Outside there is room, even close to the edge: the area blocks the
+    // centre of the track and of the via only up to half their width.
     let b = keepout(json!(["F.Cu"]), true, true);
     let (w, p) = world(&b);
     assert!(!track_fits(&w, &p, 0, 2 * MM + HALF));
@@ -386,8 +383,8 @@ fn board_edge_keeps_copper_away_on_every_layer() {
     assert_eq!(via_distance(&b), EDGE + MARGIN + VIA_HALF);
 }
 
-/// Die Vorgaben eines Netzes: Was seine Klasse nicht nennt, kommt aus der
-/// Klasse `Default`. Eine Breite von 0 gilt als nicht genannt.
+/// The parameters of a net: what its class does not name comes from the
+/// class `Default`. A width of 0 counts as not named.
 ///
 /// @relation(RK-040, scope=function)
 #[test]
@@ -395,22 +392,22 @@ fn missing_values_of_a_class_come_from_default() {
     let mut b = board(json!({}));
     b.classes.push(
         serde_json::from_value(json!({
-            "name": "Leer", "track_width": 0, "layer_widths": {"B.Cu": 0}
+            "name": "Empty", "track_width": 0, "layer_widths": {"B.Cu": 0}
         }))
-        .expect("Klasse"),
+        .expect("class"),
     );
-    b.nets[0].class = Some("Leer".into());
+    b.nets[0].class = Some("Empty".into());
     let (_, p) = world(&b);
     assert_eq!(
         (p.clearance, p.via_diameter, p.via_drill),
         (CLEARANCE, VIA, DRILL)
     );
     assert_eq!((p.width(0), p.width(1)), (WIDTH, WIDTH));
-    // Eine Breite je Lage geht vor der Breite der Klasse (RK-040).
+    // A width per layer takes precedence over the width of the class (RK-040).
     b.classes[1].layer_widths.insert("B.Cu".into(), 400_000);
     let (_, p) = world(&b);
     assert_eq!((p.width(0), p.width(1)), (WIDTH, 400_000));
-    // Die Mindestmaße der Platine gehen über die Klasse.
+    // The minimum sizes of the board go beyond the class.
     b.rules.min_track_width = 450_000;
     b.rules.min_via_diameter = 700_000;
     let (_, p) = world(&b);
@@ -420,8 +417,8 @@ fn missing_values_of_a_class_come_from_default() {
     );
 }
 
-/// RK-022: Ist das Microvia das günstigste, zählen an der Stelle seine
-/// Maße, nicht die des durchgehenden Vias.
+/// RK-022: if the microvia is the cheapest, its sizes count at the place, not
+/// those of the through via.
 ///
 /// @relation(RK-022, RK-023, scope=function)
 #[test]
@@ -439,23 +436,23 @@ fn cheapest_via_type_is_checked_with_its_own_size() {
     };
     let b = micro_board(json!({"tracks": [track("B", "F.Cu", 300_001)]}));
     let copper = 150_001 + CLEARANCE + MARGIN;
-    // Das Microvia passt näher heran. Wo es passt, gibt es ein Via.
+    // The microvia fits closer. Where it fits, there is a via.
     assert_eq!(distance(&b, [1, 1, 1]), copper + 150_001);
     let (w, p) = world(&b);
     let kind = |x: i64, costs: [u64; 3]| {
         w.via_choice(&p, &costs, Pt::new(x, 0), 0, 1)
             .map(|(spec, _, cost)| (spec.diameter, spec.drill, cost))
     };
-    // Dicht am Hindernis bleibt nur das Microvia, auch wenn es mehr kostet.
+    // Close to the obstacle only the microvia is left, even if it costs more.
     assert_eq!(
         kind(copper + 150_001, [1, 1, 7]),
         Some((300_001, 100_001, 7))
     );
-    // Mit Platz für beide gewinnt das billigere, bei Gleichstand das durchgehende.
+    // With room for both the cheaper one wins, the through via on a tie.
     assert_eq!(kind(MM, [5, 5, 7]), Some((VIA, DRILL, 5)));
     assert_eq!(kind(MM, [7, 7, 5]), Some((300_001, 100_001, 5)));
     assert_eq!(kind(MM, [5, 5, 5]), Some((VIA, DRILL, 5)));
-    // Zur Bohrung im eigenen Netz zählt die Bohrung des Microvias.
+    // Against a hole of the own net the drill of the microvia counts.
     let via = json!({"id": "v1", "net": "A", "position": [0, 0], "diameter": 800_001,
                      "drill": 400_001, "layers": ["F.Cu", "B.Cu"]});
     let b = micro_board(json!({"vias": [via]}));
@@ -465,8 +462,8 @@ fn cheapest_via_type_is_checked_with_its_own_size() {
     );
 }
 
-/// RK-020: Vias über einen Teil der Lagen gibt es erst ab drei Lagen, ein
-/// Microvia nur mit brauchbaren Maßen.
+/// RK-020: vias over a part of the layers exist only from three layers on,
+/// a microvia only with usable sizes.
 ///
 /// @relation(RK-020, scope=function)
 #[test]
@@ -491,7 +488,7 @@ fn via_types_need_layers_and_sizes() {
     let micro = Some((300_000, 100_000));
     assert_eq!(kinds(3, (300_000, 100_000)), [through, through, micro]);
     assert_eq!(kinds(2, (300_000, 100_000)), [through, None, micro]);
-    // Ohne Bohrung, oder die Bohrung so groß wie das Via: kein Microvia.
+    // Without a drill, or the drill as large as the via: no microvia.
     assert_eq!(kinds(3, (300_000, 0)), [through, through, None]);
     assert_eq!(kinds(3, (300_000, 300_000)), [through, through, None]);
     assert_eq!(

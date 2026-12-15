@@ -1,30 +1,30 @@
 #!/usr/bin/env python3
-"""Baut die Übersichtsseite für GitHub Pages.
+"""Builds the overview page for GitHub Pages.
 
 @relation(BER-020, scope=file)
 
-Die Seite zeigt Kennzahlen auf Kacheln. Jede Kachel führt auf eine Seite mit
-den Einzelheiten:
+The page shows key figures on tiles. Every tile leads to a page with the
+details:
 
 =====================  ===========================================
-Kachel                 Ziel
+Tile                   Target
 =====================  ===========================================
-Stand der Umsetzung    ``anforderungen/choice_statistics.html``
-Verknüpfung mit Code   ``anforderungen/traceability_matrix.html``
-Tests                  ``tests/`` (Bericht aus den JUnit-Dateien)
+State of the work      ``anforderungen/choice_statistics.html``
+Links to code          ``anforderungen/traceability_matrix.html``
+Tests                  ``tests/`` (report from the JUnit files)
 Coverage Rust          ``coverage/rust/`` (cargo-llvm-cov)
 Coverage Python        ``coverage/python/`` (coverage.py)
 =====================  ===========================================
 
-Der Export von StrictDoc liegt unter ``anforderungen/``. Früher lag er im
-Wurzelverzeichnis. Alte Adressen wie ``choice_statistics.html`` leiten weiter:
-die Seiten der obersten Ebene über eine eigene Datei, alle tieferen über
+The export of StrictDoc is under ``anforderungen/``. It used to be in the root
+directory. Old addresses like ``choice_statistics.html`` redirect: the pages
+of the top level through a file of their own, all deeper ones through
 ``404.html``.
 
-Fehlt eine Eingabe (zum Beispiel die Coverage, weil die Tests abgebrochen
-sind), zeigt die Kachel das an, statt den Bau abzubrechen.
+If an input is missing (for example the coverage, because the tests were
+aborted), the tile shows that instead of aborting the build.
 
-Die Kennzahlen stehen zusätzlich in ``metrics.json``.
+The key figures are also in ``metrics.json``.
 """
 
 from __future__ import annotations
@@ -46,12 +46,22 @@ REPO_URL = "https://github.com/the78mole/DiggerRouter"
 PCM_URL = "https://the78mole.github.io/DiggerRouter/pcm/repository.json"
 LOGO = Path("docs") / "logo.png"
 
-#: Reihenfolge der Status vom Ziel her. Sie bestimmt Balken und Legende.
-STATUS_ORDER = ("Verifiziert", "Umgesetzt", "Abgestimmt", "Vorschlag")
-#: Status, bei denen die Anforderung im Code erfüllt ist.
-DONE = ("Verifiziert", "Umgesetzt")
+#: Order of the statuses seen from the goal. It determines bar and legend.
+STATUS_ORDER = ("Verified", "Implemented", "Agreed", "Proposed")
+#: Statuses in which the requirement is fulfilled in the code.
+DONE = ("Verified", "Implemented")
+#: Labels of the statuses on the page. The requirements themselves are
+#: English, the page is German.
+STATUS_LABEL = {
+    "Verified": "Verifiziert",
+    "Implemented": "Umgesetzt",
+    "Agreed": "Abgestimmt",
+    "Proposed": "Vorschlag",
+}
+#: Value of the field MILESTONE for the first scope.
+BASE = "Base"
 
-#: Dateien, in denen Verweise auf Anforderungen stehen dürfen. Entspricht
+#: Files in which references to requirements may appear. Corresponds to
 #: ``include_source_paths`` in ``strictdoc_config.py``.
 SOURCE_GLOBS = (
     "core/src/**/*.rs",
@@ -61,14 +71,14 @@ SOURCE_GLOBS = (
     "tools/**/*.py",
 )
 
-# Der Name des Markers ist zusammengesetzt, damit StrictDoc diese Datei nicht
-# selbst für einen Verweis hält.
+# The name of the marker is put together so that StrictDoc does not take this
+# file itself for a reference.
 _MARKER = re.compile("@" + r"relation\(([^)]*)\)")
 _UID = re.compile(r"^[A-Z]+-\d+$")
 
 
 # ---------------------------------------------------------------------------
-# Anforderungen
+# Requirements
 
 
 @dataclass(frozen=True)
@@ -79,7 +89,7 @@ class Requirement:
 
 
 def read_requirements(sdoc_dir: Path) -> list[Requirement]:
-    """Liest UID, STATUS und AUSBAUSTUFE aller Anforderungen.
+    """Reads UID, STATUS and MILESTONE of all requirements.
 
     @relation(BER-021, scope=function)
     """
@@ -88,16 +98,16 @@ def read_requirements(sdoc_dir: Path) -> list[Requirement]:
         blocks = re.split(r"^\[REQUIREMENT\]$", path.read_text(encoding="utf-8"), flags=re.M)
         for block in blocks[1:]:
             fields = {}
-            for name in ("UID", "STATUS", "AUSBAUSTUFE"):
+            for name in ("UID", "STATUS", "MILESTONE"):
                 match = re.search(rf"^{name}: (.+)$", block, flags=re.M)
                 fields[name] = match.group(1).strip() if match else ""
             if fields["UID"]:
-                result.append(Requirement(fields["UID"], fields["STATUS"], fields["AUSBAUSTUFE"]))
+                result.append(Requirement(fields["UID"], fields["STATUS"], fields["MILESTONE"]))
     return result
 
 
 def read_linked_uids(root: Path) -> set[str]:
-    """UIDs, auf die Code oder Tests mit einem Marker verweisen.
+    """UIDs that code or tests refer to with a marker.
 
     @relation(BER-021, scope=function)
     """
@@ -115,7 +125,7 @@ def read_linked_uids(root: Path) -> set[str]:
 
 
 def requirement_metrics(requirements: list[Requirement], linked: set[str]) -> dict:
-    """Zählt die Anforderungen nach Status und Verweis im Code (BER-021).
+    """Counts the requirements by status and reference in the code (BER-021).
 
     @relation(BER-021, scope=function)
     """
@@ -132,7 +142,7 @@ def requirement_metrics(requirements: list[Requirement], linked: set[str]) -> di
     done = [r for r in requirements if r.status in DONE]
     return {
         "all": count(requirements),
-        "basis": count([r for r in requirements if r.stage == "Basis"]),
+        "basis": count([r for r in requirements if r.stage == BASE]),
         "links": {
             "done": len(done),
             "done_linked": sum(1 for r in done if r.uid in linked),
@@ -177,7 +187,7 @@ class TestSuite:
 
 
 def read_junit(title: str, path: Path) -> TestSuite:
-    """Liest eine JUnit-Datei von pytest oder cargo-nextest.
+    """Reads a JUnit file of pytest or cargo-nextest.
 
     @relation(BER-022, BER-023, scope=function)
     """
@@ -186,8 +196,8 @@ def read_junit(title: str, path: Path) -> TestSuite:
     try:
         root = ElementTree.parse(path).getroot()
     except (ElementTree.ParseError, ValueError):
-        # Abgeschnittene Datei, weil der Testlauf abgebrochen ist. Die Seite
-        # zeigt den Lauf dann als fehlend, statt gar nicht zu erscheinen.
+        # Truncated file because the test run was aborted. The page then shows
+        # the run as missing instead of not appearing at all.
         return TestSuite(title, missing=True)
     suite = TestSuite(title)
     for case in root.iter("testcase"):
@@ -230,7 +240,7 @@ def test_metrics(suites: list[TestSuite]) -> dict:
 
 
 def read_rust_coverage(path: Path | None) -> dict | None:
-    """Zeilen aus ``cargo llvm-cov report --json --summary-only``."""
+    """Lines from ``cargo llvm-cov report --json --summary-only``."""
     if not path or not path.is_file():
         return None
     lines = json.loads(path.read_text(encoding="utf-8"))["data"][0]["totals"]["lines"]
@@ -238,7 +248,7 @@ def read_rust_coverage(path: Path | None) -> dict | None:
 
 
 def read_python_coverage(path: Path | None) -> dict | None:
-    """Zeilen aus ``coverage json``."""
+    """Lines from ``coverage json``."""
     if not path or not path.is_file():
         return None
     totals = json.loads(path.read_text(encoding="utf-8"))["totals"]
@@ -363,7 +373,7 @@ def esc(value: object) -> str:
 
 
 def num(value: float, digits: int = 0) -> str:
-    """Zahl in deutscher Schreibweise."""
+    """Number in German notation."""
     text = f"{value:,.{digits}f}"
     return text.replace(",", " ").replace(".", ",")
 
@@ -396,9 +406,9 @@ def status_tile(req: dict) -> str:
         if not amount:
             continue
         segments.append(f'<span class="s{index}" style="flex:{amount}"></span>')
-        legend.append(f'<li><i class="s{index}"></i>{esc(status)} <b>{amount}</b></li>')
+        legend.append(f'<li><i class="s{index}"></i>{esc(STATUS_LABEL[status])} <b>{amount}</b></li>')
     summary = ", ".join(
-        f"{basis['by_status'].get(s, 0)} {s}" for s in STATUS_ORDER if basis["by_status"].get(s, 0)
+        f"{basis['by_status'].get(s, 0)} {STATUS_LABEL[s]}" for s in STATUS_ORDER if basis["by_status"].get(s, 0)
     )
     body = (
         f'<div class="value">{num(percent(basis["done"], basis["total"]))} % '
@@ -432,7 +442,7 @@ def links_tile(req: dict) -> str:
 
 
 def tests_tile(tests: dict) -> str:
-    """Kachel mit dem Ergebnis der Tests (BER-022).
+    """Tile with the result of the tests (BER-022).
 
     @relation(BER-022, BER-023, scope=function)
     """
@@ -460,7 +470,7 @@ def tests_tile(tests: dict) -> str:
 
 
 def coverage_tile(label: str, coverage: dict | None, href: str, what: str) -> str:
-    """Kachel mit der Coverage, auch wenn keine vorliegt (BER-023).
+    """Tile with the coverage, even if there is none (BER-023).
 
     @relation(BER-023, scope=function)
     """
@@ -530,7 +540,7 @@ OUTCOME_CLASS = {"passed": "good", "failed": "critical", "skipped": ""}
 
 
 def tests_page(suites: list[TestSuite], metrics: dict) -> str:
-    """Seite mit dem Testbericht (BER-022).
+    """Page with the test report (BER-022).
 
     @relation(BER-022, scope=function)
     """
@@ -576,7 +586,7 @@ def tests_page(suites: list[TestSuite], metrics: dict) -> str:
 
 
 def redirect_page(target: str) -> str:
-    """Seite, die auf die neue Adresse weiterleitet (BER-024).
+    """Page that redirects to the new address (BER-024).
 
     @relation(BER-024, scope=function)
     """
@@ -584,15 +594,16 @@ def redirect_page(target: str) -> str:
         '<!DOCTYPE html>\n<html lang="de">\n<head>\n<meta charset="utf-8">\n'
         f'<meta http-equiv="refresh" content="0; url={esc(target)}">\n'
         f'<link rel="canonical" href="{esc(target)}">\n<title>Weiterleitung</title>\n'
-        # Die Sprungmarke der alten Adresse bleibt erhalten.
+        # The anchor of the old address is kept.
         f"<script>location.replace({json.dumps(target)} + location.search + location.hash);</script>\n"
         f'</head>\n<body>\n<p>Diese Seite liegt jetzt unter <a href="{esc(target)}">{esc(target)}</a>.</p>\n'
         "</body>\n</html>\n"
     )
 
 
-#: Leitet alte Adressen des Exports (vor dem Umzug nach ``anforderungen/``)
-#: weiter. GitHub Pages liefert diese Datei für jede Adresse, die es nicht gibt.
+#: Redirects old addresses of the export (before the move to
+#: ``anforderungen/``). GitHub Pages serves this file for every address that
+#: does not exist.
 NOT_FOUND_PAGE = """<!DOCTYPE html>
 <html lang="de">
 <head>
@@ -619,7 +630,7 @@ NOT_FOUND_PAGE = """<!DOCTYPE html>
 
 
 # ---------------------------------------------------------------------------
-# Zusammenbau
+# Assembly
 
 
 def copy_tree(source: Path | None, target: Path) -> bool:
@@ -630,14 +641,15 @@ def copy_tree(source: Path | None, target: Path) -> bool:
 
 
 def build(args: argparse.Namespace) -> dict:
-    """Baut die Seite neben dem Ziel und ersetzt es erst am Ende (BER-023).
+    """Builds the page next to the target and replaces it only at the end
+    (BER-023).
 
     @relation(BER-023, BER-024, scope=function)
     """
     if not (args.strictdoc / "index.html").is_file():
-        raise SystemExit(f"Kein Export von StrictDoc in {args.strictdoc}")
-    # Erst in ein Nachbarverzeichnis bauen. Scheitert der Bau, bleibt eine
-    # vorhandene Seite stehen.
+        raise SystemExit(f"No export of StrictDoc in {args.strictdoc}")
+    # First build into a neighbouring directory. If the build fails, an
+    # existing page stays in place.
     target: Path = args.out
     out = target.with_name(target.name + ".tmp")
     if out.exists():
@@ -654,7 +666,7 @@ def build(args: argparse.Namespace) -> dict:
     for item in args.junit:
         title, _, path = item.partition("=")
         if not path:
-            raise SystemExit(f"--junit erwartet NAME=DATEI, nicht {item!r}")
+            raise SystemExit(f"--junit expects NAME=FILE, not {item!r}")
         suites.append(read_junit(title, Path(path)))
 
     has = {
@@ -692,11 +704,11 @@ def build(args: argparse.Namespace) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--root", type=Path, default=ROOT, help="Wurzel des Repositorys")
-    parser.add_argument("--strictdoc", type=Path, required=True, help="HTML-Export von StrictDoc")
+    parser.add_argument("--root", type=Path, default=ROOT, help="root of the repository")
+    parser.add_argument("--strictdoc", type=Path, required=True, help="HTML export of StrictDoc")
     parser.add_argument(
-        "--junit", action="append", default=[], metavar="NAME=DATEI",
-        help="JUnit-Datei eines Testlaufs, mehrfach möglich",
+        "--junit", action="append", default=[], metavar="NAME=FILE",
+        help="JUnit file of a test run, may be given several times",
     )
     parser.add_argument("--rust-coverage-json", type=Path)
     parser.add_argument("--rust-coverage-html", type=Path)
@@ -704,7 +716,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--python-coverage-html", type=Path)
     parser.add_argument("--version", default="")
     parser.add_argument("--commit", default="")
-    parser.add_argument("--date", default="", help="Zeitstempel auf der Seite (Vorgabe: jetzt)")
+    parser.add_argument("--date", default="", help="timestamp on the page (default: now)")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     metrics = build(args)

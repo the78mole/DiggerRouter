@@ -1,20 +1,18 @@
-//! Regelverletzungen, die die Platine schon vor dem Routen enthält (RK-074).
+//! Rule violations that the board contains already before routing (RK-074).
 //!
-//! Geprüft wird der Abstand zwischen Kupfer verschiedener Netze und der
-//! Abstand des Kupfers zum Platinenrand: Pads, Leiterbahnen, Vias und Grafik
-//! auf Kupferlagen, soweit sie zu einem Netz gehören. Die Regeln folgen dem
-//! DRC von KiCad, damit beide dieselben Stellen nennen. Zwischen Netzen gilt der Abstand, den
-//! auch die Wegsuche einhält: der größere der beiden Netzklassen, mindestens
-//! der kleinste Abstand der Platine. Nennt ein Pad oder sein Bauteil einen
-//! eigenen Abstand, gilt statt der Netzklassen der größte eigene Abstand
-//! der beiden Stücke. Leiterbahnen und Vias eines differentiellen Paars dürfen
-//! dem Kupfer des anderen Netzes näher sein: Ihren Abstand gibt das Paar vor,
-//! gemeldet wird dort nur Kupfer, das sich berührt. Kupferflächen
-//! zählen nicht mit: Ihre Füllung berechnet KiCad neu.
+//! Checked are the clearance between copper of different nets and the clearance of the copper
+//! to the board edge: pads, tracks, vias and graphics on copper layers, as far as they belong
+//! to a net. The rules follow the DRC of KiCad so that both name the same places. Between
+//! nets the clearance applies that the path search keeps too: the larger one of the two net
+//! classes, at least the smallest clearance of the board. If a pad or its component names a
+//! clearance of its own, the largest own clearance of the two pieces applies instead of the
+//! net classes. Tracks and vias of a differential pair may be closer to the copper of the
+//! other net: the pair sets their clearance, only copper that touches is reported there.
+//! Copper zones do not count: KiCad recomputes their fill.
 //!
-//! Der Kern meldet diese Stellen, damit sie nicht als Fehler des Routens
-//! gelten. Neues Kupfer hält den Abstand zu allem ein, auch zu Kupfer, das
-//! selbst eine Regel verletzt: Die Zahl der Verletzungen steigt nicht.
+//! The core reports these places so that they do not count as errors of the routing. New
+//! copper keeps the clearance to everything, also to copper that itself violates a rule: the
+//! number of violations does not rise.
 //!
 //! @relation(RK-074, scope=file)
 
@@ -23,34 +21,33 @@ use crate::model::Board;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-/// So viel darf zum verlangten Abstand fehlen, bevor die Stelle als
-/// Verletzung gilt. KiCad rechnet mit derselben Toleranz von 0,5 µm:
-/// Formen mit schrägen Kanten liegen sonst um Bruchteile eines Mikrometers
-/// daneben.
+/// This much may be missing from the required clearance before the place
+/// counts as a violation. KiCad computes with the same tolerance of 0.5 µm:
+/// shapes with slanted edges are otherwise off by fractions of a micrometre.
 const TOLERANCE: i64 = 500;
 
-/// Ein Stück Kupfer der Platine.
+/// A piece of copper of the board.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct CopperRef {
-    /// `pad`, `track`, `via` oder `graphic`.
+    /// `pad`, `track`, `via` or `graphic`.
     pub kind: &'static str,
-    /// Die ID des Elements in der Platine, beim Pad `<Bauteil>.<Pin>`,
-    /// wenn beides bekannt ist.
+    /// The ID of the item in the board, for a pad `<component>.<pin>` if both
+    /// are known.
     pub id: String,
     pub net: String,
 }
 
-/// Kupfer, das fremdem Kupfer oder dem Platinenrand zu nah ist.
+/// Copper that is too close to foreign copper or to the board edge.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Violation {
-    /// `clearance` zwischen zwei Netzen, `edge` zum Platinenrand.
+    /// `clearance` between two nets, `edge` to the board edge.
     pub kind: &'static str,
     pub a: CopperRef,
-    /// Das zweite Stück Kupfer. Fehlt beim Platinenrand.
+    /// The second piece of copper. Missing for the board edge.
     pub b: Option<CopperRef>,
     pub layer: String,
-    /// Der Abstand, den die beiden halten müssten, in Nanometern. 0 im
-    /// differentiellen Paar: Dort berührt sich das Kupfer.
+    /// The clearance the two would have to keep, in nanometres. 0 in a
+    /// differential pair: there the copper touches.
     pub clearance: i64,
 }
 
@@ -77,9 +74,9 @@ fn reference(board: &Board, net: &str, item: &Item) -> Option<CopperRef> {
     })
 }
 
-/// Der Name des zweiten Netzes eines differentiellen Paars, wie KiCad ihn
-/// bildet: Aus `+` wird `-`, aus `P` wird `N` und umgekehrt, am Ende des
-/// Namens oder vor einer Nummer am Ende.
+/// The name of the second net of a differential pair as KiCad forms it: `+`
+/// becomes `-`, `P` becomes `N` and vice versa, at the end of the name or
+/// before a number at the end.
 fn pair_name(net: &str) -> Option<String> {
     let stem = net.trim_end_matches(|c: char| c.is_ascii_digit());
     let digits = &net[stem.len()..];
@@ -96,19 +93,19 @@ fn pair_name(net: &str) -> Option<String> {
     Some(format!("{}{other}{digits}", chars.as_str()))
 }
 
-/// Die Abstandsverletzungen im Kupfer der Platine. `clearance` nennt den
-/// Abstand der Netzklasse eines Netzes.
+/// The clearance violations in the copper of the board. `clearance` names the
+/// clearance of the net class of a net.
 ///
-/// Die Reihenfolge ist fest: nach den Namen der Netze und der Stelle des
-/// Kupfers in der Platine.
+/// The order is fixed: by the names of the nets and the position of the
+/// copper in the board.
 pub fn existing(
     board: &Board,
     copper: &BTreeMap<String, Vec<Item>>,
     clearance: impl Fn(&str) -> i64,
 ) -> Vec<Violation> {
-    // Alles Kupfer mit Netz, nach der linken Kante sortiert: Ein Stück
-    // wird nur mit denen verglichen, die vor seiner rechten Kante beginnen.
-    // Je Stück: Netz, Abstand der Netzklasse, eigener Abstand.
+    // All copper with a net, sorted by the left edge: a piece is compared
+    // only with those that begin before its right edge. Per piece: net,
+    // clearance of the net class, own clearance.
     let mut items: Vec<(&str, i64, &Item, Option<i64>)> = Vec::new();
     for (net, list) in copper {
         let class = clearance(net);
@@ -121,8 +118,8 @@ pub fn existing(
             items.push((net.as_str(), class, item, own));
         }
     }
-    // Das zweite Netz eines Paars: aus den Vorgaben des Netzes, sonst nach
-    // dem Namen, wenn die Platine ein Netz mit dem Gegenstück kennt.
+    // The second net of a pair: from the constraints of the net, otherwise by
+    // the name if the board knows a net with the counterpart.
     let partner = |net: &str| -> Option<String> {
         let named = board
             .nets
@@ -137,9 +134,9 @@ pub fn existing(
         .collect();
     let coupled =
         |a: &str, b: &str| partners[a].as_deref() == Some(b) || partners[b].as_deref() == Some(a);
-    // Leiterbahnen und Vias: was der Router eines Paars nebeneinander legt,
-    // auch am Pad des anderen Netzes vorbei. Zwischen zwei Pads gilt der
-    // gewöhnliche Abstand.
+    // Tracks and vias: what the router of a pair lays side by side, also past
+    // the pad of the other net. Between two pads the ordinary clearance
+    // applies.
     let routed = |item: &Item| matches!(item.source, Source::Track(_) | Source::Via(_));
     let widest = items
         .iter()
@@ -164,8 +161,9 @@ pub fn existing(
             if !a.bbox().expanded(reach).intersects(&b.bbox()) {
                 continue;
             }
-            // Ein eigener Abstand geht vor denen der Netzklassen. Im Paar
-            // gilt der Abstand des Paars: Hier zählt nur, was sich berührt.
+            // A clearance of its own takes precedence over those of the net
+            // classes. In the pair the clearance of the pair applies: here
+            // only what touches counts.
             let gap = if (routed(a) || routed(b)) && coupled(net_a, net_b) {
                 0
             } else {
@@ -199,7 +197,7 @@ pub fn existing(
     }
     found.sort_by_key(|&(key, _)| key);
     let mut found: Vec<Violation> = found.into_iter().map(|(_, violation)| violation).collect();
-    // Abstand zum Platinenrand, je Stück Kupfer höchstens eine Meldung.
+    // Clearance to the board edge, at most one message per piece of copper.
     let gap = board.rules.min_copper_edge_clearance;
     for &(net, _, item, _) in &items {
         let layer = board

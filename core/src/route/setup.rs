@@ -1,4 +1,4 @@
-//! Liest die Platine ein: Vorgaben der Netze (`net_params`) und Hindernisse
+//! Reads in the board: constraints of the nets (`net_params`) and obstacles
 //! (`build_world`).
 //!
 //! @relation(RK-001, RK-005, scope=file)
@@ -14,14 +14,14 @@ use crate::geom::flatten_arc;
 use crate::model::Board;
 use std::collections::{BTreeSet, HashMap};
 
-/// Vorgaben, wenn weder die Netzklasse noch `Default` einen Wert nennt.
+/// Defaults if neither the net class nor `Default` names a value.
 const DEFAULT_CLEARANCE: i64 = 200_000;
 const DEFAULT_TRACK_WIDTH: i64 = 200_000;
 const DEFAULT_VIA_DIAMETER: i64 = 600_000;
 const DEFAULT_VIA_DRILL: i64 = 300_000;
 
-/// Ein SMD-Pad, dessen kurze Seite so viele Via-Durchmesser misst, gilt als
-/// großflächig.
+/// An SMD pad whose short side measures this many via diameters counts as
+/// large.
 const LARGE_PAD: i64 = 3;
 
 pub(super) struct Layers<'a> {
@@ -83,7 +83,7 @@ pub(super) fn net_params(board: &Board) -> Nets {
             diameter: via_diameter,
             drill: via_drill,
         };
-        // Vias über einen Teil der Lagen gibt es erst ab drei Lagen.
+        // Vias across a part of the layers exist only from three layers on.
         let blind = (rules.allow_blind_buried_vias && board.layers.len() > 2).then_some(ViaSpec {
             kind: ViaKind::Blind,
             ..through
@@ -93,15 +93,15 @@ pub(super) fn net_params(board: &Board) -> Nets {
             diameter: pick(|c| c.microvia_diameter, 0).max(rules.min_microvia_diameter),
             drill: pick(|c| c.microvia_drill, 0),
         };
-        // Ohne brauchbare Maße gibt es für das Netz kein Microvia.
+        // Without usable dimensions there is no microvia for the net.
         let micro = (rules.allow_microvias && micro.drill > 0 && micro.drill < micro.diameter)
             .then_some(micro);
         Params {
             net: NO_NET,
             clearance: pick(|c| c.clearance, DEFAULT_CLEARANCE).max(rules.min_clearance),
             widths: std::array::from_fn(|l| {
-                // Die Breite der Lage aus der eigenen Klasse, dann die Breite
-                // der Klasse, dann dasselbe aus `Default` (RK-040).
+                // The width of the layer from the own class, then the width
+                // of the class, then the same from `Default` (RK-040).
                 let on_layer = |c: &crate::model::NetClass| {
                     board
                         .layers
@@ -131,7 +131,7 @@ pub(super) fn net_params(board: &Board) -> Nets {
     for net in &board.nets {
         nets.id(&net.name, resolve(net.class.as_deref()));
     }
-    // Netze, die nur an Elementen stehen, bekommen die Vorgaben von `Default`.
+    // Nets that appear only at items get the constraints of `Default`.
     let fallback = resolve(None);
     let names = board
         .pads
@@ -153,9 +153,9 @@ pub(super) fn build_world(
     layers: &Layers,
 ) -> Result<World, ModelError> {
     let rules = &board.rules;
-    // Der größte Abstand, um den ein Hindernis je vergrößert wird: der
-    // größte Abstand irgendeiner Klasse oder Regel plus der größte Radius.
-    // Beides kann aus verschiedenen Klassen stammen.
+    // The largest distance by which an obstacle is ever enlarged: the largest
+    // clearance of any class or rule plus the largest radius. Both can come
+    // from different classes.
     let clearance = nets
         .params
         .iter()
@@ -216,11 +216,10 @@ pub(super) fn build_world(
 
     for pad in &board.pads {
         let net = net_id(&pad.net);
-        // In ein großes Pad passt ein Via des eigenen Netzes mit Rand ringsum:
-        // Das ist ein thermisches Pad, dort ist ein Via immer erlaubt (RK-016).
-        // Gemessen wird jedes Stück Kupfer für sich, und nur, wenn es sein
-        // umschließendes Rechteck ausfüllt: Ein schmales gedrehtes Pad ist
-        // nicht groß.
+        // A via of the own net with a margin all around fits into a large pad:
+        // that is a thermal pad, a via is always allowed there (RK-016). Every
+        // piece of copper is measured on its own, and only if it fills its
+        // bounding rectangle: a narrow rotated pad is not large.
         let large = |polygon: &crate::model::PolygonData| {
             let via = nets
                 .params
@@ -265,7 +264,7 @@ pub(super) fn build_world(
         let layer = layers.get(&track.layer, &track.id)?;
         let unit = world.begin_unit(net_id(&track.net), Origin::Track(index));
         world.units[unit].locked = track.locked;
-        // Bögen verschiebt der Kern nicht.
+        // The core does not move arcs.
         world.units[unit].fixed = track.mid.is_some();
         let points = match track.mid {
             Some(mid) => flatten_arc(track.start, mid, track.end, ARC_ERROR_NM).points,
@@ -350,8 +349,8 @@ pub(super) fn build_world(
         if !keepout.tracks && !keepout.vias {
             continue;
         }
-        // Sperrflächen liegen in KiCad oft auch auf Lagen ohne Kupfer. Hier
-        // zählen nur die Kupferlagen der Platine.
+        // In KiCad keepout areas often also lie on layers without copper.
+        // Here only the copper layers of the board count.
         let mask = keepout
             .layers
             .iter()

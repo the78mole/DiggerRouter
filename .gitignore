@@ -1,4 +1,4 @@
-# StrictDoc-Export und Cache
+# StrictDoc export and cache
 /output/
 
 # Python
@@ -9,12 +9,12 @@ __pycache__/
 # Rust
 /target/
 
-# PCM-Paket und Repository
+# PCM package and repository
 /dist/
 /plugin/bin/
 .pytest_cache/
 
-# Testberichte, Coverage und die Seite für GitHub Pages
+# Test reports, coverage and the site for GitHub Pages
 /reports/
 /site/
 /site.tmp/

@@ -1,5 +1,6 @@
-//! Routen über das Protokoll, wie es das Plugin aufruft. Die Abstände prüft
-//! der Test mit eigener Rechnung, unabhängig von der Geometrie des Kerns.
+//! Routing through the protocol as the plugin calls it. The test checks the
+//! clearances with a computation of its own, independent of the geometry of
+//! the core.
 
 mod angles;
 mod basics;

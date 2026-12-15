@@ -1,14 +1,14 @@
 name: Build
 
-# Baut das Plugin für den Plugin-Manager von KiCad.
+# Builds the plugin for the plugin manager of KiCad.
 #
-# Pull Request:  Tests, Routing-Kern für alle Plattformen, PCM-Paket,
-#                Anforderungen und Übersichtsseite als Artefakte. Nichts wird
-#                veröffentlicht.
-# Push auf main: zusätzlich neue Version, Tag, Release und GitHub Pages
-#                (Übersichtsseite im Wurzelverzeichnis, Anforderungen unter
-#                /anforderungen/, Testbericht unter /tests/, Coverage unter
-#                /coverage/, PCM-Repository unter /pcm/).
+# Pull request:  tests, routing core for all platforms, PCM package,
+#                requirements and overview page as artifacts. Nothing is
+#                published.
+# Push to main:  additionally new version, tag, release and GitHub Pages
+#                (overview page in the root directory, requirements under
+#                /anforderungen/, test report under /tests/, coverage under
+#                /coverage/, PCM repository under /pcm/).
 
 on:
   push:
@@ -19,14 +19,15 @@ on:
 permissions:
   contents: read
 
-# Läufe auf main nacheinander, damit jeder Lauf den Tag des vorigen sieht.
+# Runs on main one after the other so that every run sees the tag of the
+# previous one.
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   PCM_BASE_URL: https://the78mole.github.io/DiggerRouter/pcm
-  # Anzahl der Versionen, die das PCM-Repository anbietet.
+  # Number of versions that the PCM repository offers.
   PCM_MAX_VERSIONS: "20"
 
 jobs:
@@ -40,26 +41,26 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # semantic-version braucht die ganze Historie und alle Tags.
+          # semantic-version needs the whole history and all tags.
           fetch-depth: 0
-      - name: Version berechnen
+      - name: Compute version
         id: semver
         uses: paulhatch/semantic-version@5ae1354e589c5a67345fb2c6e65b025ff676d7c7 # v6.0.7
         with:
           tag_prefix: "v"
-          # Conventional Commits: "feat:" erhöht die mittlere Stelle, "!:" oder
-          # "BREAKING CHANGE:" die erste, alles andere die letzte.
+          # Conventional Commits: "feat:" raises the middle number, "!:" or
+          # "BREAKING CHANGE:" the first, everything else the last.
           major_pattern: "/!:|BREAKING CHANGE:/"
           minor_pattern: "/feat(\\(.+\\))?:/"
           search_commit_body: true
-          # Der Plugin-Manager von KiCad lässt nur major.minor.patch zu.
+          # The plugin manager of KiCad allows only major.minor.patch.
           version_format: "${major}.${minor}.${patch}"
-      - name: Version anzeigen
+      - name: Show version
         env:
           VERSION: ${{ steps.semver.outputs.version }}
           TYPE: ${{ steps.semver.outputs.version_type }}
           PREVIOUS: ${{ steps.semver.outputs.previous_version }}
-        run: echo "Version ${VERSION} (${TYPE}), vorher ${PREVIOUS}" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: echo "Version ${VERSION} (${TYPE}), previously ${PREVIOUS}" | tee -a "$GITHUB_STEP_SUMMARY"
 
   test:
     name: Tests
@@ -69,68 +70,68 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.15"
-      - name: Werkzeuge installieren
+      - name: Install tools
         run: pip install -r requirements-dev.txt
-      - name: Werkzeuge für Testbericht und Coverage (Rust)
+      - name: Tools for test report and coverage (Rust)
         uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-llvm-cov,cargo-nextest
-      - name: Rust-Tests
-        # nextest schreibt die JUnit-Datei für den Testbericht (Profil "ci" in
-        # .config/nextest.toml), llvm-cov misst dabei die Coverage. Der Kern
-        # hat keine Doctests, die nextest auslassen würde.
+      - name: Rust tests
+        # nextest writes the JUnit file for the test report (profile "ci" in
+        # .config/nextest.toml), llvm-cov measures the coverage meanwhile. The
+        # core has no doctests that nextest would leave out.
         run: |
           rustup component add llvm-tools-preview
           cargo llvm-cov nextest --locked --profile ci --no-report
-      - name: Coverage der Rust-Tests
+      - name: Coverage of the Rust tests
         if: ${{ !cancelled() }}
         run: |
           mkdir -p reports
           cp target/nextest/ci/junit.xml reports/rust.xml
           cargo llvm-cov report --html --output-dir reports/coverage-rust
           cargo llvm-cov report --json --summary-only --output-path reports/coverage-rust.json
-      - name: Kern für die Python-Tests bauen
+      - name: Build core for the Python tests
         run: cargo build --locked
-      - name: Python-Tests
-        # Die Tests des Protokolls starten den gebauten Kern. Fehlt er, schlagen
-        # sie im Workflow fehl, statt übersprungen zu werden.
-        # Die Tests des Fensters und die Tests an kicad-python laufen weiter
-        # unten mit dem Python der Distribution. Hier würden sie nur als
-        # übersprungen im Testbericht stehen.
+      - name: Python tests
+        # The tests of the protocol start the built core. If it is missing, they
+        # fail in the workflow instead of being skipped. The tests of the window
+        # and the tests against kicad-python run further down with the Python
+        # of the distribution. Here they would only appear as skipped in the
+        # test report.
         run: >
           coverage run -m pytest tests --ignore=tests/test_signal_window.py
           --ignore=tests/test_kicad_python.py
           --junitxml=reports/python.xml
-      - name: wxPython der Distribution für die Tests des Fensters
-        # Für Linux gibt es wxPython nicht auf PyPI. Die Tests des Fensters
-        # laufen deshalb mit dem Python der Distribution, so wie das Plugin
-        # unter Linux auch.
+      - name: wxPython of the distribution for the window tests
+        # For Linux there is no wxPython on PyPI. The tests of the window
+        # therefore run with the Python of the distribution, just as the
+        # plugin does under Linux.
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-wxgtk4.0 python3-pytest python3-coverage python3-pip xvfb
-      - name: Tests des Fensters
+      - name: Window tests
         env:
           DIGGERROUTER_REQUIRE_WX: "1"
         run: >
           xvfb-run -a /usr/bin/python3 -m coverage run -m pytest
           tests/test_signal_window.py --junitxml=reports/fenster.xml
-      - name: kicad-python für die Tests an der IPC-API
-        # In der Version, die KiCad für das Plugin installiert. Für das Python
-        # oben (3.15) gibt es das Paket pynng nicht fertig gebaut, deshalb
-        # auch hier das Python der Distribution.
+      - name: kicad-python for the tests against the IPC API
+        # In the version that KiCad installs for the plugin. For the Python
+        # above (3.15) there is no prebuilt pynng package, hence the Python of
+        # the distribution here too.
         if: ${{ !cancelled() }}
         run: >
           /usr/bin/python3 -m pip install --user --break-system-packages
           "$(grep '^kicad-python==' plugin/requirements.txt)"
-      - name: Tests an kicad-python
-        # Sie prüfen, was das Plugin an die IPC-API übergibt. Fehlt
-        # kicad-python, schlagen sie hier fehl, statt übersprungen zu werden.
+      - name: Tests against kicad-python
+        # They check what the plugin hands to the IPC API. If kicad-python is
+        # missing, they fail here instead of being skipped.
         if: ${{ !cancelled() }}
         env:
           DIGGERROUTER_REQUIRE_KIPY: "1"
         run: >
           /usr/bin/python3 -m coverage run -m pytest
           tests/test_kicad_python.py --junitxml=reports/kicad.xml
-      - name: Coverage der Python-Tests
-        # Führt die Messungen beider Python-Läufe zusammen.
+      - name: Coverage of the Python tests
+        # Combines the measurements of both Python runs.
         if: ${{ !cancelled() }}
         run: |
           coverage combine
@@ -138,17 +139,17 @@ jobs:
           coverage json -o reports/coverage-python.json
           coverage report | tail -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        # Auch nach fehlgeschlagenen Tests, damit die Übersichtsseite sie zeigt.
+        # Also after failed tests so that the overview page shows them.
         if: ${{ !cancelled() }}
         with:
           name: testberichte
           path: reports
           if-no-files-found: warn
-          # Ein erneuter Lauf ersetzt die Berichte des vorigen Versuchs.
+          # A rerun replaces the reports of the previous attempt.
           overwrite: true
 
   core:
-    name: Routing-Kern (${{ matrix.platform }})
+    name: Routing core (${{ matrix.platform }})
     needs: version
     runs-on: ${{ matrix.os }}
     strategy:
@@ -173,20 +174,20 @@ jobs:
       TARGETS: ${{ matrix.targets }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Rust-Ziele installieren
+      - name: Install Rust targets
         shell: bash
         run: rustup target add $TARGETS
-      - name: musl-Werkzeuge installieren
+      - name: Install musl tools
         if: runner.os == 'Linux'
-        # Statisch gelinkt läuft der Kern auf jeder Linux-Distribution.
+        # Statically linked the core runs on every Linux distribution.
         run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - name: Bauen
+      - name: Build
         shell: bash
         run: |
           for target in $TARGETS; do
             cargo build --release --locked --target "$target"
           done
-      - name: Programm bereitstellen
+      - name: Provide program
         shell: bash
         run: |
           mkdir -p "core-bin/${PLATFORM}"
@@ -195,7 +196,7 @@ jobs:
               lipo -create -output "core-bin/${PLATFORM}/digger-core" \
                 target/aarch64-apple-darwin/release/digger-core \
                 target/x86_64-apple-darwin/release/digger-core
-              # Apple Silicon startet nur signierte Programme, ad hoc genügt.
+              # Apple Silicon starts only signed programs, ad hoc suffices.
               codesign --force --sign - "core-bin/${PLATFORM}/digger-core"
               ;;
             windows-*)
@@ -205,7 +206,7 @@ jobs:
               cp "target/${TARGETS}/release/digger-core" "core-bin/${PLATFORM}/"
               ;;
           esac
-      - name: Programm prüfen
+      - name: Check program
         shell: bash
         run: |
           out="$("core-bin/${PLATFORM}"/digger-core* --version)"
@@ -218,7 +219,7 @@ jobs:
           if-no-files-found: error
 
   package:
-    name: PCM-Paket
+    name: PCM package
     needs: [version, core, test]
     runs-on: ubuntu-latest
     env:
@@ -228,26 +229,26 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.15"
-      - name: Werkzeuge installieren
+      - name: Install tools
         run: pip install -r requirements-dev.txt
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: core-*
           path: core-bin
           merge-multiple: true
-      - name: Paket bauen
-        # Status "testing": Der Plugin-Manager bietet Aktualisierungen nur für
-        # die Stufen "stable" und "testing" an.
+      - name: Build package
+        # Status "testing": the plugin manager offers updates only for the
+        # levels "stable" and "testing".
         run: >
           python tools/build_pcm.py package --version "$VERSION" --status testing
           --core-dir core-bin --out dist
-      - name: Vorschau des Repositorys bauen
+      - name: Build preview of the repository
         run: |
           mkdir fragments
           cp dist/pcm-version.json dist/DiggerRouter-*-pcm.zip fragments/
           python tools/build_pcm.py repository --fragments fragments --require-archives \
             --base-url "$PCM_BASE_URL" --out pcm-preview
-      - name: Gegen die Schemas von KiCad prüfen
+      - name: Check against the schemas of KiCad
         run: |
           fetch() { curl --fail --silent --show-error --location --retry 3 -o "$1" "$2"; }
           fetch pcm.v1.schema.json https://go.kicad.org/pcm/schemas/v1
@@ -258,15 +259,15 @@ jobs:
             python tools/build_pcm.py validate --schema "$schema" \
               unpacked/metadata.json pcm-preview/packages.json pcm-preview/repository.json
           done
-          python -c "import json, jsonschema; jsonschema.validate(json.load(open('unpacked/plugins/plugin.json')), json.load(open('plugin.schema.json'))); print('plugin.json: gültig')"
-      - name: Entpacktes Plugin starten
-        # Wie in KiCad: Das Plugin läuft aus dem entpackten Paket und der Kern
-        # hat nach dem Entpacken kein Ausführungsrecht.
+          python -c "import json, jsonschema; jsonschema.validate(json.load(open('unpacked/plugins/plugin.json')), json.load(open('plugin.schema.json'))); print('plugin.json: valid')"
+      - name: Start unpacked plugin
+        # As in KiCad: the plugin runs from the unpacked package and the core
+        # has no execute permission after unpacking.
         run: |
           chmod -x unpacked/plugins/bin/*/digger-core
           cd unpacked/plugins
           python digger_info.py | tee info.txt
-          grep -F "Routing-Kern: ${VERSION}" info.txt
+          grep -F "Routing core: ${VERSION}" info.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pcm-paket
@@ -276,19 +277,19 @@ jobs:
           if-no-files-found: error
 
   requirements:
-    name: Anforderungen (StrictDoc)
+    name: Requirements (StrictDoc)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.15"
-      - name: StrictDoc installieren
+      - name: Install StrictDoc
         run: pip install -r req/requirements.txt
-      - name: HTML exportieren
+      - name: Export HTML
         run: strictdoc export . --output-dir output
-      - name: Single-File-HTML exportieren
-        # Mermaid, MathJax und PlantUML lädt die Datei vom CDN.
+      - name: Export single-file HTML
+        # The file loads Mermaid, MathJax and PlantUML from the CDN.
         run: >
           strictdoc export . --output-dir output
           --formats html-single --html-single-libraries cdn
@@ -304,10 +305,10 @@ jobs:
           if-no-files-found: error
 
   overview:
-    name: Übersichtsseite
+    name: Overview page
     needs: [version, test, requirements]
-    # Läuft auch nach fehlgeschlagenen Tests. Die Seite zeigt dann, was
-    # fehlgeschlagen ist oder fehlt.
+    # Runs also after failed tests. The page then shows what failed or is
+    # missing.
     if: ${{ !cancelled() && needs.requirements.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
@@ -320,16 +321,16 @@ jobs:
           name: anforderungen-html
           path: strictdoc-html
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        # Fehlt, wenn der Job "Tests" vor dem Hochladen abgebrochen ist.
+        # Missing if the job "Tests" was aborted before uploading.
         continue-on-error: true
         with:
           name: testberichte
           path: reports
-      - name: Werkzeuge installieren
-        # Nur das Paket, das die Seite braucht, in der Version aus
+      - name: Install tools
+        # Only the package that the page needs, in the version from
         # requirements-dev.txt.
         run: pip install "$(grep '^defusedxml==' requirements-dev.txt)"
-      - name: Seite bauen
+      - name: Build site
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: >
@@ -337,7 +338,7 @@ jobs:
           --junit "Rust (Routing-Kern)=reports/rust.xml"
           --junit "Python (Plugin und Werkzeuge)=reports/python.xml"
           --junit "Python (Fenster mit wxPython)=reports/fenster.xml"
-          --junit "Python (IPC-API mit kicad-python)=reports/kicad.xml"
+          --junit "Python (IPC API with kicad-python)=reports/kicad.xml"
           --rust-coverage-json reports/coverage-rust.json
           --rust-coverage-html reports/coverage-rust/html
           --python-coverage-json reports/coverage-python.json
@@ -353,8 +354,8 @@ jobs:
   release:
     name: Release
     needs: [version, package, requirements]
-    # Ein erneuter Lauf auf einem Commit, der schon ein Release hat, legt kein
-    # zweites an.
+    # A rerun on a commit that already has a release does not create a second
+    # one.
     if: >-
       github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
       && needs.version.outputs.is_tagged != 'true'
@@ -375,10 +376,10 @@ jobs:
         with:
           name: anforderungen-single
           path: req-single
-      - name: Release anlegen
-        # gh legt das Release als Entwurf an, lädt die Dateien hoch und
-        # veröffentlicht es erst danach. Scheitert das Hochladen, bleibt ein
-        # Entwurf ohne Tag zurück. Der nächste Versuch räumt ihn weg.
+      - name: Create release
+        # gh creates the release as a draft, uploads the files and publishes
+        # it only afterwards. If uploading fails, a draft without a tag is
+        # left behind. The next attempt clears it away.
         run: |
           if [ "$(gh release view "${TAG}" --json isDraft --jq .isDraft 2>/dev/null)" = "true" ]; then
             gh release delete "${TAG}" --yes
@@ -393,9 +394,9 @@ jobs:
             "DiggerRouter-Anforderungen-${TAG}.html"
 
   site:
-    name: Seite für GitHub Pages
+    name: Site for GitHub Pages
     needs: [overview, release]
-    # Läuft auch, wenn das Release übersprungen wurde (erneuter Lauf).
+    # Runs also if the release was skipped (rerun).
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
       && needs.overview.result == 'success'
@@ -411,14 +412,14 @@ jobs:
           python-version: "3.15"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          # Übersichtsseite mit Anforderungen, Testbericht und Coverage.
+          # Overview page with requirements, test report and coverage.
           name: seite
           path: site
-      - name: Pakete der Releases holen
-        # Die Releases sind die Quelle für die Versionsliste im PCM-Repository.
-        # Ein Release ohne pcm-version.json (von Hand angelegt) zählt nicht mit.
-        # Ein Download, der scheitert, bricht den Lauf ab, damit keine Version
-        # aus der Liste fällt.
+      - name: Fetch packages of the releases
+        # The releases are the source for the version list in the PCM
+        # repository. A release without pcm-version.json (created by hand) does
+        # not count. A download that fails aborts the run so that no version
+        # drops out of the list.
         run: |
           mkdir -p fragments
           gh release list --limit "$PCM_MAX_VERSIONS" --exclude-drafts \
@@ -426,15 +427,15 @@ jobs:
           while read -r tag; do
             assets="$(gh release view "$tag" --json assets --jq '.assets[].name')"
             if ! grep -qxF pcm-version.json <<< "$assets"; then
-              echo "Release $tag hat kein PCM-Paket."
+              echo "Release $tag has no PCM package."
               continue
             fi
             gh release download "$tag" --dir "fragments/$tag" \
               --pattern pcm-version.json --pattern 'DiggerRouter-*-pcm.zip'
           done < tags.txt
-      - name: PCM-Repository bauen
-        # Prüft je Release: Version passt zum Tag, die Adresse zeigt auf das
-        # Paket dieses Releases, Hash und Größe passen zum Paket.
+      - name: Build PCM repository
+        # Checks per release: version matches the tag, the address points to
+        # the package of this release, hash and size match the package.
         run: >
           python tools/build_pcm.py repository --fragments fragments --require-archives
           --base-url "$PCM_BASE_URL" --max-versions "$PCM_MAX_VERSIONS" --out site/pcm
@@ -460,17 +461,18 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
 
-      - name: Gemeinsames PCM-Repository benachrichtigen
-        # Stößt in the78mole/KiCAD-Mole-Library den Workflow "PCM-Repository"
-        # an, der alle Plugins zu einem KiCad-Repository zusammenfasst. Ohne
-        # Secret entfällt der Schritt; dort läuft ohnehin alle 6 Stunden ein
-        # Abgleich. Ein Fehler hier macht das Release nicht ungültig.
+      - name: Notify shared PCM repository
+        # Triggers the workflow "PCM-Repository" in
+        # the78mole/KiCAD-Mole-Library, which combines all plugins into one
+        # KiCad repository. Without the secret the step is dropped; a sync
+        # runs there every 6 hours anyway. An error here does not invalidate
+        # the release.
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.PCM_REPOSITORY_DISPATCH_TOKEN }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "PCM_REPOSITORY_DISPATCH_TOKEN nicht gesetzt, übersprungen."
+            echo "PCM_REPOSITORY_DISPATCH_TOKEN not set, skipped."
             exit 0
           fi
           gh api repos/the78mole/KiCAD-Mole-Library/dispatches \

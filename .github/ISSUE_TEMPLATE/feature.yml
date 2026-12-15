@@ -1,0 +1,27 @@
+name: Feature request
+description: Propose a new feature or a change in behaviour.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Please look into the
+        [requirements](https://the78mole.github.io/DiggerRouter/anforderungen/) first. Maybe
+        your request is already planned there.
+  - type: textarea
+    id: ziel
+    attributes:
+      label: What do you want to achieve?
+      description: Describe the task in designing the board, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: vorschlag
+    attributes:
+      label: What could it look like?
+  - type: input
+    id: anforderungen
+    attributes:
+      label: Affected requirements
+      description: UIDs from the requirements, if you found matching ones.
+      placeholder: "UR-004, RK-030"

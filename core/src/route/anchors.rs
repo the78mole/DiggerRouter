@@ -1,5 +1,4 @@
-//! Gruppen zusammenhängenden Kupfers eines Netzes (`Component`) und ihre
-//! Anschlusspunkte.
+//! Groups of connected copper of a net (`Component`) and their anchor points.
 //!
 //! @relation(RTE-002, RK-004, scope=file)
 
@@ -13,49 +12,49 @@ use crate::connectivity::{self, build_polygons, ModelError, NetCopper, Source};
 use crate::geom::{flatten_arc, BBox, Polygon, Pt};
 use crate::model::Board;
 
-/// Höchstzahl der Anschlusspunkte je Suche, die nächsten gewinnen.
+/// Maximum number of anchor points per search, the nearest ones win.
 const MAX_ANCHORS: usize = 96;
 
-/// Warum eine Gruppe keinen Anschluss fand.
+/// Why a group found no connection.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Stuck {
-    /// Die Suche hat alle Wege geprüft.
+    /// The search has checked all paths.
     Blocked,
-    /// Die Suche hat ihr Budget verbraucht. Es kann einen Weg geben.
+    /// The search has used up its budget. There may be a path.
     Limit,
-    /// Der Lauf endete während der Suche.
+    /// The run ended during the search.
     Stopped,
 }
 
-/// Kupfer eines Netzes, das schon zusammenhängt.
+/// Copper of a net that is already connected.
 #[derive(Clone)]
 pub(super) struct Component {
     pub(super) anchors: Vec<Anchor>,
-    /// Endpunkte als Index in die Pads der Platine.
+    /// Endpoints as index into the pads of the board.
     pub(super) pads: Vec<usize>,
-    /// Inseln von Kupferflächen, die zur Gruppe gehören.
+    /// Islands of copper zones that belong to the group.
     pub(super) areas: Vec<Area>,
-    /// Von hier aus fand die Suche zuletzt keinen Weg.
+    /// From here the search last found no path.
     pub(super) stuck: Option<Stuck>,
-    /// Zahl der Versuche ohne Erfolg (RK-073).
+    /// Number of attempts without success (RK-073).
     ///
     /// @relation(RK-073, scope=function)
     pub(super) tries: u32,
-    /// In diesem Durchgang nicht mehr versuchen.
+    /// Do not try again in this pass.
     pub(super) skip: bool,
-    /// Die Gruppe ist ein einzelnes SMD-Pad: seine Maße.
+    /// The group is a single SMD pad: its dimensions.
     pub(super) lone: Option<Lone>,
-    /// Zahl der Kupferstücke der Gruppe.
+    /// Number of copper pieces of the group.
     pub(super) items: usize,
-    /// Bei diesem Stand des Laufs ist das Schieben für die Gruppe
-    /// gescheitert: Zahl der Hindernisse und der gewichenen Stücke.
+    /// At this state of the run shoving failed for the group: number of
+    /// obstacles and of the pieces that gave way.
     pub(super) shove_failed: Option<(usize, usize)>,
 }
 
-/// Ein SMD-Pad, an dem noch nichts hängt.
+/// An SMD pad that nothing is attached to yet.
 #[derive(Clone, Copy)]
 pub(super) struct Lone {
-    /// Das umschließende Rechteck des Pads.
+    /// The bounding rectangle of the pad.
     bbox: BBox,
     pub(super) layer: usize,
 }
@@ -65,7 +64,8 @@ impl Lone {
         (self.bbox.max.x - self.bbox.min.x).min(self.bbox.max.y - self.bbox.min.y)
     }
 
-    /// Schritte von `a` in Richtung `(dx, dy)` bis zum Rand des Rechtecks.
+    /// Steps from `a` in direction `(dx, dy)` up to the edge of the
+    /// rectangle.
     pub(super) fn exit(&self, a: Pt, dx: i64, dy: i64) -> i64 {
         let side = |d: i64, at: i64, lo: i64, hi: i64| match d {
             1 => hi - at,
@@ -78,7 +78,7 @@ impl Lone {
     }
 }
 
-/// Schrittweite, in der ein Stummel mit Verjüngung wächst.
+/// Step size in which a stub with taper grows.
 pub(super) const NECK_STEP: i64 = 50_000;
 
 /// @relation(RK-032, RK-011, RK-015, scope=function)
@@ -106,8 +106,9 @@ pub(super) fn components(
         match item.source {
             Source::Pad(i) => {
                 let pad = &board.pads[i];
-                // Der Anschlusspunkt muss im Kupfer liegen. Bei Pads, deren
-                // Kupfer neben ihrem Ursprung liegt, ist es die Mitte der Form.
+                // The anchor point has to lie in the copper. For pads whose
+                // copper lies next to their origin it is the centre of the
+                // shape.
                 for shape in &pad.shapes {
                     let layer = layers.get(&shape.layer, &pad.id)?;
                     let bbox = BBox::of_points(
@@ -145,7 +146,7 @@ pub(super) fn components(
                 if track.mid.is_none() {
                     track_anchors(track.start, track.end, mask, &mut component.anchors);
                 } else if let Some(mid) = track.mid {
-                    // Auf einem Bogen die Punkte der Näherung, höchstens 17.
+                    // On an arc the points of the approximation, at most 17.
                     let points = flatten_arc(track.start, mid, track.end, ARC_ERROR_NM).points;
                     let step = points.len().div_ceil(16).max(1);
                     let last = points.len() - 1;
@@ -181,14 +182,15 @@ pub(super) fn components(
             Source::Graphic(_) => {}
         }
     }
-    // Kupfer ohne Endpunkt muss nicht angeschlossen werden. Eine Fläche
-    // ohne Endpunkt bleibt als Ziel, an das Pads anschließen können (RK-032).
+    // Copper without an endpoint does not have to be connected. A zone
+    // without an endpoint stays as a target that pads can connect to
+    // (RK-032).
     Ok(by_group
         .into_values()
         .filter(|c| (!c.pads.is_empty() && !c.anchors.is_empty()) || !c.areas.is_empty())
         .map(|mut c| {
-            // Nur ein einzelnes SMD-Pad ohne weiteres Kupfer bekommt einen
-            // Stummel (RK-011, RK-015).
+            // Only a single SMD pad without further copper gets a stub
+            // (RK-011, RK-015).
             if c.items != 1 || c.pads.len() != 1 {
                 c.lone = None;
             }
@@ -197,9 +199,9 @@ pub(super) fn components(
         .collect())
 }
 
-/// Das Kupfer eines Netzes, wie es das Routen sieht. Für eine Netzklasse
-/// mit Schleifen über Kupferflächen zählen die Flächen nicht: Der Kern
-/// verbindet mit Leiterbahnen, was nur die Fläche verbindet (RK-036).
+/// The copper of a net as routing sees it. For a net class with loops across
+/// copper zones the zones do not count: the core connects with tracks what
+/// only the zone connects (RK-036).
 ///
 /// @relation(RK-036, scope=function)
 pub(super) fn without_planes(
@@ -212,8 +214,8 @@ pub(super) fn without_planes(
     items
 }
 
-/// Ein Punkt im Kupfer eines Pads auf einer Lage: sein Ursprung, wenn der im
-/// Kupfer liegt, sonst die Mitte einer Form.
+/// A point in the copper of a pad on one layer: its origin if that lies in
+/// the copper, otherwise the centre of a shape.
 fn pad_anchor(position: Pt, polygons: &[crate::model::PolygonData]) -> Option<Pt> {
     let shapes: Vec<Polygon> = polygons
         .iter()
@@ -236,7 +238,7 @@ fn pad_anchor(position: Pt, polygons: &[crate::model::PolygonData]) -> Option<Pt
     })
 }
 
-/// Die doppelte Fläche des Vielecks.
+/// Twice the area of the polygon.
 fn area2(outline: &[Pt]) -> i128 {
     let n = outline.len();
     let sum: i128 = (0..n)
@@ -248,16 +250,16 @@ fn area2(outline: &[Pt]) -> i128 {
     sum.abs()
 }
 
-/// Das umschließende Rechteck des Vielecks, wenn es dieses zu mindestens
-/// drei Vierteln ausfüllt. Gedrehte und verwinkelte Formen tun das nicht.
+/// The bounding rectangle of the polygon if the polygon fills at least three
+/// quarters of it. Rotated and angled shapes do not.
 pub(super) fn rect_like(outline: &[Pt]) -> Option<BBox> {
     let b = BBox::of_points(outline.iter().copied())?;
     let (w, h) = (b.max.x - b.min.x, b.max.y - b.min.y);
     (area2(outline) / 2 * 4 >= w as i128 * h as i128 * 3).then_some(b)
 }
 
-/// Ein gedrehtes Rechteck: Mitte, Richtung der langen Seite als
-/// Einheitsvektor und die Maße.
+/// A rotated rectangle: centre, direction of the long side as a unit vector
+/// and the dimensions.
 struct Slanted {
     center: Pt,
     axis: (f64, f64),
@@ -265,9 +267,9 @@ struct Slanted {
     short: i64,
 }
 
-/// Das gedrehte Rechteck um das Vieleck, ausgerichtet an dessen längster
-/// Kante, wenn das Vieleck es zu mindestens drei Vierteln ausfüllt (RK-010).
-/// Abgerundete Ecken stören dabei nicht.
+/// The rotated rectangle around the polygon, aligned with its longest edge,
+/// if the polygon fills at least three quarters of it (RK-010). Rounded
+/// corners do not interfere.
 ///
 /// @relation(RK-010, scope=function)
 fn slanted_rect(outline: &[Pt]) -> Option<Slanted> {
@@ -299,7 +301,7 @@ fn slanted_rect(outline: &[Pt]) -> Option<Slanted> {
         (mu * u.0 + mv * v.0).round() as i64,
         (mu * u.1 + mv * v.1).round() as i64,
     );
-    // Die längste Kante eines Rechtecks ist seine lange Seite.
+    // The longest edge of a rectangle is its long side.
     Some(Slanted {
         center,
         axis: u,
@@ -308,10 +310,10 @@ fn slanted_rect(outline: &[Pt]) -> Option<Slanted> {
     })
 }
 
-/// Die Richtungen, in denen eine Leiterbahn ein gedrehtes Pad an den beiden
-/// Enden seiner Achse verlässt (RK-010): Liegt die Achse auf einer der acht
-/// Richtungen, diese und die beiden daneben. Sonst die beiden Richtungen,
-/// zwischen denen sie liegt.
+/// The directions in which a track leaves a rotated pad at the two ends of
+/// its axis (RK-010): if the axis lies on one of the eight directions, this
+/// one and the two next to it. Otherwise the two directions between which it
+/// lies.
 ///
 /// @relation(RK-010, scope=function)
 fn slanted_dirs(axis: (f64, f64)) -> (u8, u8) {
@@ -323,19 +325,19 @@ fn slanted_dirs(axis: (f64, f64)) -> (u8, u8) {
         let low = turns.floor().rem_euclid(8.0) as u8;
         1 << low | 1 << ((low + 1) % 8)
     };
-    // Am anderen Ende dieselben Richtungen, um 180° gedreht.
+    // At the other end the same directions, rotated by 180°.
     (ahead, ahead.rotate_left(4))
 }
 
-/// Ab diesem Verhältnis von langer zu kurzer Seite gilt ein Pad als länglich.
+/// From this ratio of long to short side on a pad counts as elongated.
 const ELONGATED: (i64, i64) = (3, 2);
 
-/// Die Anschlusspunkte eines Pads auf einer Lage mit ihren Richtungen.
+/// The anchor points of a pad on one layer with their directions.
 ///
-/// Ein längliches rechteckiges SMD-Pad bekommt je schmaler Seite einen Punkt,
-/// den eine Leiterbahn nur nach außen verlässt (RK-010). Liegt ein Punkt zu
-/// nah am Platinenrand, weicht er ins Innere der Platine aus, soweit das
-/// Kupfer des Pads reicht (RK-019).
+/// An elongated rectangular SMD pad gets one point per narrow side that a
+/// track leaves only outwards (RK-010). If a point lies too close to the
+/// board edge, it moves into the interior of the board as far as the copper
+/// of the pad reaches (RK-019).
 ///
 /// @relation(RK-010, RK-019, scope=function)
 fn pad_anchors(
@@ -348,7 +350,7 @@ fn pad_anchors(
     let Some(center) = pad_anchor(pad.position, &shape.polygons) else {
         return Vec::new();
     };
-    // Ein Anschlusspunkt muss im Kupfer liegen, auch bei Löchern und Kerben.
+    // An anchor point has to lie in the copper, also with holes and notches.
     let shapes = build_polygons(&shape.polygons);
     let copper = |at: Pt| shapes.iter().any(|s| s.contains(at));
     let free = |at: Pt| !world.track_blocked(params, layer, at, at);
@@ -374,7 +376,7 @@ fn pad_anchors(
                 anchors.extend(ends.into_iter().filter(|&(at, _)| copper(at) && free(at)));
             }
         } else if let Some(slanted) = slanted_rect(&polygon.outline) {
-            // Ein gedrehtes Pad: dasselbe entlang seiner eigenen Achse.
+            // A rotated pad: the same along its own axis.
             let Slanted {
                 center,
                 axis,
@@ -399,14 +401,14 @@ fn pad_anchors(
     if !anchors.is_empty() {
         return anchors;
     }
-    // Sind beide schmalen Seiten versperrt, etwa am Platinenrand, bleibt
-    // nur der Punkt in der Mitte ohne feste Richtung: Die Verbindung geht
-    // dann vor (RK-019).
+    // If both narrow sides are blocked, for instance at the board edge, only
+    // the point in the centre without a fixed direction remains: the
+    // connection then takes precedence (RK-019).
     if free(center) {
         return vec![(center, ANY)];
     }
-    // Der Punkt im Kupfer, der dem Ursprung am nächsten liegt und an dem
-    // eine Leiterbahn enden darf.
+    // The point in the copper that lies closest to the origin and at which a
+    // track may end.
     let moved = shapes
         .iter()
         .flat_map(|polygon| {
@@ -426,8 +428,8 @@ fn pad_anchors(
     vec![(moved.unwrap_or(center), ANY)]
 }
 
-/// Anschlusspunkte einer geraden Leiterbahn: die Enden und Punkte unterwegs,
-/// damit ein Abzweig nicht bis zum Ende laufen muss (RK-004).
+/// Anchor points of a straight track: the ends and points along the way, so
+/// that a branch does not have to run to the end (RK-004).
 ///
 /// @relation(RK-004, scope=function)
 pub(super) fn track_anchors(start: Pt, end: Pt, layers: u32, out: &mut Vec<Anchor>) {
@@ -445,11 +447,11 @@ pub(super) fn track_anchors(start: Pt, end: Pt, layers: u32, out: &mut Vec<Ancho
 }
 
 pub(super) fn anchor_bbox(anchors: &[Anchor]) -> BBox {
-    BBox::of_points(anchors.iter().map(|a| a.at)).expect("mindestens ein Anschlusspunkt")
+    BBox::of_points(anchors.iter().map(|a| a.at)).expect("at least one anchor point")
 }
 
-/// Die `MAX_ANCHORS` Punkte, die einem der Punkte in `targets` am nächsten
-/// liegen.
+/// The `MAX_ANCHORS` points that lie closest to one of the points in
+/// `targets`.
 pub(super) fn nearest(mut anchors: Vec<Anchor>, targets: &[Anchor]) -> Vec<Anchor> {
     if anchors.len() > MAX_ANCHORS {
         anchors.sort_by_cached_key(|a| {
@@ -461,16 +463,16 @@ pub(super) fn nearest(mut anchors: Vec<Anchor>, targets: &[Anchor]) -> Vec<Ancho
     anchors
 }
 
-/// Kürzt den Weg auf das Stück zwischen dem letzten Punkt, der noch zum
-/// Start gehört, und dem ersten, der schon zum Ziel gehört. Sonst läge
-/// neues Kupfer auf vorhandenem desselben Netzes.
+/// Shortens the path to the piece between the last point that still belongs
+/// to the start and the first that already belongs to the target. Otherwise
+/// new copper would lie on existing copper of the same net.
 pub(super) fn trim(
     path: Vec<(Pt, usize)>,
     sources: &[Anchor],
     goals: &[Anchor],
 ) -> Vec<(Pt, usize)> {
-    // Richtung, in der der Weg am Punkt `i` ankommt (`back`) oder ihn
-    // verlässt. Über einen Lagenwechsel hinweg gibt es keine.
+    // Direction in which the path arrives at point `i` (`back`) or leaves it.
+    // Across a layer change there is none.
     let dir = |i: usize, back: bool| {
         let other = if back { i.checked_sub(1) } else { Some(i + 1) };
         match other.and_then(|j| path.get(j)) {

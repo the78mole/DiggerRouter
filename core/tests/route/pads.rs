@@ -1,4 +1,4 @@
-//! Pads: Austritte, Verjüngung und gedrehte Pads.
+//! Pads: exits, taper and rotated pads.
 
 use super::common::{
     assert_clear, board, connected_after, crosses, keepout, pad, pad_of, point, rect, route, track,
@@ -6,8 +6,8 @@ use super::common::{
 };
 use serde_json::{json, Value};
 
-/// Ein Pad von 0,6 mm x 2 mm um den Ursprung, um `degrees` gedreht: das Pad
-/// und seine beiden langen Seiten, an den Enden um 1 % gekürzt.
+/// A pad of 0.6 mm x 2 mm around the origin, rotated by `degrees`: the pad
+/// and its two long sides, shortened by 1 % at the ends.
 fn turned_pad(id: &str, net: &str, degrees: f64) -> (Value, [(P, P); 2]) {
     let (sin, cos) = degrees.to_radians().sin_cos();
     let (w, h) = (0.3 * MM as f64, MM as f64);
@@ -34,9 +34,8 @@ fn turned_pad(id: &str, net: &str, degrees: f64) -> (Value, [(P, P); 2]) {
 /// @relation(RK-010, scope=function)
 #[test]
 fn track_leaves_a_turned_long_pad_through_a_short_side() {
-    // RK-010: Das Pad ist um 45°, 30° und 110° gedreht. Das Ziel liegt
-    // jeweils quer zu seiner Achse, der kürzeste Weg ginge über eine lange
-    // Seite.
+    // RK-010: the pad is rotated by 45°, 30° and 110°. The target lies across
+    // its axis each time, the shortest path would go over a long side.
     for degrees in [45.0_f64, 30.0, 110.0, -20.0] {
         let (turned, sides) = turned_pad("U1.1", "A", degrees);
         let (sin, cos) = degrees.to_radians().sin_cos();
@@ -64,8 +63,8 @@ fn track_leaves_a_turned_long_pad_through_a_short_side() {
 /// @relation(RK-010, scope=function)
 #[test]
 fn track_leaves_a_long_pad_through_a_short_side() {
-    // RK-010: Das Pad ist 0,6 mm breit und 2 mm hoch, das Ziel liegt rechts
-    // daneben. Der kürzeste Weg ginge über die lange Seite.
+    // RK-010: the pad is 0.6 mm wide and 2 mm high, the target lies next to
+    // it on the right. The shortest path would go over the long side.
     let b = board(
         &["F.Cu"],
         vec![
@@ -86,9 +85,9 @@ fn track_leaves_a_long_pad_through_a_short_side() {
 /// @relation(RK-010, scope=function)
 #[test]
 fn track_arrives_at_a_long_pad_through_a_short_side() {
-    // Das längliche Pad ist das Ziel der Suche: A beginnt an der
-    // vorhandenen Leiterbahn genau über der Mitte des Pads. Der kürzeste
-    // Weg käme über die lange Seite an.
+    // The elongated pad is the target of the search: A begins at the existing
+    // track exactly above the centre of the pad. The shortest path would
+    // arrive over the long side.
     let b = board(
         &["F.Cu"],
         vec![
@@ -109,8 +108,8 @@ fn track_arrives_at_a_long_pad_through_a_short_side() {
 /// @relation(RK-015, scope=function)
 #[test]
 fn only_free_short_side_of_a_long_pad_is_reserved() {
-    // RK-015: Die linke schmale Seite ist durch ein fremdes Pad versperrt.
-    // Der Stummel nach rechts liegt, bevor das kürzere Netz B geroutet wird.
+    // RK-015: the left narrow side is blocked by a foreign pad. The stub to
+    // the right is laid before the shorter net B is routed.
     let b = board(
         &["F.Cu"],
         vec![
@@ -135,7 +134,7 @@ fn only_free_short_side_of_a_long_pad_is_reserved() {
 /// @relation(RK-011, scope=function)
 #[test]
 fn wide_track_narrows_at_a_small_pad() {
-    // RK-011: Das Netz P ist 0,8 mm breit, das Pad 0,4 mm.
+    // RK-011: the net P is 0.8 mm wide, the pad 0.4 mm.
     let b = board(
         &["F.Cu"],
         vec![
@@ -150,7 +149,7 @@ fn wide_track_narrows_at_a_small_pad() {
     let narrow: Vec<&Value> = tracks.iter().filter(|t| t["width"] == 400_000).collect();
     assert_eq!(narrow.len(), 1, "{}", result["tracks"]);
     assert!(tracks.iter().any(|t| t["width"] == 800_000));
-    // Die Verjüngung beginnt im Pad und endet außerhalb.
+    // The taper begins in the pad and ends outside.
     let (start, end) = (point(&narrow[0]["start"]), point(&narrow[0]["end"]));
     assert!(start.0.abs() < 0.75 * MM as f64 && start.1 == 0.0);
     assert!(end.0.abs() > 0.75 * MM as f64 && end.1 == 0.0);
@@ -160,8 +159,7 @@ fn wide_track_narrows_at_a_small_pad() {
 /// @relation(RK-011, scope=function)
 #[test]
 fn neck_is_dropped_when_the_net_stays_open() {
-    // Das zweite Pad ist nicht zu erreichen: Die Verjüngung bliebe als
-    // loses Ende stehen.
+    // The second pad cannot be reached: the taper would stay as a loose end.
     let mut b = board(
         &["F.Cu"],
         vec![
@@ -187,8 +185,8 @@ fn neck_is_dropped_when_the_net_stays_open() {
 /// @relation(RK-015, scope=function)
 #[test]
 fn single_exit_is_taken_before_other_nets() {
-    // RK-015: Fremde Pads lassen am Pad von A nur den Austritt nach rechts.
-    // Das kürzere Netz B käme sonst zuerst an die Reihe.
+    // RK-015: foreign pads leave only the exit to the right at the pad of A.
+    // The shorter net B would otherwise get its turn first.
     let mut pads = vec![
         pad("U1.1", "A", 0, 0, "F.Cu"),
         pad("R1.1", "A", 10 * MM, 0, "F.Cu"),
@@ -222,8 +220,8 @@ fn single_exit_is_taken_before_other_nets() {
 /// @relation(RK-016, scope=function)
 #[test]
 fn via_may_sit_in_a_large_thermal_pad() {
-    // RK-016: Das Pad auf F.Cu misst 4 mm x 4 mm, das Ziel liegt auf B.Cu
-    // darunter. Das Via sitzt im Pad.
+    // RK-016: the pad on F.Cu measures 4 mm x 4 mm, the target lies on B.Cu
+    // below it. The via sits in the pad.
     let b = board(
         &["F.Cu", "B.Cu"],
         vec![
@@ -247,8 +245,8 @@ fn via_may_sit_in_a_large_thermal_pad() {
 /// @relation(RK-019, scope=function)
 #[test]
 fn pad_on_the_board_edge_is_connected() {
-    // RK-019: Das Pad ragt zur Hälfte über den Rand. Die Leiterbahn endet
-    // im Teil des Pads, der weit genug vom Rand liegt.
+    // RK-019: the pad sticks out over the edge by half. The track ends in the
+    // part of the pad that lies far enough from the edge.
     let mut b = board(
         &["F.Cu"],
         vec![

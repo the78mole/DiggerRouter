@@ -1,37 +1,36 @@
 #!/usr/bin/env python3
-"""Vergleicht zwei Fassungen des Routing-Kerns Byte für Byte.
+"""Compares two versions of the routing core byte by byte.
 
-Gedacht für Umbauten, die das Verhalten nicht ändern sollen: Beide Kerne
-beantworten dieselben Anfragen, und jede Antwort samt den Meldungen zum Stand
-und der Fehlerausgabe muss gleich sein. Der Kern rechnet ohne Zufall, gleiche Anfragen ergeben
-gleiche Antworten.
+Meant for restructuring that must not change the behaviour: both cores answer
+the same requests, and every answer including the progress messages and the
+error output has to be equal. The core computes without randomness, equal
+requests give equal answers.
 
     python tools/compare_cores.py --base origin/main
 
-baut den Kern des Arbeitsverzeichnisses und den Kern von ``origin/main``
-(in einem eigenen Arbeitsbaum unter ``target/compare``), zeichnet die Anfragen
-der Tests des Kerns auf (``cargo test``, knapp 500 Stück) und vergleicht. Das
-Skript endet mit 1, wenn sich eine Antwort unterscheidet, und nennt die
-Anfragen dazu.
+builds the core of the working directory and the core of ``origin/main`` (in
+a worktree of its own under ``target/compare``), records the requests of the
+tests of the core (``cargo test``, just under 500) and compares. The script
+ends with 1 if an answer differs and names the requests.
 
-Statt ``--base`` geht ein fertiger Kern mit ``--old``, statt des
-Arbeitsverzeichnisses einer mit ``--new``. ``--requests`` nennt weitere Ordner
-mit Anfragen, zum Beispiel von Referenzplatinen:
+Instead of ``--base`` a finished core can be given with ``--old``, instead of
+the working directory one with ``--new``. ``--requests`` names further folders
+with requests, for example of reference boards:
 
-    python tools/compare_cores.py --save-board anfragen/pic_programmer.json
-    python tools/compare_cores.py --base origin/main --requests anfragen
+    python tools/compare_cores.py --save-board requests/pic_programmer.json
+    python tools/compare_cores.py --base origin/main --requests requests
 
-``--save-board`` braucht eine laufende KiCad-Instanz (ab 10.0.1) mit
-eingeschalteter API und offener Platine. Es liest die Platine wie das Plugin
-und legt die Anfrage ab, alle Netze der leeren Platine zu routen. Die Platine
-in KiCad ändert es nicht. Mit ``--options`` lässt sich der Lauf kürzen, zum
-Beispiel ``--options '{"max_passes": 1, "fallback_runs": 0}'``.
+``--save-board`` needs a running KiCad instance (10.0.1 or later) with the
+API switched on and an open board. It reads the board like the plugin and
+stores the request to route all nets of the empty board. It does not change
+the board in KiCad. ``--options`` shortens the run, for example
+``--options '{"max_passes": 1, "fallback_runs": 0}'``.
 
-Das Skript arbeitet unter ``target/compare``: nicht zweimal zugleich im
-selben Arbeitsverzeichnis starten.
+The script works under ``target/compare``: do not start it twice at the same
+time in one working directory.
 
-Anfragen mit einem Zeitlimit über 0 hängen von der Uhr ab und eignen sich
-nicht zum Vergleich. ``--save-board`` setzt deshalb keines.
+Requests with a time limit above 0 depend on the clock and are not suitable
+for the comparison. ``--save-board`` therefore sets none.
 
 @relation(ARCH-014, scope=file)
 """
@@ -52,7 +51,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "plugin"))
 
-#: Umgebungsvariable, mit der die Tests des Kerns ihre Anfragen ablegen
+#: Environment variable with which the tests of the core store their requests
 #: (``core/tests/shared/mod.rs``).
 RECORD_ENV = "DIGGER_RECORD_REQUESTS"
 WORK = ROOT / "target" / "compare"
@@ -63,66 +62,63 @@ def executable_name() -> str:
     return "digger-core.exe" if os.name == "nt" else "digger-core"
 
 
-#: Die einzigen Programme, die das Skript neben den Kernen startet.
+#: The only programs the script starts besides the cores.
 PROGRAMS = ("cargo", "git")
 
 
 def program(name: str) -> str:
-    """Der volle Pfad eines der erlaubten Programme.
-
-    Der Pfad wird einmal aus ``PATH`` aufgelöst und danach fest verwendet.
-    """
+    """The full path of one of the allowed programs, resolved from ``PATH``."""
     if name not in PROGRAMS:
-        raise ValueError(f"{name} gehört nicht zu den erlaubten Programmen")
+        raise ValueError(f"{name} is not one of the allowed programs")
     path = shutil.which(name)
     if path is None:
-        raise SystemExit(f"{name} ist nicht installiert oder nicht im PATH.")
-    # Verknüpfungen bleiben stehen: cargo ist oft eine auf rustup, das am
-    # Namen erkennt, als was es gerufen wurde.
+        raise SystemExit(f"{name} is not installed or not in PATH.")
+    # Links stay as they are: cargo is often one to rustup, which tells by
+    # the name what it was called as.
     return os.path.abspath(path)
 
 
 def run(name: str, arguments: list[str], cwd: Path, env: dict | None = None) -> None:
-    """Startet eines der erlaubten Programme ohne Shell, mit einzelnen Argumenten."""
+    """Starts one of the allowed programs without a shell, with separate arguments."""
     command = [program(name), *arguments]
     print("$", name, " ".join(arguments), flush=True)
     subprocess.run(command, cwd=cwd, env=env, check=True, shell=False)
 
 
 def resolve_commit(ref: str) -> str:
-    """Der Commit hinter ``ref`` als volle ID.
+    """The commit behind ``ref`` as its full id.
 
-    Nur diese ID geht an die weiteren Aufrufe von git: Ein Wert, der wie eine
-    Option aussieht oder keinen Commit nennt, kommt nicht durch.
+    Only this id goes to the further calls of git: a value that looks like an
+    option or names no commit does not get through.
     """
     if not ref or ref.startswith("-"):
-        raise SystemExit(f"{ref!r} ist kein Stand in git.")
+        raise SystemExit(f"{ref!r} is not a revision in git.")
     result = subprocess.run(
         [program("git"), "rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}"],
         cwd=ROOT, capture_output=True, text=True, check=False, shell=False,
     )
     commit = result.stdout.strip()
     if result.returncode != 0 or not COMMIT_ID.fullmatch(commit):
-        raise SystemExit(f"{ref!r} ist kein Stand in git.")
+        raise SystemExit(f"{ref!r} is not a revision in git.")
     return commit
 
 
 def core_path(path: Path) -> Path:
-    """Der volle Pfad eines fertigen Kerns. Er muss eine ausführbare Datei sein."""
+    """The full path of a finished core. It has to be an executable file."""
     full = path.resolve()
     if not full.is_file() or not os.access(full, os.X_OK):
-        raise SystemExit(f"{path} ist kein ausführbarer Kern.")
+        raise SystemExit(f"{path} is not an executable core.")
     return full
 
 
 def build_core(source: Path, target: Path) -> Path:
-    """Baut den Kern aus ``source`` in den Ordner ``target``."""
+    """Builds the core from ``source`` into the folder ``target``."""
     run("cargo", ["build", "--release", "--locked", "--target-dir", str(target)], source)
     return core_path(target / "release" / executable_name())
 
 
 def build_base(ref: str) -> Path:
-    """Baut den Kern des Standes ``ref`` in einem eigenen Arbeitsbaum."""
+    """Builds the core of the revision ``ref`` in a worktree of its own."""
     commit = resolve_commit(ref)
     tree = WORK / "base"
     if tree.exists():
@@ -136,7 +132,7 @@ def build_base(ref: str) -> Path:
 
 
 def record_requests(folder: Path) -> None:
-    """Lässt die Tests des Kerns laufen und legt ihre Anfragen in ``folder``."""
+    """Runs the tests of the core and stores their requests in ``folder``."""
     if folder.exists():
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
@@ -145,7 +141,7 @@ def record_requests(folder: Path) -> None:
 
 
 def save_board(path: Path, options: dict) -> int:
-    """Legt die Anfrage ab, die in KiCad offene Platine leer zu routen."""
+    """Stores the request to route the board open in KiCad from empty."""
     from kipy import KiCad
 
     from diggerrouter.core import SCHEMA
@@ -157,17 +153,17 @@ def save_board(path: Path, options: dict) -> int:
     nets = sorted(net["name"] for net in model.get("nets", []) if net.get("name"))
     request = {"schema": SCHEMA, "command": "route", "board": model, "nets": nets, "options": options}
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Erst daneben schreiben: Ein Abbruch lässt die alte Datei ganz.
+    # Write next to it first: an interruption leaves the old file intact.
     part = path.with_name(path.name + ".part")
     part.write_text(json.dumps(request, separators=(",", ":")), encoding="utf-8")
     os.replace(part, path)
-    print(f"{path}: {len(nets)} Netze, {len(model.get('pads', []))} Pads")
+    print(f"{path}: {len(nets)} nets, {len(model.get('pads', []))} pads")
     return 0
 
 
 def answer(core: Path, request: Path, timeout: float | None) -> bytes | None:
-    """Alles, was der Kern auf die Anfrage ausgibt: Meldungen, Antwort,
-    Fehlerausgabe und Rückgabewert. ``None``, wenn er nicht fertig wird."""
+    """Everything the core puts out for the request: messages, answer, error
+    output and exit code. ``None`` if it does not finish in time."""
     try:
         with request.open("rb") as stream:
             result = subprocess.run(
@@ -179,7 +175,7 @@ def answer(core: Path, request: Path, timeout: float | None) -> bytes | None:
 
 
 def depends_on_clock(request: Path) -> bool:
-    """Hat die Anfrage ein Zeitlimit über 0? Dann entscheidet die Uhr mit."""
+    """Does the request have a time limit above 0? Then the clock has a say."""
     try:
         options = json.loads(request.read_text(encoding="utf-8")).get("options") or {}
     except (ValueError, AttributeError):
@@ -195,13 +191,13 @@ class Comparison:
 
 
 def compare(old: Path, new: Path, requests: list[Path], *, jobs: int = 1, timeout: float | None = None) -> Comparison:
-    """Schickt jede Anfrage an beide Kerne und vergleicht die Ausgaben."""
+    """Sends every request to both cores and compares the output."""
     usable = [request for request in requests if not depends_on_clock(request)]
     skipped = [request for request in requests if request not in usable]
 
     def differs(request: Path) -> bool:
         answers = (answer(old, request, timeout), answer(new, request, timeout))
-        # Ohne Antwort ist nichts verglichen, auch wenn beide Kerne hängen.
+        # Without an answer nothing is compared, even if both cores hang.
         return None in answers or answers[0] != answers[1]
 
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
@@ -216,21 +212,21 @@ def collect(folders: list[Path]) -> list[Path]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--base", help="Stand in git, dessen Kern der Vergleich ist, zum Beispiel origin/main")
-    parser.add_argument("--old", type=Path, help="fertiger Kern als Vergleich, statt --base")
-    parser.add_argument("--new", type=Path, help="fertiger Kern, statt den des Arbeitsverzeichnisses zu bauen")
-    parser.add_argument("--requests", type=Path, action="append", default=[], help="weiterer Ordner mit Anfragen")
-    parser.add_argument("--no-tests", action="store_true", help="die Anfragen der Tests nicht aufzeichnen")
+    parser.add_argument("--base", help="revision in git whose core is the reference, for example origin/main")
+    parser.add_argument("--old", type=Path, help="finished core as the reference, instead of --base")
+    parser.add_argument("--new", type=Path, help="finished core, instead of building the one of the working directory")
+    parser.add_argument("--requests", type=Path, action="append", default=[], help="further folder with requests")
+    parser.add_argument("--no-tests", action="store_true", help="do not record the requests of the tests")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
-    parser.add_argument("--timeout", type=float, default=None, help="Sekunden je Anfrage und Kern")
-    parser.add_argument("--save-board", type=Path, help="Anfrage für die in KiCad offene Platine ablegen")
-    parser.add_argument("--options", default="{}", help="Einstellungen des Kerns für --save-board, als JSON")
+    parser.add_argument("--timeout", type=float, default=None, help="seconds per request and core")
+    parser.add_argument("--save-board", type=Path, help="store the request for the board open in KiCad")
+    parser.add_argument("--options", default="{}", help="options of the core for --save-board, as JSON")
     args = parser.parse_args(argv)
 
     if args.save_board:
         return save_board(args.save_board, json.loads(args.options))
     if bool(args.base) == bool(args.old):
-        parser.error("genau eines von --base und --old angeben")
+        parser.error("give exactly one of --base and --old")
 
     old = core_path(args.old) if args.old else build_base(args.base)
     new = core_path(args.new) if args.new else build_core(ROOT, ROOT / "target")
@@ -240,17 +236,17 @@ def main(argv: list[str] | None = None) -> int:
         folders.append(WORK / "requests")
     requests = collect(folders)
     if not requests:
-        print("Keine Anfragen gefunden.", file=sys.stderr)
+        print("No requests found.", file=sys.stderr)
         return 2
 
     result = compare(old, new, requests, jobs=args.jobs, timeout=args.timeout)
     for request in result.skipped:
-        print(f"ausgelassen (Zeitlimit): {request}")
+        print(f"skipped (time limit): {request}")
     for request in result.different:
-        print(f"UNTERSCHIED: {request}")
+        print(f"DIFFERENT: {request}")
         print(f"  {old} run < {request}")
         print(f"  {new} run < {request}")
-    print(f"{result.same} von {result.same + len(result.different)} Antworten gleich.")
+    print(f"{result.same} of {result.same + len(result.different)} answers equal.")
     return 1 if result.different else 0
 
 

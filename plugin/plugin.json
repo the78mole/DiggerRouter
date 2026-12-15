@@ -2,7 +2,7 @@
   "$schema": "https://go.kicad.org/api/schemas/v1",
   "identifier": "com.github.the78mole.diggerrouter",
   "name": "DiggerRouter",
-  "description": "PCB-Routing direkt in KiCad",
+  "description": "PCB routing directly in KiCad",
   "runtime": {
     "type": "python",
     "min_version": "3.10"
@@ -11,7 +11,7 @@
     {
       "identifier": "diggerrouter-info",
       "name": "DiggerRouter",
-      "description": "Zeigt die Version von DiggerRouter und den Routing-Stand der Platine",
+      "description": "Shows the version of DiggerRouter and the routing state of the board",
       "show-button": true,
       "scopes": ["pcb"],
       "entrypoint": "digger_info.py",
@@ -20,8 +20,8 @@
     },
     {
       "identifier": "diggerrouter-route",
-      "name": "Ausgewähltes Netz routen",
-      "description": "Routet die fehlenden Verbindungen der ausgewählten Netze. Vorhandene Leiterbahnen bleiben.",
+      "name": "Route selected net",
+      "description": "Routes the missing connections of the selected nets. Existing tracks stay.",
       "show-button": true,
       "scopes": ["pcb"],
       "entrypoint": "digger_route.py",
@@ -30,8 +30,8 @@
     },
     {
       "identifier": "diggerrouter-signals",
-      "name": "Signalliste",
-      "description": "Zeigt alle Netze der Platine mit ihrem Routing-Stand, routet Netze und löst sie auf",
+      "name": "Signal list",
+      "description": "Shows all nets of the board with their routing state, routes nets and rips them up",
       "show-button": true,
       "scopes": ["pcb"],
       "entrypoint": "digger_signals.py",

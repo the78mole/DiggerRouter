@@ -1,5 +1,5 @@
-//! Eine Verbindung routen: Abstände, Vias, vorhandenes Kupfer, Breiten und
-//! Meldungen.
+//! Routing one connection: clearances, vias, existing copper, widths and
+//! messages.
 
 use super::common::{
     assert_clear, board, connected_after, crossed_headers, length, pad, pad_ring, point,
@@ -36,7 +36,7 @@ fn straight_connection_is_one_track() {
 /// @relation(RK-001, scope=function)
 #[test]
 fn free_position_needs_no_grid() {
-    // RK-001: krumme Koordinaten, schräg zueinander.
+    // RK-001: odd coordinates, diagonal to each other.
     let b = board(
         &["F.Cu"],
         vec![
@@ -48,13 +48,13 @@ fn free_position_needs_no_grid() {
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], true);
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
-    // Nur 45°-Schritte.
+    // Only 45° steps.
     for t in result["tracks"].as_array().unwrap() {
         let (a, e) = (point(&t["start"]), point(&t["end"]));
         let (dx, dy) = ((a.0 - e.0).abs(), (a.1 - e.1).abs());
         assert!(dx == 0.0 || dy == 0.0 || dx == dy, "{t}");
     }
-    // Kürzester Weg in 45°-Schritten, höchstens ein Knick.
+    // Shortest path in 45° steps, at most one bend.
     assert!(result["tracks"].as_array().unwrap().len() <= 2);
 }
 
@@ -76,7 +76,7 @@ fn detour_keeps_clearance() {
     assert_eq!(result["vias"].as_array().unwrap().len(), 0, "RK-012");
     assert_clear(&b, &result);
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
-    // Der Weg führt dicht um das Pad herum, nicht weit außen.
+    // The path leads closely around the pad, not far outside.
     assert!(length(&result) < (11 * MM) as f64, "{}", length(&result));
 }
 
@@ -99,7 +99,7 @@ fn layer_change_uses_a_via_outside_the_pads() {
     assert_eq!(vias[0]["diameter"], VIA);
     assert_eq!(vias[0]["drill"], 300_000);
     assert_eq!(vias[0]["layers"], json!(["F.Cu", "B.Cu"]));
-    // RK-016: kein Via im SMD-Pad des eigenen Netzes.
+    // RK-016: no via in the SMD pad of the own net.
     let at = point(&vias[0]["position"]);
     for pad in b["pads"].as_array().unwrap() {
         let layer = pad["shapes"][0]["layer"].as_str().unwrap();
@@ -112,7 +112,7 @@ fn layer_change_uses_a_via_outside_the_pads() {
 /// @relation(RK-012, scope=function)
 #[test]
 fn via_crosses_a_foreign_track() {
-    // Eine fremde Leiterbahn teilt die Platine. Nur ein Lagenwechsel hilft.
+    // A foreign track divides the board. Only a layer change helps.
     let b = walled(
         &["F.Cu", "B.Cu"],
         vec![
@@ -130,7 +130,7 @@ fn via_crosses_a_foreign_track() {
 /// @relation(RK-072, scope=function)
 #[test]
 fn blocked_net_reports_the_open_connection() {
-    // Wie oben, aber mit nur einer Lage: kein Weg.
+    // As above, but with only one layer: no path.
     let b = walled(
         &["F.Cu"],
         vec![
@@ -142,7 +142,7 @@ fn blocked_net_reports_the_open_connection() {
     let report = &result["nets"][0];
     assert_eq!(report["complete"], false);
     assert_eq!(result["tracks"].as_array().unwrap().len(), 0);
-    // RK-072: Bauteil und Pin der beiden Endpunkte.
+    // RK-072: component and pin of the two endpoints.
     assert_eq!(
         report["open"],
         json!([{"from": {"pad": "R1.1", "component": "R1", "pin": "1"},
@@ -153,7 +153,7 @@ fn blocked_net_reports_the_open_connection() {
 /// @relation(RTE-006, scope=function)
 #[test]
 fn partial_net_keeps_the_routed_part() {
-    // RTE-006: Drei Pads, das dritte ist abgeschnitten.
+    // RTE-006: three pads, the third is cut off.
     let b = walled(
         &["F.Cu"],
         vec![
@@ -173,7 +173,7 @@ fn partial_net_keeps_the_routed_part() {
 /// @relation(RTE-001, RTE-002, scope=function)
 #[test]
 fn existing_tracks_are_used_and_kept() {
-    // RTE-001, RTE-002: Die halbe Strecke liegt schon.
+    // RTE-001, RTE-002: half the stretch is already laid.
     let b = board(
         &["F.Cu"],
         vec![
@@ -193,7 +193,7 @@ fn existing_tracks_are_used_and_kept() {
 /// @relation(RK-004, scope=function)
 #[test]
 fn branch_joins_an_existing_track_on_the_way() {
-    // RK-004: Das dritte Pad liegt unter der Mitte der vorhandenen Leiterbahn.
+    // RK-004: the third pad lies below the middle of the existing track.
     let b = board(
         &["F.Cu"],
         vec![
@@ -212,7 +212,8 @@ fn branch_joins_an_existing_track_on_the_way() {
 /// @relation(RK-017, scope=function)
 #[test]
 fn through_hole_pad_changes_the_layer() {
-    // RK-017: Das durchkontaktierte Pad verbindet oben und unten, ohne Via.
+    // RK-017: the plated through-hole pad connects top and bottom, without a
+    // via.
     let b = board(
         &["F.Cu", "B.Cu"],
         vec![
@@ -256,7 +257,7 @@ fn net_class_sets_the_width() {
 /// @relation(RK-031, scope=function)
 #[test]
 fn track_keeps_away_from_the_board_edge() {
-    // Das fremde Pad drängt den Weg an den Rand.
+    // The foreign pad pushes the path to the edge.
     let mut b = board(
         &["F.Cu"],
         vec![
@@ -277,7 +278,7 @@ fn track_keeps_away_from_the_board_edge() {
     let result = route(&b, &["A"]);
     assert_eq!(
         result["nets"][0]["complete"], false,
-        "zwischen Pad und Rand ist kein Platz"
+        "there is no room between pad and edge"
     );
 
     b["outline"] = json!([{"points": [[-2 * MM, -2 * MM], [12 * MM, -2 * MM], [12 * MM, 7 * MM],
@@ -290,7 +291,7 @@ fn track_keeps_away_from_the_board_edge() {
 /// @relation(RTE-005, scope=function)
 #[test]
 fn later_net_respects_the_tracks_of_the_first() {
-    // Zwei Netze kreuzen sich. Das zweite muss um das erste herum.
+    // Two nets cross. The second has to go around the first.
     let b = board(
         &["F.Cu"],
         vec![
@@ -328,18 +329,19 @@ fn nothing_to_do_is_complete() {
         assert_eq!(report["complete"], true);
         assert_eq!(report["open"].as_array().unwrap().len(), 0);
     }
-    // Ein Name, den die Platine nicht kennt, gilt nicht als geroutet.
+    // A name that the board does not know does not count as routed.
     let unknown = &result["nets"][2];
     assert_eq!(unknown["found"], false);
     assert_eq!(unknown["complete"], false);
-    // Der Lauf gilt damit nicht als vollständig.
+    // The run thus does not count as complete.
     assert_eq!(result["end"], "passes");
 }
 
 /// @relation(RK-041, scope=function)
 #[test]
 fn clearance_and_width_may_come_from_different_classes() {
-    // Der große Abstand gehört zum Hindernis, die große Breite zum Netz.
+    // The large clearance belongs to the obstacle, the large width to the
+    // net.
     let mut b = board(
         &["F.Cu"],
         vec![
@@ -360,7 +362,7 @@ fn clearance_and_width_may_come_from_different_classes() {
     let ring = pad_ring(&b["pads"][2], "F.Cu").unwrap();
     for t in result["tracks"].as_array().unwrap() {
         let gap = segment_ring(point(&t["start"]), point(&t["end"]), &ring) - 1.5e6;
-        assert!(gap >= 2e6, "Abstand {gap}");
+        assert!(gap >= 2e6, "clearance {gap}");
     }
 }
 
@@ -383,7 +385,7 @@ fn via_drill_must_be_smaller_than_the_via() {
     assert!(response["error"]["message"]
         .as_str()
         .unwrap()
-        .contains("Bohrung"));
+        .contains("drill hole"));
 }
 
 /// @relation(RK-004, scope=function)
@@ -430,8 +432,9 @@ fn result_is_reproducible() {
 /// @relation(RK-005, scope=function)
 #[test]
 fn round_pad_counts_with_its_true_outline() {
-    // KiCad liefert ein rundes Pad als Vieleck mit Ecken auf dem Kreis. Der
-    // Abstand muss zum Kreis stimmen, nicht nur zum Vieleck (RK-005).
+    // KiCad delivers a round pad as a polygon with corners on the circle. The
+    // clearance has to be right to the circle, not only to the polygon
+    // (RK-005).
     let radius = 1_200_000.0_f64;
     let center = (5 * MM, 0);
     let ring: Vec<Value> = (0..24)
@@ -466,9 +469,12 @@ fn round_pad_counts_with_its_true_outline() {
             - t["width"].as_f64().unwrap() / 2.0;
         closest = closest.min(gap);
     }
-    assert!(closest >= CLEARANCE as f64, "Abstand {closest} zum Kreis");
-    // Und nicht unnötig weit weg: Das Achteck um den Kreis reicht.
-    assert!(closest < (CLEARANCE + 150_000) as f64, "Abstand {closest}");
+    assert!(
+        closest >= CLEARANCE as f64,
+        "distance {closest} to the circle"
+    );
+    // And not unnecessarily far away: the octagon around the circle suffices.
+    assert!(closest < (CLEARANCE + 150_000) as f64, "distance {closest}");
 }
 
 /// @relation(RK-033, scope=function)
@@ -495,8 +501,8 @@ fn track_through_a_foreign_zone_is_reported() {
 /// @relation(RK-040, scope=function)
 #[test]
 fn track_width_follows_the_layer() {
-    // RK-040: Die Netzklasse gibt für B.Cu eine andere Breite vor. Eine
-    // fremde Leiterbahn zwingt den Weg auf die andere Lage.
+    // RK-040: the net class sets another width for B.Cu. A foreign track
+    // forces the path onto the other layer.
     let mut b = walled(
         &["F.Cu", "B.Cu"],
         vec![
@@ -517,11 +523,11 @@ fn track_width_follows_the_layer() {
     };
     assert!(!on("F.Cu").is_empty() && on("F.Cu").iter().all(|&w| w == WIDTH));
     assert!(!on("B.Cu").is_empty() && on("B.Cu").iter().all(|&w| w == 600_000));
-    // Der Abstand gilt mit der Breite der jeweiligen Lage.
+    // The clearance applies with the width of the respective layer.
     assert_clear(&b, &result);
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
-    // Eine andere Klasse ohne eigene Angabe übernimmt die der Lage nicht
-    // von `Default`, wenn sie selbst eine Breite nennt.
+    // Another class without a value of its own does not take over that of the
+    // layer from `Default` if it names a width itself.
     b["nets"][0]["class"] = json!("Power");
     let power = route(&b, &["A"]);
     assert!(power["tracks"]
@@ -534,9 +540,9 @@ fn track_width_follows_the_layer() {
 /// @relation(RK-040, scope=function)
 #[test]
 fn narrow_layer_width_fits_where_the_class_width_does_not() {
-    // RK-040: Zwischen zwei fremden Leiterbahnen auf B.Cu ist Platz für
-    // 0,15 mm, aber nicht für 0,25 mm. Die Pads liegen auf B.Cu, auf F.Cu
-    // sperrt eine fremde Leiterbahn den Weg nicht: Es gibt nur eine Lage.
+    // RK-040: between two foreign tracks on B.Cu there is room for 0.15 mm
+    // but not for 0.25 mm. The pads lie on B.Cu, on F.Cu a foreign track does
+    // not block the path: there is only one layer.
     let gap = 150_000 + 2 * CLEARANCE + 20_000;
     let lane = |id: &str, y: i64| {
         track(
