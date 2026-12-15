@@ -184,3 +184,54 @@ def test_finished_core_has_to_be_an_executable_file(tmp_path):
             compare_cores.core_path(wrong)
     with pytest.raises(SystemExit, match="not an executable core"):
         compare_cores.main(["--old", str(plain), "--new", str(core), "--no-tests"])
+
+
+@pytest.mark.parametrize(
+    "content",
+    ['"text"', "[1, 2]", "null", '{"options": [1]}', '{"options": "x"}', '{"options": {"time_limit_ms": "soon"}}',
+     '{"options": {"time_limit_ms": null}}', '{"options": {"time_limit_ms": true}}', "\xff\xfe not text"],
+)
+def test_unusual_requests_are_compared_not_skipped(tmp_path, content):
+    """@relation(ARCH-014, scope=function)"""
+    path = tmp_path / "1.json"
+    path.write_bytes(content.encode("latin-1"))
+    assert not compare_cores.depends_on_clock(path)
+    echo = fake_core(tmp_path / "a", "cat\n")
+    assert compare_cores.compare(echo, echo, [path]).same == 1
+
+
+def test_nothing_compared_is_not_a_success(tmp_path, capsys):
+    """@relation(ARCH-014, scope=function)"""
+    echo = fake_core(tmp_path / "a", "cat\n")
+    request(tmp_path / "r", "1.json", options={"time_limit_ms": 5000})
+    arguments = ["--old", str(echo), "--new", str(echo), "--no-tests", "--requests", str(tmp_path / "r")]
+    assert compare_cores.main(arguments) == 2
+    captured = capsys.readouterr()
+    assert "skipped (time limit)" in captured.out and "No request was compared." in captured.err
+
+
+def test_reference_is_not_overwritten_by_the_build(tmp_path, monkeypatch, capsys):
+    """@relation(ARCH-014, scope=function)"""
+    monkeypatch.setattr(compare_cores, "ROOT", tmp_path)
+    built = []
+    monkeypatch.setattr(compare_cores, "build_core", lambda *arguments: built.append(arguments))
+    (tmp_path / "target" / "release").mkdir(parents=True)
+    reference = fake_core(tmp_path / "target" / "release" / compare_cores.executable_name(), "cat\n")
+    with pytest.raises(SystemExit):
+        compare_cores.main(["--old", str(reference), "--no-tests"])
+    assert "--old is the core the build writes to" in capsys.readouterr().err
+    assert built == []
+
+
+def test_written_file_replaces_the_old_one_without_following_links(tmp_path):
+    """@relation(ARCH-014, scope=function)"""
+    target = tmp_path / "board.json"
+    target.write_text("old", encoding="utf-8")
+    victim = tmp_path / "victim"
+    victim.write_text("untouched", encoding="utf-8")
+    # The name the temporary file had earlier: a link there is not followed.
+    (tmp_path / "board.json.part").symlink_to(victim)
+    compare_cores.write_atomically(target, "new")
+    assert target.read_text(encoding="utf-8") == "new"
+    assert victim.read_text(encoding="utf-8") == "untouched"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["board.json", "board.json.part", "victim"]

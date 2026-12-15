@@ -11,7 +11,8 @@ requests give equal answers.
 builds the core of the working directory and the core of ``origin/main`` (in
 a worktree of its own under ``target/compare``), records the requests of the
 tests of the core (``cargo test``, just under 500) and compares. The script
-ends with 1 if an answer differs and names the requests.
+ends with 1 if an answer differs and names the requests, and with 2 if there
+was nothing to compare.
 
 Instead of ``--base`` a finished core can be given with ``--old``, instead of
 the working directory one with ``--new``. ``--requests`` names further folders
@@ -44,6 +45,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -82,7 +84,10 @@ def run(name: str, arguments: list[str], cwd: Path, env: dict | None = None) -> 
     """Starts one of the allowed programs without a shell, with separate arguments."""
     command = [program(name), *arguments]
     print("$", name, " ".join(arguments), flush=True)
-    subprocess.run(command, cwd=cwd, env=env, check=True, shell=False)
+    # The program is one of PROGRAMS with its full path, the arguments are
+    # separate and there is no shell. Hence the exception for the scanner.
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit, python.django.security.injection.command.subprocess-injection
+    subprocess.run(command, cwd=cwd, env=env, check=True, shell=False)  # nosec B603
 
 
 def resolve_commit(ref: str) -> str:
@@ -93,7 +98,11 @@ def resolve_commit(ref: str) -> str:
     """
     if not ref or ref.startswith("-"):
         raise SystemExit(f"{ref!r} is not a revision in git.")
-    result = subprocess.run(
+    # git with its full path, no shell, and the revision behind
+    # --end-of-options is only read as a revision. Hence the exception for
+    # the scanner.
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit, python.django.security.injection.command.subprocess-injection
+    result = subprocess.run(  # nosec B603
         [program("git"), "rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}"],
         cwd=ROOT, capture_output=True, text=True, check=False, shell=False,
     )
@@ -140,6 +149,22 @@ def record_requests(folder: Path) -> None:
     run("cargo", arguments, ROOT, {**os.environ, RECORD_ENV: str(folder)})
 
 
+def write_atomically(path: Path, text: str) -> None:
+    """Writes ``text`` to ``path`` so that an interruption leaves the old file intact.
+
+    The text goes to a new file next to it with a name nobody can foresee,
+    created exclusively: a link planted under a known name is not followed.
+    """
+    handle, part = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".part")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        os.replace(part, path)
+    except BaseException:
+        Path(part).unlink(missing_ok=True)
+        raise
+
+
 def save_board(path: Path, options: dict) -> int:
     """Stores the request to route the board open in KiCad from empty."""
     from kipy import KiCad
@@ -153,10 +178,7 @@ def save_board(path: Path, options: dict) -> int:
     nets = sorted(net["name"] for net in model.get("nets", []) if net.get("name"))
     request = {"schema": SCHEMA, "command": "route", "board": model, "nets": nets, "options": options}
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Write next to it first: an interruption leaves the old file intact.
-    part = path.with_name(path.name + ".part")
-    part.write_text(json.dumps(request, separators=(",", ":")), encoding="utf-8")
-    os.replace(part, path)
+    write_atomically(path, json.dumps(request, separators=(",", ":")))
     print(f"{path}: {len(nets)} nets, {len(model.get('pads', []))} pads")
     return 0
 
@@ -179,12 +201,18 @@ def answer(core: Path, request: Path, timeout: float | None) -> bytes | None:
 
 
 def depends_on_clock(request: Path) -> bool:
-    """Does the request have a time limit above 0? Then the clock has a say."""
+    """Does the request have a time limit above 0? Then the clock has a say.
+
+    Anything that is no request with such a limit (broken JSON, other types)
+    is compared: the core answers it with an error that has to stay equal.
+    """
     try:
-        options = json.loads(request.read_text(encoding="utf-8")).get("options") or {}
-    except (ValueError, AttributeError):
+        content = json.loads(request.read_bytes())
+    except ValueError:
         return False
-    return bool(options.get("time_limit_ms"))
+    options = content.get("options") if isinstance(content, dict) else None
+    limit = options.get("time_limit_ms") if isinstance(options, dict) else None
+    return isinstance(limit, (int, float)) and not isinstance(limit, bool) and limit > 0
 
 
 @dataclass
@@ -233,7 +261,14 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("give exactly one of --base and --old")
 
     old = core_path(args.old) if args.old else build_base(args.base)
-    new = core_path(args.new) if args.new else build_core(ROOT, ROOT / "target")
+    if args.new:
+        new = core_path(args.new)
+    else:
+        target = ROOT / "target"
+        if old == (target / "release" / executable_name()).resolve():
+            # Building would replace the reference with the new core.
+            parser.error(f"--old is the core the build writes to. Copy it first or give --new: {old}")
+        new = build_core(ROOT, target)
     folders = list(args.requests)
     if not args.no_tests:
         record_requests(WORK / "requests")
@@ -250,8 +285,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"DIFFERENT: {request}")
         print(f"  {old} run < {request}")
         print(f"  {new} run < {request}")
-    print(f"{result.same} of {result.same + len(result.different)} answers equal.")
-    return 1 if result.different else 0
+    compared = result.same + len(result.different)
+    print(f"{result.same} of {compared} answers equal.")
+    if result.different:
+        return 1
+    if not compared:
+        print("No request was compared.", file=sys.stderr)
+        return 2
+    return 0
 
 
 if __name__ == "__main__":

@@ -23,13 +23,18 @@ pub fn track(id: &str, net: &str, layer: &str, a: (i64, i64), b: (i64, i64)) -> 
 /// requests. The name of the file follows from its content: equal requests
 /// end up in the same file.
 pub fn record(request: &Value) {
+    record_text(&request.to_string());
+}
+
+/// Like [`record`] for a request as text, also one that is no valid JSON:
+/// the answer to a broken request has to stay equal as well.
+pub fn record_text(text: &str) {
     use std::hash::{Hash, Hasher};
 
     let Some(dir) = std::env::var_os("DIGGER_RECORD_REQUESTS") else {
         return;
     };
     let dir = std::path::PathBuf::from(dir);
-    let text = request.to_string();
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     text.hash(&mut hasher);
     let name = format!("{:016x}.json", hasher.finish());

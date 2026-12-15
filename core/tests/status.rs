@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 mod shared;
 
-use shared::{record, rect, track, MM};
+use shared::{record, record_text, rect, track, MM};
 
 /// SMD pad of 1 mm x 1 mm on one layer.
 fn pad(id: &str, net: &str, x: i64, y: i64, layer: &str) -> Value {
@@ -404,7 +404,10 @@ fn reihenfolge_der_eingabe_aendert_das_ergebnis_nicht() {
 /// @relation(ARCH-014, scope=function)
 #[test]
 fn fehler_kommen_als_antwort() {
-    let answer = |text: &str| serde_json::to_value(handle(text)).unwrap();
+    let answer = |text: &str| {
+        record_text(text);
+        serde_json::to_value(handle(text)).unwrap()
+    };
     assert_eq!(answer("not json")["error"]["code"], "invalid_request");
     assert_eq!(
         answer(r#"{"schema": 99, "command": "status"}"#)["error"]["code"],
