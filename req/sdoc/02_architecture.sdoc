@@ -1,0 +1,467 @@
+[DOCUMENT]
+MID: 790ac511c40f42148a430e3aa6eb1404
+TITLE: DiggerRouter: Architecture
+UID: DR-SYS-ARCH
+VERSION: @GIT_VERSION (Git-Branch: @GIT_BRANCH)
+DATE: @GIT_COMMIT_DATETIME
+PREFIX: ARCH-
+OPTIONS:
+  ENABLE_MID: True
+  VIEW_STYLE: Table
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: @diggerrouter
+
+[REQUIREMENT]
+MID: f4897cb281c442b2a867cd0a329de702
+UID: ARCH-001
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Connection through the IPC API
+STATEMENT: >>>
+The plugin shall access the board through the IPC API of KiCad with the Python package ``kicad-python``.
+<<<
+RATIONALE: >>>
+The SWIG interface ``pcbnew`` is deprecated and is removed with KiCad 11.
+<<<
+COMMENT: >>>
+[DE] Anbindung über die IPC-API
+
+Das Plugin muss über die IPC-API von KiCad mit dem Python-Paket ``kicad-python`` auf die Platine zugreifen.
+
+Begründung: Die SWIG-Schnittstelle ``pcbnew`` ist veraltet und entfällt mit KiCad 11.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+
+[REQUIREMENT]
+MID: 800bacf6dd094d59acc80367567034a7
+UID: ARCH-002
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Plugin in Python
+STATEMENT: >>>
+The part of the plugin that talks to KiCad and shows the user interface shall be written in Python.
+<<<
+COMMENT: >>>
+[DE] Plugin in Python
+
+Der Teil des Plugins, der mit KiCad spricht und die Bedienoberfläche zeigt, muss in Python geschrieben sein.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+
+[REQUIREMENT]
+MID: da21bbf77afc421fae817b65c7c2f616
+UID: ARCH-003
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Routing core in Rust
+STATEMENT: >>>
+The plugin shall compute the tracks in a routing core that is written in Rust.
+<<<
+RATIONALE: >>>
+Path search is computationally expensive. Rust offers the speed needed for it.
+<<<
+COMMENT: >>>
+[DE] Routing-Kern in Rust
+
+Das Plugin muss die Leiterbahnen in einem Routing-Kern berechnen, der in Rust geschrieben ist.
+
+Begründung: Die Wegsuche ist rechenintensiv. Rust bietet dafür die nötige Geschwindigkeit.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+
+[REQUIREMENT]
+MID: 2cee74dd30d2488e92723ff9267a4fe4
+UID: ARCH-004
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Scope of routing
+STATEMENT: >>>
+The plugin shall be able to route a single net, a selection of nets and all nets of the board.
+<<<
+COMMENT: >>>
+[DE] Umfang des Routings
+
+Das Plugin muss ein einzelnes Netz, eine Auswahl von Netzen und alle Netze der Platine routen können.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-002
+
+[REQUIREMENT]
+MID: 21cd9107710a409fac1392f85c2f9397
+UID: ARCH-005
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Separate process stays invisible
+STATEMENT: >>>
+It shall be possible to start the plugin from within KiCad without the user having to start another program by hand.
+<<<
+RATIONALE: >>>
+Plugins of the IPC API technically run as a separate process. The user should not notice that.
+<<<
+COMMENT: >>>
+[DE] Eigener Prozess bleibt unsichtbar
+
+Das Plugin muss sich aus KiCad heraus starten lassen, ohne dass der Nutzer ein weiteres Programm von Hand starten muss.
+
+Begründung: Plugins der IPC-API laufen technisch als eigener Prozess. Der Nutzer soll davon nichts merken.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+- TYPE: Parent
+  VALUE: UR-008
+
+[REQUIREMENT]
+MID: 30031ef7959d44f5b97df121389ae0d2
+UID: ARCH-006
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Target version KiCad 10
+STATEMENT: >>>
+The plugin shall work with KiCad 10. The implementation shall be made against KiCad 10.
+<<<
+COMMENT: >>>
+[DE] Zielversion KiCad 10
+
+Das Plugin muss mit KiCad 10 arbeiten. Die Implementierung muss gegen KiCad 10 erfolgen.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+
+[REQUIREMENT]
+MID: 704e8842ff3e451dbee14c7647a1d11b
+UID: ARCH-007
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Support for KiCad 9
+STATEMENT: >>>
+The plugin shall also work with KiCad 9, provided that the limitations and deviations of KiCad 9 enlarge the code by at most 10 %. The adaptations for KiCad 9 follow after the implementation for KiCad 10.
+<<<
+RATIONALE: >>>
+The IPC API exists since KiCad 9.
+<<<
+COMMENT: >>>
+[DE] Unterstützung von KiCad 9
+
+Das Plugin muss auch mit KiCad 9 arbeiten, sofern die Einschränkungen und Abweichungen von KiCad 9 den Code um höchstens 10 % vergrößern. Die Anpassungen für KiCad 9 erfolgen nach der Umsetzung für KiCad 10.
+
+Begründung: Die IPC-API gibt es seit KiCad 9.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+
+[REQUIREMENT]
+MID: 57e3e5bd4a7842cb890c7679b7ef5750
+UID: ARCH-008
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Marking components through fields
+STATEMENT: >>>
+The plugin shall read the purpose of a component from fields that the user sets on the symbol in the schematic. The plugin reads these fields from the footprint on the board.
+<<<
+RATIONALE: >>>
+KiCad transfers the fields of a symbol to the footprint when schematic and board are synchronised. The user can set a field already in the library symbol.
+<<<
+COMMENT: >>>
+[Claude] To be checked: does the IPC API of KiCad 10 deliver user-defined fields of a footprint? The field names ``DR_Role`` and ``DR_Decouples`` in RK-061 and RK-080 are a proposal.
+<<<
+COMMENT: >>>
+[DE] Kennzeichnung von Bauteilen über Felder
+
+Das Plugin muss die Aufgabe eines Bauteils aus Feldern lesen, die der Nutzer am Symbol im Schaltplan setzt. Das Plugin liest diese Felder am Footprint auf der Platine.
+
+Begründung: KiCad überträgt die Felder eines Symbols beim Abgleich von Schaltplan und Platine auf den Footprint. Der Nutzer kann ein Feld schon im Bibliothekssymbol setzen.
+
+Kommentar: [Claude] Zu prüfen: Liefert die IPC-API von KiCad 10 benutzerdefinierte Felder eines Footprints? Die Feldnamen ``DR_Role`` und ``DR_Decouples`` in RK-061 und RK-080 sind ein Vorschlag.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: 20323ca5a1d64499be339d05f32d0e82
+UID: ARCH-009
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Extensible for special cases
+STATEMENT: >>>
+The architecture shall be laid out so that the requirements of the milestone ``Later`` can be added without major changes. The first implementation need not fulfil these requirements.
+<<<
+RATIONALE: >>>
+Routing should first work in principle. Special cases such as differential pairs, length matching, protection circuits and decoupling capacitors come afterwards.
+<<<
+COMMENT: >>>
+[Claude] Starting points for the milestone ``Later``: stages and cost terms ([LINK: ARCH-012]), constraints per net with pair, length and order ([LINK: ARCH-010]), role and reference target per component ([LINK: ARCH-011]).
+<<<
+COMMENT: >>>
+[DE] Erweiterbar für Spezialfälle
+
+Die Architektur muss so angelegt sein, dass die Anforderungen der Ausbaustufe ``Später`` ohne größere Eingriffe ergänzt werden können. Die erste Umsetzung muss diese Anforderungen nicht erfüllen.
+
+Begründung: Das Routing soll zunächst grundsätzlich funktionieren. Spezialfälle wie Differenzialpaare, Längenabgleich, Schutzbeschaltung und Stützkondensatoren kommen danach.
+
+Kommentar: [Claude] Anknüpfungspunkte für die Ausbaustufe ``Später``: Stufen und Kostenanteile ([LINK: ARCH-012]), Vorgaben je Netz mit Paar, Länge und Reihenfolge ([LINK: ARCH-010]), Rolle und Bezugsziel je Bauteil ([LINK: ARCH-011]).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: c95dfa9b253a4e53ab062dfd94bdc38c
+UID: ARCH-010
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Constraints per net in the data model
+STATEMENT: >>>
+The data model of the routing core shall be able to hold additional constraints per net without the interface between plugin and core changing. Intended are the pairing with a second net, a length constraint and an order of the terminals.
+<<<
+RATIONALE: >>>
+Differential pairs, meanders and the chain of a cascade need exactly this information.
+<<<
+COMMENT: >>>
+[DE] Vorgaben je Netz im Datenmodell
+
+Das Datenmodell des Routing-Kerns muss je Netz zusätzliche Vorgaben aufnehmen können, ohne dass sich die Schnittstelle zwischen Plugin und Kern ändert. Vorgesehen sind die Paarung mit einem zweiten Netz, eine Längenvorgabe und eine Reihenfolge der Anschlüsse.
+
+Begründung: Differenzialpaare, Mäander und die Kette einer Kaskade brauchen genau diese Angaben.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: 8b27c446516e42b58f74a4642c66909e
+UID: ARCH-011
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Roles of components in the data model
+STATEMENT: >>>
+The data model of the routing core shall be able to hold a role and a reference target per component. The first implementation may leave both empty.
+<<<
+RATIONALE: >>>
+Protection components and decoupling capacitors are marked later through fields according to ARCH-008.
+<<<
+COMMENT: >>>
+[DE] Rollen von Bauteilen im Datenmodell
+
+Das Datenmodell des Routing-Kerns muss je Bauteil eine Rolle und ein Bezugsziel aufnehmen können. Die erste Umsetzung darf beides leer lassen.
+
+Begründung: Schutzbauteile und Stützkondensatoren werden später über Felder nach ARCH-008 gekennzeichnet.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: 4569d16eb99e481493cc809c2fc40492
+UID: ARCH-012
+STATUS: Verified
+MILESTONE: Base
+TITLE: Routing in exchangeable stages
+STATEMENT: >>>
+The routing core shall divide the run into separate stages: preparation, path search, post-processing and checking. It shall be possible to insert a new stage without changing the others. It shall be possible to add further terms to the cost of the path search.
+<<<
+RATIONALE: >>>
+Meanders are a post-processing step, checking the protection circuit is a check, short stubs are a cost term.
+<<<
+COMMENT: >>>
+[Claude] Implemented in ``core/src/route/`` (``stages.rs``, ``cost.rs``): stages (``Stage``) with their section (``Phase``) in the list ``default_stages``, cost terms (``CostTerm``) as factors per layer and direction, per via type and as areas with a surcharge. A term that depends on the location takes effect through areas with a surcharge.
+<<<
+COMMENT: >>>
+[DE] Routing in austauschbaren Stufen
+
+Der Routing-Kern muss den Ablauf in getrennte Stufen gliedern: Vorbereitung, Wegsuche, Nachbearbeitung und Prüfung. Eine neue Stufe muss sich einfügen lassen, ohne die anderen zu ändern. Die Kosten der Wegsuche müssen sich um weitere Anteile ergänzen lassen.
+
+Begründung: Mäander sind eine Nachbearbeitung, die Prüfung der Schutzbeschaltung ist eine Prüfung, kurze Stubs sind ein Kostenanteil.
+
+Kommentar: [Claude] Umgesetzt in ``core/src/route/`` (``stages.rs``, ``cost.rs``): Stufen (``Stage``) mit ihrem Abschnitt (``Phase``) in der Liste ``default_stages``, Kostenanteile (``CostTerm``) als Faktoren je Lage und Richtung, je Via-Typ und als Flächen mit Aufschlag. Ein Anteil, der vom Ort abhängt, wirkt über Flächen mit Aufschlag.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: f83df438f05a4428a7fabb3dd56f297a
+UID: ARCH-014
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Routing core as a standalone program
+STATEMENT: >>>
+The routing core shall be a standalone program that does not know KiCad. The plugin shall pass the board and the task to it as JSON and get the result back as JSON.
+<<<
+RATIONALE: >>>
+This way the core can be built and tested without KiCad. The plugin manager of KiCad only knows the operating system and no processor architecture, so the core is not a Python module that would have to match the Python version.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Routing-Kern als eigenständiges Programm
+
+Der Routing-Kern muss ein eigenständiges Programm sein, das KiCad nicht kennt. Das Plugin muss ihm die Platine und die Aufgabe als JSON übergeben und das Ergebnis als JSON zurückbekommen.
+
+Begründung: Der Kern lässt sich so ohne KiCad bauen und testen. Der Plugin-Manager von KiCad kennt nur das Betriebssystem und keine Prozessorarchitektur, deshalb ist der Kern kein Python-Modul, das zur Python-Version passen müsste.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+
+[REQUIREMENT]
+MID: 57413eb7fd6a400fac76b6445066664c
+UID: ARCH-015
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Routing core for the running platform
+STATEMENT: >>>
+The plugin shall contain the routing core for Linux (x86_64 and aarch64), Windows (x86_64) and macOS (Intel and Apple Silicon) and choose the core of the running platform at start. If this core is missing, the plugin shall report for which platform it found none.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Routing-Kern für die laufende Plattform
+
+Das Plugin muss den Routing-Kern für Linux (x86_64 und aarch64), Windows (x86_64) und macOS (Intel und Apple Silicon) enthalten und beim Start den Kern der laufenden Plattform wählen. Fehlt dieser Kern, muss das Plugin melden, für welche Plattform es keinen gefunden hat.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-032
+- TYPE: Parent
+  VALUE: UR-011
+
+[REQUIREMENT]
+MID: 0a395af13b4d4600984ab66ec81b48c1
+UID: ARCH-016
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Plugin and routing core match
+STATEMENT: >>>
+Before routing, the plugin shall check whether the routing core knows the state of the pipeline that the plugin needs. It shall reject an older core with a message that asks the user to reinstall the plugin.
+<<<
+RATIONALE: >>>
+An older core would silently ignore newer settings.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Plugin und Routing-Kern passen zusammen
+
+Das Plugin muss vor dem Routen prüfen, ob der Routing-Kern den Stand des Ablaufs kennt, den das Plugin braucht. Einen älteren Kern muss es mit einer Meldung ablehnen, die zur neuen Installation des Plugins auffordert.
+
+Begründung: Ein älterer Kern würde neuere Einstellungen stillschweigend übergehen.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-011
+
+[REQUIREMENT]
+MID: b7c9b87a484a47b78c98bfcab6365fe0
+UID: ARCH-017
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Windows with wxPython
+STATEMENT: >>>
+The windows of the plugin shall use wxPython.
+<<<
+RATIONALE: >>>
+The windows then look like those of KiCad.
+<<<
+COMMENT: >>>
+[Claude] Added on 2026-12-07. The decision for wxPython instead of PySide6 dates from 2026-12-03.
+<<<
+COMMENT: >>>
+[DE] Fenster mit wxPython
+
+Die Fenster des Plugins müssen wxPython verwenden.
+
+Begründung: Die Fenster sehen damit aus wie die von KiCad.
+
+Kommentar: [Claude] Am 07.12.2026 ergänzt. Die Entscheidung für wxPython statt PySide6 stammt vom 03.12.2026.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+
+[REQUIREMENT]
+MID: 6aa27daeb95c4a3eac380a2be0e263fa
+UID: ARCH-018
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Hint when wxPython is missing
+STATEMENT: >>>
+If wxPython cannot be loaded, the plugin shall report, instead of showing a window, which Python it uses, which error occurred and how the user fixes it. On Linux the message shall name the wxPython of the distribution.
+<<<
+RATIONALE: >>>
+For Linux there is no ready-made wxPython package on PyPI. There the plugin uses the wxPython of the distribution, which is only visible if KiCad uses the Python of the distribution.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Hinweis bei fehlendem wxPython
+
+Lässt sich wxPython nicht laden, muss das Plugin statt eines Fensters melden, welches Python es verwendet, welcher Fehler aufgetreten ist und wie der Nutzer ihn behebt. Unter Linux muss die Meldung das wxPython der Distribution nennen.
+
+Begründung: Für Linux gibt es wxPython nicht als fertiges Paket auf PyPI. Das Plugin nutzt dort das wxPython der Distribution, das nur sichtbar ist, wenn KiCad das Python der Distribution verwendet.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-011
+
+[REQUIREMENT]
+MID: 016d76511c874b3aaef2b3fe40f969b6
+UID: ARCH-019
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Pass all copper of the board
+STATEMENT: >>>
+The plugin shall tell the routing core about all copper of the board: pads, tracks, vias, copper zones with their cutouts as well as graphics and text on copper layers. It shall approximate arcs by chords that deviate from the arc by at most 1 µm.
+<<<
+RATIONALE: >>>
+Copper that the core does not know can neither be respected as an obstacle nor counted as a connection.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Kupfer der Platine vollständig übergeben
+
+Das Plugin muss dem Routing-Kern alles Kupfer der Platine nennen: Pads, Leiterbahnen, Vias, Kupferflächen mit ihren Aussparungen sowie Grafik und Text auf Kupferlagen. Bögen muss es durch Sehnen annähern, die höchstens 1 µm vom Bogen abweichen.
+
+Begründung: Kupfer, das der Kern nicht kennt, kann er weder als Hindernis beachten noch als Verbindung zählen.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-009

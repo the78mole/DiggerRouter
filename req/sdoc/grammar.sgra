@@ -28,6 +28,9 @@ ELEMENTS:
   - TITLE: STATEMENT
     TYPE: String
     REQUIRED: True
+  - TITLE: COMMENT
+    TYPE: String
+    REQUIRED: False
 - TAG: REQUIREMENT
   FIELDS:
   - TITLE: MID
@@ -37,10 +40,10 @@ ELEMENTS:
     TYPE: String
     REQUIRED: True
   - TITLE: STATUS
-    TYPE: SingleChoice(Vorschlag, Abgestimmt, Umgesetzt, Verifiziert)
+    TYPE: SingleChoice(Proposed, Agreed, Implemented, Verified)
     REQUIRED: True
-  - TITLE: AUSBAUSTUFE
-    TYPE: SingleChoice(Basis, Später, KiCad 11)
+  - TITLE: MILESTONE
+    TYPE: SingleChoice(Base, Later, KiCad 11)
     REQUIRED: True
   - TITLE: TITLE
     TYPE: String
@@ -51,7 +54,7 @@ ELEMENTS:
   - TITLE: RATIONALE
     TYPE: String
     REQUIRED: False
-  - TITLE: HERKUNFT
+  - TITLE: ORIGIN
     TYPE: String
     REQUIRED: False
   - TITLE: COMMENT

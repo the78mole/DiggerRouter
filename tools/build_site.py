@@ -47,9 +47,19 @@ PCM_URL = "https://the78mole.github.io/DiggerRouter/pcm/repository.json"
 LOGO = Path("docs") / "logo.png"
 
 #: Reihenfolge der Status vom Ziel her. Sie bestimmt Balken und Legende.
-STATUS_ORDER = ("Verifiziert", "Umgesetzt", "Abgestimmt", "Vorschlag")
+STATUS_ORDER = ("Verified", "Implemented", "Agreed", "Proposed")
 #: Status, bei denen die Anforderung im Code erfüllt ist.
-DONE = ("Verifiziert", "Umgesetzt")
+DONE = ("Verified", "Implemented")
+#: Beschriftung der Status auf der Seite. Die Anforderungen selbst sind
+#: englisch, die Seite ist deutsch.
+STATUS_LABEL = {
+    "Verified": "Verifiziert",
+    "Implemented": "Umgesetzt",
+    "Agreed": "Abgestimmt",
+    "Proposed": "Vorschlag",
+}
+#: Wert des Felds MILESTONE für den ersten Umfang.
+BASE = "Base"
 
 #: Dateien, in denen Verweise auf Anforderungen stehen dürfen. Entspricht
 #: ``include_source_paths`` in ``strictdoc_config.py``.
@@ -79,7 +89,7 @@ class Requirement:
 
 
 def read_requirements(sdoc_dir: Path) -> list[Requirement]:
-    """Liest UID, STATUS und AUSBAUSTUFE aller Anforderungen.
+    """Liest UID, STATUS und MILESTONE aller Anforderungen.
 
     @relation(BER-021, scope=function)
     """
@@ -88,11 +98,11 @@ def read_requirements(sdoc_dir: Path) -> list[Requirement]:
         blocks = re.split(r"^\[REQUIREMENT\]$", path.read_text(encoding="utf-8"), flags=re.M)
         for block in blocks[1:]:
             fields = {}
-            for name in ("UID", "STATUS", "AUSBAUSTUFE"):
+            for name in ("UID", "STATUS", "MILESTONE"):
                 match = re.search(rf"^{name}: (.+)$", block, flags=re.M)
                 fields[name] = match.group(1).strip() if match else ""
             if fields["UID"]:
-                result.append(Requirement(fields["UID"], fields["STATUS"], fields["AUSBAUSTUFE"]))
+                result.append(Requirement(fields["UID"], fields["STATUS"], fields["MILESTONE"]))
     return result
 
 
@@ -132,7 +142,7 @@ def requirement_metrics(requirements: list[Requirement], linked: set[str]) -> di
     done = [r for r in requirements if r.status in DONE]
     return {
         "all": count(requirements),
-        "basis": count([r for r in requirements if r.stage == "Basis"]),
+        "basis": count([r for r in requirements if r.stage == BASE]),
         "links": {
             "done": len(done),
             "done_linked": sum(1 for r in done if r.uid in linked),
@@ -396,9 +406,9 @@ def status_tile(req: dict) -> str:
         if not amount:
             continue
         segments.append(f'<span class="s{index}" style="flex:{amount}"></span>')
-        legend.append(f'<li><i class="s{index}"></i>{esc(status)} <b>{amount}</b></li>')
+        legend.append(f'<li><i class="s{index}"></i>{esc(STATUS_LABEL[status])} <b>{amount}</b></li>')
     summary = ", ".join(
-        f"{basis['by_status'].get(s, 0)} {s}" for s in STATUS_ORDER if basis["by_status"].get(s, 0)
+        f"{basis['by_status'].get(s, 0)} {STATUS_LABEL[s]}" for s in STATUS_ORDER if basis["by_status"].get(s, 0)
     )
     body = (
         f'<div class="value">{num(percent(basis["done"], basis["total"]))} % '

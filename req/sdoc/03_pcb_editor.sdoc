@@ -1,6 +1,6 @@
 [DOCUMENT]
 MID: 7a47b8886bbf4975ac35607b4ac00c18
-TITLE: DiggerRouter: Knöpfe im PCB-Editor
+TITLE: DiggerRouter: Buttons in the PCB Editor
 UID: DR-SYS-PCB
 VERSION: @GIT_VERSION (Git-Branch: @GIT_BRANCH)
 DATE: @GIT_COMMIT_DATETIME
@@ -16,10 +16,15 @@ IMPORT_FROM_FILE: @diggerrouter
 [REQUIREMENT]
 MID: 8da180fd73c546e5973d6dbdeac0ee7f
 UID: PCB-001
-STATUS: Umgesetzt
-AUSBAUSTUFE: Basis
-TITLE: Knopf "Ausgewähltes Netz routen"
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Button "Route selected net"
 STATEMENT: >>>
+The plugin shall offer a button in the toolbar of the PCB editor that routes the selected net.
+<<<
+COMMENT: >>>
+[DE] Knopf "Ausgewähltes Netz routen"
+
 Das Plugin muss in der Werkzeugleiste des PCB-Editors einen Knopf anbieten, der das ausgewählte Netz routet.
 <<<
 RELATIONS:
@@ -29,14 +34,21 @@ RELATIONS:
 [REQUIREMENT]
 MID: 8fee1792b6d04a6bb270315ddd8c1d16
 UID: PCB-002
-STATUS: Abgestimmt
-AUSBAUSTUFE: KiCad 11
-TITLE: Netz aus dem Cross-Probing
+STATUS: Agreed
+MILESTONE: KiCad 11
+TITLE: Net from cross-probing
 STATEMENT: >>>
-Der Knopf aus [LINK: PCB-001] muss das Netz routen, das der Nutzer im Schaltplan ausgewählt hat und das KiCad per Cross-Probing im PCB-Editor ausgewählt oder hervorgehoben hat.
+The button from [LINK: PCB-001] shall route the net that the user selected in the schematic and that KiCad selected or highlighted in the PCB editor through cross-probing.
 <<<
 COMMENT: >>>
-[Claude] Am 07.12.2026 an KiCad 10.0.8 gemessen: Das Cross-Probing wählt bei einem Symbol den Footprint aus, bei einem Netz hebt es die Leiterbahnen nur hervor. Die Auswahl, die ein Plugin über die IPC-API abfragen kann, bleibt dabei unverändert, und das hervorgehobene Netz liefert die IPC-API nicht. Die Anforderung braucht deshalb den Zugriff auf den Schaltplan-Editor ab KiCad 11 und ist am 07.12.2026 von ``Basis`` nach ``KiCad 11`` verschoben. Ein Netz, das der Nutzer im PCB-Editor auswählt, routet der Knopf schon heute.
+[Claude] Measured on KiCad 10.0.8 on 2026-12-07: for a symbol, cross-probing selects the footprint; for a net, it only highlights the tracks. The selection that a plugin can query through the IPC API stays unchanged, and the IPC API does not deliver the highlighted net. The requirement therefore needs access to the schematic editor from KiCad 11 on and was moved from ``Base`` to ``KiCad 11`` on 2026-12-07. A net that the user selects in the PCB editor is already routed by the button today.
+<<<
+COMMENT: >>>
+[DE] Netz aus dem Cross-Probing
+
+Der Knopf aus [LINK: PCB-001] muss das Netz routen, das der Nutzer im Schaltplan ausgewählt hat und das KiCad per Cross-Probing im PCB-Editor ausgewählt oder hervorgehoben hat.
+
+Kommentar: [Claude] Am 07.12.2026 an KiCad 10.0.8 gemessen: Das Cross-Probing wählt bei einem Symbol den Footprint aus, bei einem Netz hebt es die Leiterbahnen nur hervor. Die Auswahl, die ein Plugin über die IPC-API abfragen kann, bleibt dabei unverändert, und das hervorgehobene Netz liefert die IPC-API nicht. Die Anforderung braucht deshalb den Zugriff auf den Schaltplan-Editor ab KiCad 11 und ist am 07.12.2026 von ``Basis`` nach ``KiCad 11`` verschoben. Ein Netz, das der Nutzer im PCB-Editor auswählt, routet der Knopf schon heute.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -45,10 +57,15 @@ RELATIONS:
 [REQUIREMENT]
 MID: fce7595abe0a47a4955d472c0670a2c4
 UID: PCB-004
-STATUS: Umgesetzt
-AUSBAUSTUFE: Basis
-TITLE: Rückfrage ohne ausgewähltes Netz
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Question when no net is selected
 STATEMENT: >>>
+If no net is selected when the button from [LINK: PCB-001] is clicked, the plugin shall ask the user whether it should route all unfinished nets instead.
+<<<
+COMMENT: >>>
+[DE] Rückfrage ohne ausgewähltes Netz
+
 Ist beim Klick auf den Knopf aus [LINK: PCB-001] kein Netz ausgewählt, muss das Plugin den Nutzer fragen, ob es stattdessen alle unfertigen Netze routen soll.
 <<<
 RELATIONS:
@@ -60,10 +77,15 @@ RELATIONS:
 [REQUIREMENT]
 MID: 105d6976d1c140bba208ae84874094ea
 UID: PCB-003
-STATUS: Umgesetzt
-AUSBAUSTUFE: Basis
-TITLE: Knopf "Signalliste"
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Button "Signal list"
 STATEMENT: >>>
+The plugin shall offer a button in the toolbar of the PCB editor, directly below the button from [LINK: PCB-001], that opens the signal list window.
+<<<
+COMMENT: >>>
+[DE] Knopf "Signalliste"
+
 Das Plugin muss in der Werkzeugleiste des PCB-Editors direkt unter dem Knopf aus [LINK: PCB-001] einen Knopf anbieten, der das Signallisten-Fenster öffnet.
 <<<
 RELATIONS:
@@ -73,17 +95,26 @@ RELATIONS:
 [REQUIREMENT]
 MID: 97c4cc54849a46b5990e7d45e4f2dce6
 UID: PCB-005
-STATUS: Abgestimmt
-AUSBAUSTUFE: KiCad 11
-TITLE: Netz aus dem Schaltplan im PCB-Editor auswählen
+STATUS: Agreed
+MILESTONE: KiCad 11
+TITLE: Select a net from the schematic in the PCB editor
 STATEMENT: >>>
-Wählt der Nutzer im Schaltplan ein Netz aus, muss das Plugin die Leiterbahnen und Pads dieses Netzes im PCB-Editor auswählen, solange das Signallisten-Fenster offen ist. Das Hervorheben durch das Cross-Probing von KiCad genügt dafür nicht.
+When the user selects a net in the schematic, the plugin shall select the tracks and pads of this net in the PCB editor as long as the signal list window is open. Highlighting by the cross-probing of KiCad is not sufficient for this.
 <<<
 RATIONALE: >>>
-KiCad 9 und 10 heben ein Netz aus dem Schaltplan im PCB-Editor nur hervor, wenn das Cross-Probing eingeschaltet ist. Eine Auswahl entsteht dabei nicht, und ein Plugin kann das hervorgehobene Netz nicht abfragen, siehe [LINK: PCB-002]. Erst mit dem Zugriff auf den Schaltplan-Editor ab KiCad 11 kann das Plugin die Auswahl im Schaltplan lesen und im PCB-Editor setzen.
+KiCad 9 and 10 only highlight a net from the schematic in the PCB editor when cross-probing is switched on. No selection is created, and a plugin cannot query the highlighted net, see [LINK: PCB-002]. Only with access to the schematic editor from KiCad 11 on can the plugin read the selection in the schematic and set it in the PCB editor.
 <<<
 COMMENT: >>>
-[Claude] Das Plugin läuft nur, solange eines seiner Fenster offen ist. Deshalb ist die Anforderung an das offene Signallisten-Fenster gebunden.
+[Claude] The plugin only runs as long as one of its windows is open. The requirement is therefore tied to the open signal list window.
+<<<
+COMMENT: >>>
+[DE] Netz aus dem Schaltplan im PCB-Editor auswählen
+
+Wählt der Nutzer im Schaltplan ein Netz aus, muss das Plugin die Leiterbahnen und Pads dieses Netzes im PCB-Editor auswählen, solange das Signallisten-Fenster offen ist. Das Hervorheben durch das Cross-Probing von KiCad genügt dafür nicht.
+
+Begründung: KiCad 9 und 10 heben ein Netz aus dem Schaltplan im PCB-Editor nur hervor, wenn das Cross-Probing eingeschaltet ist. Eine Auswahl entsteht dabei nicht, und ein Plugin kann das hervorgehobene Netz nicht abfragen, siehe [LINK: PCB-002]. Erst mit dem Zugriff auf den Schaltplan-Editor ab KiCad 11 kann das Plugin die Auswahl im Schaltplan lesen und im PCB-Editor setzen.
+
+Kommentar: [Claude] Das Plugin läuft nur, solange eines seiner Fenster offen ist. Deshalb ist die Anforderung an das offene Signallisten-Fenster gebunden.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -92,17 +123,26 @@ RELATIONS:
 [REQUIREMENT]
 MID: 9f639e3800644b39b29ad2860aa8b2b4
 UID: PCB-007
-STATUS: Vorschlag
-AUSBAUSTUFE: Basis
-TITLE: Knopf "DiggerRouter"
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Button "DiggerRouter"
 STATEMENT: >>>
-Das Plugin muss im PCB-Editor einen Knopf "DiggerRouter" anbieten, der die Versionen von Plugin, KiCad, Python, wxPython und Routing-Kern, die Plattform und die Zahl der Netze der offenen Platine je Routing-Stand zeigt. Haben Plugin und Routing-Kern verschiedene Versionen, muss die Ausgabe davor warnen.
+The plugin shall offer a button "DiggerRouter" in the PCB editor that shows the versions of plugin, KiCad, Python, wxPython and routing core, the platform and the number of nets of the open board per routing state. If plugin and routing core have different versions, the output shall warn about it.
 <<<
 RATIONALE: >>>
-Mit dem Knopf lässt sich prüfen, ob die Installation über den Plugin-Manager vollständig ist.
+The button makes it possible to check whether the installation through the plugin manager is complete.
 <<<
 COMMENT: >>>
-[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Knopf "DiggerRouter"
+
+Das Plugin muss im PCB-Editor einen Knopf "DiggerRouter" anbieten, der die Versionen von Plugin, KiCad, Python, wxPython und Routing-Kern, die Plattform und die Zahl der Netze der offenen Platine je Routing-Stand zeigt. Haben Plugin und Routing-Kern verschiedene Versionen, muss die Ausgabe davor warnen.
+
+Begründung: Mit dem Knopf lässt sich prüfen, ob die Installation über den Plugin-Manager vollständig ist.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
 <<<
 RELATIONS:
 - TYPE: Parent

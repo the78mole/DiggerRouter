@@ -1,0 +1,784 @@
+[DOCUMENT]
+MID: fd445a7d90ae4cdf9a386ab44784674f
+TITLE: DiggerRouter: Signal List Window
+UID: DR-SYS-SIG
+VERSION: @GIT_VERSION (Git-Branch: @GIT_BRANCH)
+DATE: @GIT_COMMIT_DATETIME
+PREFIX: SIG-
+OPTIONS:
+  ENABLE_MID: True
+  VIEW_STYLE: Table
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: @diggerrouter
+
+[[SECTION]]
+MID: ccf7cb396f774d49a9ca11b58ae272b5
+TITLE: Behaviour of the window
+
+[TEXT]
+MID: 18e1f45fecde4feaa725dce80d6f25ec
+STATEMENT: >>>
+The window behaves like the DRC window of KiCad.
+<<<
+COMMENT: >>>
+[DE] Das Fenster verhält sich wie das DRC-Fenster von KiCad.
+<<<
+
+[REQUIREMENT]
+MID: 10b36cb18dbf4f16966614600d40e5c1
+UID: SIG-001
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Non-modal window
+STATEMENT: >>>
+The signal list window shall be non-modal. The PCB editor shall stay usable as long as the window is open.
+<<<
+COMMENT: >>>
+[DE] Nicht-modales Fenster
+
+Das Signallisten-Fenster muss nicht-modal sein. Der PCB-Editor muss bedienbar bleiben, solange das Fenster offen ist.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-008
+
+[REQUIREMENT]
+MID: b296a30855b84beeae1c8d9e3ed1a424
+UID: SIG-002
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Window stays open
+STATEMENT: >>>
+The signal list window shall stay open until the user closes it. It shall not close by itself after "route" or "rip up".
+<<<
+COMMENT: >>>
+[DE] Fenster bleibt offen
+
+Das Signallisten-Fenster muss offen bleiben, bis der Nutzer es schließt. Es darf sich nach "routen" oder "auflösen" nicht von selbst schließen.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-008
+
+[REQUIREMENT]
+MID: c4928af8f7774094ab08ed4a4d0afe7e
+UID: SIG-003
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Freely movable
+STATEMENT: >>>
+The user shall be able to move the signal list window freely, also to another screen.
+<<<
+COMMENT: >>>
+[DE] Frei verschiebbar
+
+Der Nutzer muss das Signallisten-Fenster frei verschieben können, auch auf einen anderen Bildschirm.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-008
+
+[REQUIREMENT]
+MID: a03ac20179fa44fbac106aadeeb9c3e5
+UID: SIG-004
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Continuous update
+STATEMENT: >>>
+The signal list window shall show changes to the board without any action by the user. This applies to changes made by the plugin and to changes that the user makes in the PCB editor.
+<<<
+COMMENT: >>>
+[DE] Laufende Aktualisierung
+
+Das Signallisten-Fenster muss Änderungen an der Platine ohne Zutun des Nutzers anzeigen. Das gilt für Änderungen durch das Plugin und für Änderungen, die der Nutzer im PCB-Editor vornimmt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+- TYPE: Parent
+  VALUE: UR-008
+
+[REQUIREMENT]
+MID: a8c3cedb523843ffb4d463939c8136f1
+UID: SIG-005
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Update during manual routing
+STATEMENT: >>>
+While the user lays a track by hand, the signal list window shall update the row of the net as soon as the user fixes an intermediate step of the track with the mouse button.
+<<<
+COMMENT: >>>
+[Claude] Derived from [LINK: UR-013]. Measured on KiCad 10.0.8 on 2026-12-07: as long as the interactive router runs, KiCad rejects every call of the IPC API ("KiCad is busy"), and the track only appears after the tool has ended. After that the window shows it according to [LINK: SIG-004]. The requirement was therefore moved from ``Base`` to ``Later`` on 2026-12-07. Whether KiCad 11 changes this is open.
+<<<
+COMMENT: >>>
+[DE] Aktualisierung beim manuellen Routen
+
+Während der Nutzer eine Leiterbahn von Hand verlegt, muss das Signallisten-Fenster die Zeile des Netzes aktualisieren, sobald der Nutzer einen Zwischenschritt der Leiterbahn mit der Maustaste festlegt.
+
+Kommentar: [Claude] Aus [LINK: UR-013] abgeleitet. Am 07.12.2026 an KiCad 10.0.8 gemessen: Solange der interaktive Router läuft, lehnt KiCad jeden Aufruf der IPC-API ab ("KiCad is busy"), und die Leiterbahn erscheint erst nach dem Ende des Werkzeugs. Danach zeigt das Fenster sie nach [LINK: SIG-004]. Die Anforderung ist deshalb am 07.12.2026 von ``Basis`` nach ``Später`` verschoben. Ob KiCad 11 das ändert, ist offen.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-013
+
+[REQUIREMENT]
+MID: c55bf87b6b5d4a7ab89cc4370a075a60
+UID: SIG-006
+STATUS: Verified
+MILESTONE: Base
+TITLE: Usability during routing
+STATEMENT: >>>
+The signal list window shall stay usable during a running routing and show which net the plugin is currently routing.
+<<<
+COMMENT: >>>
+[DE] Bedienbarkeit während des Routings
+
+Das Signallisten-Fenster muss während eines laufenden Routings bedienbar bleiben und zeigen, welches Netz das Plugin gerade routet.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-008
+
+[REQUIREMENT]
+MID: 762a024037a1448297085d1a523c7ea4
+UID: SIG-007
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Only one window per KiCad
+STATEMENT: >>>
+If the signal list window is already open, another click on the button from [LINK: PCB-003] shall bring this window to the front instead of opening a second one.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Nur ein Fenster je KiCad
+
+Ist das Signallisten-Fenster schon offen, muss ein weiterer Klick auf den Knopf aus [LINK: PCB-003] dieses Fenster nach vorn holen, statt ein zweites zu öffnen.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[REQUIREMENT]
+MID: 5e7bba73beff4615b94ed1bb4ce63b1a
+UID: SIG-008
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Window remembers size and position
+STATEMENT: >>>
+The signal list window shall remember its size, its position and the choice "Keep on top" and restore them the next time it is opened. If the stored values are missing or unreadable, the defaults shall apply.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Fenster merkt sich Größe und Position
+
+Das Signallisten-Fenster muss sich Größe, Position und die Wahl "Im Vordergrund halten" merken und beim nächsten Öffnen wiederherstellen. Fehlen die gespeicherten Werte oder sind sie nicht lesbar, müssen die Vorgaben gelten.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 897400b9d64348b791e74fbf681c0d72
+TITLE: Content of the list
+
+[REQUIREMENT]
+MID: 8af4eb4ebbf14a5c8b851074410376b5
+UID: SIG-010
+STATUS: Verified
+MILESTONE: Base
+TITLE: One row per net
+STATEMENT: >>>
+The signal list window shall show every net of the board that has at least one endpoint according to [LINK: RTE-010] in a row of its own.
+<<<
+COMMENT: >>>
+[DE] Eine Zeile je Netz
+
+Das Signallisten-Fenster muss jedes Netz der Platine, das mindestens einen Endpunkt nach [LINK: RTE-010] hat, in einer eigenen Zeile zeigen.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[REQUIREMENT]
+MID: 27daa363e2164e2481807f8e80d17be3
+UID: SIG-011
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Nets with only one endpoint
+STATEMENT: >>>
+The signal list window shall show a net with only one endpoint greyed out.
+<<<
+RATIONALE: >>>
+Such a net cannot be routed. It stays visible because it can point to an error in the schematic.
+<<<
+COMMENT: >>>
+[DE] Netze mit nur einem Endpunkt
+
+Das Signallisten-Fenster muss ein Netz mit nur einem Endpunkt ausgegraut zeigen.
+
+Begründung: Ein solches Netz lässt sich nicht routen. Es bleibt sichtbar, weil es auf einen Fehler im Schaltplan hinweisen kann.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[REQUIREMENT]
+MID: 2f1a3443c94b46f7b82fadd4274e04ca
+UID: SIG-012
+STATUS: Verified
+MILESTONE: Base
+TITLE: Checkbox
+STATEMENT: >>>
+Each row shall contain a checkbox with which the user marks the net.
+<<<
+COMMENT: >>>
+[DE] Häkchen
+
+Jede Zeile muss ein Häkchen enthalten, mit dem der Nutzer das Netz markiert.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-002
+
+[REQUIREMENT]
+MID: 108880a8a7e446efb492b1ffff16f31c
+UID: SIG-013
+STATUS: Verified
+MILESTONE: Base
+TITLE: Name
+STATEMENT: >>>
+Each row shall show the name of the net.
+<<<
+COMMENT: >>>
+[DE] Name
+
+Jede Zeile muss den Namen des Netzes zeigen.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[REQUIREMENT]
+MID: 416501fb50504e66a96b0b6417075a82
+UID: SIG-014
+STATUS: Verified
+MILESTONE: Base
+TITLE: Connected endpoints
+STATEMENT: >>>
+Each row shall show the number of connected endpoints in the form ``x/y``.
+
+``y`` is the number of endpoints of the net according to [LINK: RTE-010]. A net from one
+output to one input has 2 endpoints. A net from one output to two
+inputs has 3 endpoints.
+
+``x`` is determined according to [LINK: RTE-012].
+<<<
+COMMENT: >>>
+[DE] Verbundene Endpunkte
+
+Jede Zeile muss die Zahl der verbundenen Endpunkte in der Form ``x/y`` zeigen.
+
+``y`` ist die Zahl der Endpunkte des Netzes nach [LINK: RTE-010]. Ein Netz von einem
+Ausgang zu einem Eingang hat 2 Endpunkte. Ein Netz von einem Ausgang zu zwei
+Eingängen hat 3 Endpunkte.
+
+``x`` ist nach [LINK: RTE-012] bestimmt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[REQUIREMENT]
+MID: e1f8c00d88f64e6aa61f550fb6dbc4b3
+UID: SIG-015
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Progress bar
+STATEMENT: >>>
+Each row shall show a small progress bar that grows from left to right and fills the share ``x`` of ``y`` from [LINK: SIG-014].
+<<<
+COMMENT: >>>
+[DE] Fortschrittsbalken
+
+Jede Zeile muss einen kleinen Fortschrittsbalken zeigen, der von links nach rechts wächst und den Anteil ``x`` von ``y`` aus [LINK: SIG-014] füllt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[REQUIREMENT]
+MID: ed8a3056917d4394b3c1b4487c2b4013
+UID: SIG-016
+STATUS: Verified
+MILESTONE: Base
+TITLE: Label of the progress bar
+STATEMENT: >>>
+The progress bar shall be labelled with ``x/y`` and not with a percentage.
+<<<
+COMMENT: >>>
+[DE] Beschriftung des Fortschrittsbalkens
+
+Der Fortschrittsbalken muss mit ``x/y`` beschriftet sein und nicht mit einem Prozentwert.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[REQUIREMENT]
+MID: 8a514f75e47c4fab8d04824e69dbf48c
+UID: SIG-017
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Colours from KiCad
+STATEMENT: >>>
+The progress bar shall use the colours of the colour theme that is set in KiCad.
+<<<
+COMMENT: >>>
+[DE] Farben aus KiCad
+
+Der Fortschrittsbalken muss die Farben des Farbschemas verwenden, das in KiCad eingestellt ist.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[REQUIREMENT]
+MID: 11600b23bfa54b1f8f87b454d25fc6af
+UID: SIG-018
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Highlighting by routing state
+STATEMENT: >>>
+The signal list window shall highlight unrouted, partly routed and completely routed nets so that the user can tell the three states apart.
+<<<
+COMMENT: >>>
+[DE] Hervorhebung nach Routing-Stand
+
+Das Signallisten-Fenster muss ungeroutete, teilweise geroutete und vollständig geroutete Netze so hervorheben, dass der Nutzer die drei Zustände unterscheiden kann.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[REQUIREMENT]
+MID: ab4121b2628b4ecfa16d642a368c8271
+UID: SIG-019
+STATUS: Verified
+MILESTONE: Base
+TITLE: Minimal length
+STATEMENT: >>>
+Each row shall show the minimal length of the net. The minimal length is the length of the minimum spanning tree over the straight-line distances between the endpoints of the net.
+<<<
+COMMENT: >>>
+[DE] Minimale Länge
+
+Jede Zeile muss die minimale Länge des Netzes zeigen. Die minimale Länge ist die Länge des minimalen Spannbaums über die Luftlinien zwischen den Endpunkten des Netzes.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-007
+
+[REQUIREMENT]
+MID: e0ce5fab5f0a4d3a9d9b07cfb0d61ff0
+UID: SIG-020
+STATUS: Verified
+MILESTONE: Base
+TITLE: Routed length
+STATEMENT: >>>
+Each row shall show the routed length of the net. The routed length is the sum of the lengths of all tracks of the net. For an unrouted net it is 0.
+<<<
+COMMENT: >>>
+[DE] Geroutete Länge
+
+Jede Zeile muss die geroutete Länge des Netzes zeigen. Die geroutete Länge ist die Summe der Längen aller Leiterbahnen des Netzes. Für ein ungeroutetes Netz ist sie 0.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-007
+
+[REQUIREMENT]
+MID: ba8723687dfe48508a4cdba72087d8b9
+UID: SIG-021
+STATUS: Verified
+MILESTONE: Base
+TITLE: Button "route" per row
+STATEMENT: >>>
+Each row shall contain a button "route" that routes the net according to [LINK: RTE-001]. The button routes an unrouted net from scratch and completes a partly routed net.
+<<<
+COMMENT: >>>
+[DE] Knopf "routen" je Zeile
+
+Jede Zeile muss einen Knopf "routen" enthalten, der das Netz nach [LINK: RTE-001] routet. Der Knopf routet ein ungeroutetes Netz neu und ein teilweise geroutetes Netz fertig.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-002
+
+[REQUIREMENT]
+MID: e1d7b83a170243dba96e3b1572fa66f4
+UID: SIG-022
+STATUS: Verified
+MILESTONE: Base
+TITLE: Button "rip up" per row
+STATEMENT: >>>
+Each row shall contain a button "rip up" that removes the routing of the net according to [LINK: RTE-003].
+<<<
+COMMENT: >>>
+[DE] Knopf "auflösen" je Zeile
+
+Jede Zeile muss einen Knopf "auflösen" enthalten, der das Routing des Netzes nach [LINK: RTE-003] entfernt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-005
+
+[REQUIREMENT]
+MID: a1a2848042604e1da499d472533f5b2b
+UID: SIG-023
+STATUS: Verified
+MILESTONE: Base
+TITLE: Tooltip with the components of the net
+STATEMENT: >>>
+The signal list window shall show a tooltip with the list of the components that are connected to the net as long as the mouse pointer is over the name of the net according to [LINK: SIG-013].
+<<<
+COMMENT: >>>
+[DE] Tooltip mit den Bauteilen des Netzes
+
+Das Signallisten-Fenster muss einen Tooltip mit der Liste der Bauteile zeigen, die mit dem Netz verbunden sind, solange der Mauszeiger über dem Namen des Netzes nach [LINK: SIG-013] steht.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-021
+
+[REQUIREMENT]
+MID: 1ad87dab9ea54f819d3c96c9dea8758a
+UID: SIG-024
+STATUS: Verified
+MILESTONE: Base
+TITLE: Tooltip only over the name
+STATEMENT: >>>
+The tooltip according to [LINK: SIG-023] shall only appear over the name of the net and not over the other columns of the row.
+<<<
+COMMENT: >>>
+[DE] Tooltip nur über dem Namen
+
+Der Tooltip nach [LINK: SIG-023] darf nur über dem Namen des Netzes erscheinen und nicht über den anderen Spalten der Zeile.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-021
+
+[REQUIREMENT]
+MID: a0cbd28c6f454a489039663e9f1c3c3d
+UID: SIG-025
+STATUS: Verified
+MILESTONE: Base
+TITLE: Content of the tooltip
+STATEMENT: >>>
+The tooltip according to [LINK: SIG-023] shall show each component with its reference designator and the numbers of its pads that are endpoints of the net according to [LINK: RTE-010], for example ``U1 (3, 7)``. Each component appears only once in the list. The list is sorted by reference designator, numbers in it by their value (``R2`` before ``R10``).
+<<<
+RATIONALE: >>>
+The pad numbers show where the net is attached to the component.
+<<<
+COMMENT: >>>
+[Claude] The plugin reads the components from the board. The list therefore matches the schematic as soon as the board has been updated from the schematic. Pads with no-connect do not appear, as in [LINK: RTE-010].
+<<<
+COMMENT: >>>
+[DE] Inhalt des Tooltips
+
+Der Tooltip nach [LINK: SIG-023] muss jedes Bauteil mit seinem Referenzbezeichner und den Nummern seiner Pads zeigen, die Endpunkte des Netzes nach [LINK: RTE-010] sind, zum Beispiel ``U1 (3, 7)``. Jedes Bauteil steht nur einmal in der Liste. Die Liste ist nach dem Referenzbezeichner sortiert, Zahlen darin nach ihrem Wert (``R2`` vor ``R10``).
+
+Begründung: Die Pad-Nummern zeigen, wo das Netz am Bauteil anliegt.
+
+Kommentar: [Claude] Das Plugin liest die Bauteile von der Platine. Die Liste stimmt deshalb mit dem Schaltplan überein, sobald die Platine aus dem Schaltplan aktualisiert ist. Pads mit No-Connect erscheinen wie in [LINK: RTE-010] nicht.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-021
+
+[REQUIREMENT]
+MID: da26229a70d84b5982e224155dbffdd5
+UID: SIG-026
+STATUS: Verified
+MILESTONE: Base
+TITLE: Tooltip for many components
+STATEMENT: >>>
+If a net has more than 20 components, the tooltip according to [LINK: SIG-023] shall show the first 20 and name the number of the remaining ones below, for example ``… and 57 more``.
+<<<
+RATIONALE: >>>
+Supply nets such as GND often have more components than fit on the screen.
+<<<
+COMMENT: >>>
+[DE] Tooltip bei vielen Bauteilen
+
+Hat ein Netz mehr als 20 Bauteile, muss der Tooltip nach [LINK: SIG-023] die ersten 20 zeigen und darunter die Zahl der übrigen nennen, zum Beispiel ``… und 57 weitere``.
+
+Begründung: Versorgungsnetze wie GND haben oft mehr Bauteile, als auf den Bildschirm passen.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-021
+
+[REQUIREMENT]
+MID: ff1c7c503eb5451db732c842a6b99d12
+UID: SIG-027
+STATUS: Verified
+MILESTONE: Base
+TITLE: Tooltip follows the board
+STATEMENT: >>>
+The tooltips according to [LINK: SIG-023] and [LINK: SIG-028] shall show the state of the board that the row also shows according to [LINK: SIG-004].
+<<<
+COMMENT: >>>
+[DE] Tooltip folgt der Platine
+
+Die Tooltips nach [LINK: SIG-023] und [LINK: SIG-028] müssen den Stand der Platine zeigen, den auch die Zeile nach [LINK: SIG-004] zeigt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-021
+- TYPE: Parent
+  VALUE: UR-022
+
+[REQUIREMENT]
+MID: bd3ee80b557d46acb2b2d11a48780bca
+UID: SIG-028
+STATUS: Verified
+MILESTONE: Base
+TITLE: Tooltip with the layers of the net
+STATEMENT: >>>
+The signal list window shall show a tooltip with the layers on which tracks of the net lie as long as the mouse pointer is over the value of the routed length according to [LINK: SIG-020].
+<<<
+COMMENT: >>>
+[DE] Tooltip mit den Lagen des Netzes
+
+Das Signallisten-Fenster muss einen Tooltip mit den Lagen zeigen, auf denen Leiterbahnen des Netzes liegen, solange der Mauszeiger über dem Wert der gerouteten Länge nach [LINK: SIG-020] steht.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-022
+
+[REQUIREMENT]
+MID: 8451547fde8e4c75aca49ce221546eec
+UID: SIG-029
+STATUS: Verified
+MILESTONE: Base
+TITLE: Content of the tooltip with the layers
+STATEMENT: >>>
+The tooltip according to [LINK: SIG-028] shall show each layer with the name it has in KiCad, followed by the length of the tracks of the net on this layer, for example ``F.Cu: 12.4 mm``. The layers appear in the order of the layer stackup from top to bottom. The lengths add up to the routed length according to [LINK: SIG-020].
+
+No tooltip shall appear for a net without tracks.
+<<<
+RATIONALE: >>>
+The length per layer breaks down the number in the column. Vias and copper zones of the net do not count as a layer.
+<<<
+COMMENT: >>>
+[DE] Inhalt des Tooltips mit den Lagen
+
+Der Tooltip nach [LINK: SIG-028] muss jede Lage mit dem Namen zeigen, den sie in KiCad trägt, und dahinter die Länge der Leiterbahnen des Netzes auf dieser Lage, zum Beispiel ``F.Cu: 12,4 mm``. Die Lagen stehen in der Reihenfolge des Lagenaufbaus von oben nach unten. Die Längen ergeben zusammen die geroutete Länge nach [LINK: SIG-020].
+
+Für ein Netz ohne Leiterbahnen darf kein Tooltip erscheinen.
+
+Begründung: Die Länge je Lage schlüsselt die Zahl der Spalte auf. Vias und Kupferflächen des Netzes zählen nicht als Lage.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-022
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 8a0b6ba4d865459d934e9433ba32f92f
+TITLE: Sorting, searching and marking
+
+[REQUIREMENT]
+MID: d01303ef46e14a6ea699352d77a5632a
+UID: SIG-030
+STATUS: Verified
+MILESTONE: Base
+TITLE: Sort by name
+STATEMENT: >>>
+The user shall be able to sort the list by the name of the nets.
+<<<
+COMMENT: >>>
+[DE] Sortieren nach Name
+
+Der Nutzer muss die Liste nach dem Namen der Netze sortieren können.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[REQUIREMENT]
+MID: d3c5915f052d49ab8a2add2db30dada2
+UID: SIG-031
+STATUS: Verified
+MILESTONE: Base
+TITLE: Sort by completeness
+STATEMENT: >>>
+The user shall be able to sort the list by the completeness of the routing.
+<<<
+COMMENT: >>>
+[DE] Sortieren nach Vollständigkeit
+
+Der Nutzer muss die Liste nach der Vollständigkeit des Routings sortieren können.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[REQUIREMENT]
+MID: 2ca680bdd90e4239b3442e77aac523cc
+UID: SIG-032
+STATUS: Verified
+MILESTONE: Base
+TITLE: Search field
+STATEMENT: >>>
+The signal list window shall contain a search field that restricts the list to the nets whose name contains the entered text.
+<<<
+COMMENT: >>>
+[DE] Suchfeld
+
+Das Signallisten-Fenster muss ein Suchfeld enthalten, das die Liste auf die Netze einschränkt, deren Name den eingegebenen Text enthält.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-006
+
+[REQUIREMENT]
+MID: 1eef028ea07c444bad65bbb315cbb075
+UID: SIG-033
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Button "select all"
+STATEMENT: >>>
+The signal list window shall contain a button that marks all nets.
+<<<
+COMMENT: >>>
+[DE] Knopf "alle auswählen"
+
+Das Signallisten-Fenster muss einen Knopf enthalten, der alle Netze markiert.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-002
+
+[REQUIREMENT]
+MID: 8c33d4b2c4534b779dfe4f92cdd3f759
+UID: SIG-034
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Button "select none"
+STATEMENT: >>>
+The signal list window shall contain a button that clears the mark of all nets.
+<<<
+COMMENT: >>>
+[DE] Knopf "keine auswählen"
+
+Das Signallisten-Fenster muss einen Knopf enthalten, der die Markierung aller Netze aufhebt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-002
+
+[REQUIREMENT]
+MID: 98a056fd43f347b7942ce7d00f5b3429
+UID: SIG-035
+STATUS: Verified
+MILESTONE: Base
+TITLE: Route marked nets
+STATEMENT: >>>
+The signal list window shall contain a button "route" that routes all marked nets according to [LINK: RTE-001].
+<<<
+COMMENT: >>>
+[DE] Markierte Netze routen
+
+Das Signallisten-Fenster muss einen Knopf "routen" enthalten, der alle markierten Netze nach [LINK: RTE-001] routet.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-002
+
+[REQUIREMENT]
+MID: d5af836c3fc6461d826bcc532bdacabf
+UID: SIG-036
+STATUS: Verified
+MILESTONE: Base
+TITLE: Rip up marked nets
+STATEMENT: >>>
+The signal list window shall contain a button "rip up" that removes the routing of all marked nets according to [LINK: RTE-003].
+<<<
+COMMENT: >>>
+[DE] Markierte Netze auflösen
+
+Das Signallisten-Fenster muss einen Knopf "auflösen" enthalten, der das Routing aller markierten Netze nach [LINK: RTE-003] entfernt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-002
+- TYPE: Parent
+  VALUE: UR-005
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 36717e35cf414e6eaa46bd693d11af91
+TITLE: Connection to the schematic
+
+[TEXT]
+MID: 256dd0ee0fb44cf6b07a26dda41a171a
+STATEMENT: >>>
+The IPC API of KiCad 9 and 10 only reaches the PCB editor. A plugin can reach the schematic editor only from KiCad 11 on. The requirements of this section therefore carry the milestone ``KiCad 11``.
+<<<
+COMMENT: >>>
+[DE] Die IPC-API von KiCad 9 und 10 erreicht nur den PCB-Editor. Den Schaltplan-Editor erreicht ein Plugin erst ab KiCad 11. Die Anforderungen dieses Abschnitts tragen deshalb die Ausbaustufe ``KiCad 11``.
+<<<
+
+[REQUIREMENT]
+MID: caf98620a0424f338cd478d76816f16e
+UID: SIG-040
+STATUS: Agreed
+MILESTONE: KiCad 11
+TITLE: Context menu "Show in schematic"
+STATEMENT: >>>
+The context menu of a row shall contain an entry that brings the schematic editor to the front and selects the net of the row there.
+<<<
+COMMENT: >>>
+[DE] Kontextmenü "Im Schaltplan zeigen"
+
+Das Kontextmenü einer Zeile muss einen Eintrag enthalten, der den Schaltplan-Editor in den Vordergrund holt und dort das Netz der Zeile auswählt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-023
+
+[REQUIREMENT]
+MID: 7fffea1c7c0a46ac8253c502dfda3e2b
+UID: SIG-041
+STATUS: Agreed
+MILESTONE: KiCad 11
+TITLE: Mark a net from the schematic in the list
+STATEMENT: >>>
+When the user selects a net in the schematic, the signal list window shall mark the row of this net, provided the window is open.
+<<<
+COMMENT: >>>
+[DE] Netz aus dem Schaltplan in der Liste markieren
+
+Wählt der Nutzer im Schaltplan ein Netz aus, muss das Signallisten-Fenster die Zeile dieses Netzes markieren, sofern das Fenster offen ist.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-023
+
+[[/SECTION]]

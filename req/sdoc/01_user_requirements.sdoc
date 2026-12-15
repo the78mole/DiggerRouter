@@ -1,0 +1,635 @@
+[DOCUMENT]
+MID: 2062caf2a44448feb4bb0654041e9ecd
+TITLE: DiggerRouter: User Requirements
+UID: DR-NUTZER
+VERSION: @GIT_VERSION (Git-Branch: @GIT_BRANCH)
+DATE: @GIT_COMMIT_DATETIME
+PREFIX: UR-
+OPTIONS:
+  ENABLE_MID: True
+  VIEW_STYLE: Table
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: @diggerrouter
+
+[[SECTION]]
+MID: d688c45c1e1d4ee0bfdace0e6337d4b6
+TITLE: Introduction
+
+[TEXT]
+MID: 3e35a967f2434032a3ef2f9b9fd5f07c
+STATEMENT: >>>
+DiggerRouter is a plugin for KiCad. It routes tracks directly in the PCB
+editor: for the signal selected in the schematic, for a selection of signals
+or for all signals.
+
+This document describes what the user wants to achieve with the plugin. The
+system requirements derive the behaviour of the plugin from it. There is one
+document per topic:
+
+- [LINK: DR-SYS-ARCH]
+- [LINK: DR-SYS-PCB]
+- [LINK: DR-SYS-SIG]
+- [LINK: DR-SYS-RTE]
+- [LINK: DR-SYS-RK]
+- [LINK: DR-SYS-BER]
+- [LINK: DR-SYS-VOR]
+
+Each system requirement refers to the user requirement it follows from.
+
+The terms "signal" and "net" mean the same in all documents: a net of the
+board in KiCad.
+
+English is the primary language of the requirements. The German original of
+each requirement is kept in a comment that starts with ``[DE]``.
+
+The field STATUS shows the state of a requirement:
+
+- ``Proposed``: not confirmed yet, for example added or derived by Claude.
+- ``Agreed``: clarified with the user.
+- ``Implemented``: the code fulfils the whole statement.
+- ``Verified``: proven by an automated test in the repository.
+
+The field MILESTONE shows when a requirement is due:
+
+- ``Base``: part of the first scope.
+- ``Later``: deliberately comes after the first scope.
+- ``KiCad 11``: needs an interface that KiCad only offers from version 11 on, for example access to the schematic editor.
+<<<
+COMMENT: >>>
+[DE] DiggerRouter ist ein Plugin für KiCad. Es routet Leiterbahnen direkt im
+PCB-Editor: für das im Schaltplan ausgewählte Signal, für eine Auswahl von
+Signalen oder für alle Signale.
+
+Dieses Dokument beschreibt, was der Nutzer mit dem Plugin erreichen will. Die
+Systemanforderungen leiten daraus das Verhalten des Plugins ab. Sie stehen in
+einem Dokument je Themengebiet:
+
+- [LINK: DR-SYS-ARCH]
+- [LINK: DR-SYS-PCB]
+- [LINK: DR-SYS-SIG]
+- [LINK: DR-SYS-RTE]
+- [LINK: DR-SYS-RK]
+- [LINK: DR-SYS-BER]
+- [LINK: DR-SYS-VOR]
+
+Jede Systemanforderung verweist auf die Nutzeranforderung, aus der sie folgt.
+
+Die Begriffe "Signal" und "Netz" bezeichnen in allen Dokumenten dasselbe: ein
+Netz der Platine in KiCad.
+
+Das Feld STATUS zeigt den Stand einer Anforderung:
+
+- ``Vorschlag``: noch nicht bestätigt, zum Beispiel von Claude ergänzt oder abgeleitet.
+- ``Abgestimmt``: mit dem Nutzer geklärt.
+- ``Umgesetzt``: Der Code erfüllt die ganze Aussage.
+- ``Verifiziert``: durch einen automatischen Test im Repository nachgewiesen.
+
+Das Feld AUSBAUSTUFE zeigt, wann eine Anforderung an die Reihe kommt:
+
+- ``Basis``: gehört zum ersten Umfang.
+- ``Später``: kommt bewusst nach dem ersten Umfang.
+- ``KiCad 11``: braucht eine Schnittstelle, die KiCad erst ab Version 11 anbietet, zum Beispiel den Zugriff auf den Schaltplan-Editor.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 244960822ab04e739256ad1feee6a6a6
+TITLE: Routing in KiCad
+
+[REQUIREMENT]
+MID: bbd0946542454d8694f5b725f39d022a
+UID: UR-001
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Routing without changing tools
+STATEMENT: >>>
+The user shall be able to route nets without leaving KiCad and without exporting or importing the board.
+<<<
+RATIONALE: >>>
+External autorouters need an export and an import of the board. This detour costs time and separates routing from the rest of the design.
+<<<
+COMMENT: >>>
+[DE] Routing ohne Werkzeugwechsel
+
+Der Nutzer muss Netze routen können, ohne KiCad zu verlassen und ohne die Platine zu exportieren oder zu importieren.
+
+Begründung: Externe Autorouter brauchen einen Export und einen Import der Platine. Dieser Umweg kostet Zeit und trennt das Routing vom restlichen Entwurf.
+<<<
+
+[REQUIREMENT]
+MID: e01ad2fdd2c54eca8bd040b3c24950ec
+UID: UR-002
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Choose the scope of routing
+STATEMENT: >>>
+The user shall be able to choose whether the plugin routes a single net, a selection of nets or all nets.
+<<<
+COMMENT: >>>
+[DE] Umfang des Routings wählen
+
+Der Nutzer muss wählen können, ob das Plugin ein einzelnes Netz, eine Auswahl von Netzen oder alle Netze routet.
+<<<
+
+[REQUIREMENT]
+MID: 1cd690fbe730468ca043792274bc8960
+UID: UR-003
+STATUS: Agreed
+MILESTONE: KiCad 11
+TITLE: Route a net from the schematic
+STATEMENT: >>>
+The user shall be able to select a net in the schematic and then route it with one click in the PCB editor.
+<<<
+RATIONALE: >>>
+The user thinks in signals of the schematic. They should not have to look for the net a second time in the PCB editor.
+<<<
+COMMENT: >>>
+[Claude] Moved from ``Base`` to ``KiCad 11`` on 2026-12-07, because KiCad 9 and 10 do not tell a plugin which net is selected in the schematic, see [LINK: PCB-002].
+<<<
+COMMENT: >>>
+[DE] Netz aus dem Schaltplan routen
+
+Der Nutzer muss ein Netz im Schaltplan auswählen und es danach mit einem Klick im PCB-Editor routen können.
+
+Begründung: Der Nutzer denkt in Signalen des Schaltplans. Er soll das Netz nicht ein zweites Mal im PCB-Editor suchen müssen.
+
+Kommentar: [Claude] Am 07.12.2026 von ``Basis`` nach ``KiCad 11`` verschoben, weil KiCad 9 und 10 einem Plugin das im Schaltplan ausgewählte Netz nicht liefern, siehe [LINK: PCB-002].
+<<<
+
+[REQUIREMENT]
+MID: 3006581bed3f45c68d558f683ddfd079
+UID: UR-004
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Protect existing tracks
+STATEMENT: >>>
+The user shall be able to rely on routing moving already laid tracks and vias at most in a rule-compliant way and never ripping them up, unless the user has allowed that according to [LINK: UR-014].
+<<<
+RATIONALE: >>>
+The user lays critical signals by hand. The plugin must not destroy this work. A move that keeps all design rules preserves the connection and its properties.
+<<<
+COMMENT: >>>
+[DE] Vorhandene Leiterbahnen schützen
+
+Der Nutzer muss sich darauf verlassen können, dass das Routing bereits verlegte Leiterbahnen und Vias höchstens regelkonform verschiebt und sie nie auflöst, solange er das nicht nach [LINK: UR-014] erlaubt hat.
+
+Begründung: Kritische Signale verlegt der Nutzer von Hand. Diese Arbeit darf das Plugin nicht zerstören. Ein Verschieben, das alle Design Rules einhält, erhält die Verbindung und ihre Eigenschaften.
+<<<
+
+[REQUIREMENT]
+MID: 52670214d9044e7a9da0a42571192967
+UID: UR-014
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Choose the intervention level
+STATEMENT: >>>
+The user shall be able to choose how far routing may intervene in existing tracks: no intervention, shove other signals or rip up other signals that are in the way.
+<<<
+RATIONALE: >>>
+On a densely populated board, routing often finds no path without intervention. The user decides how much of their previous work the plugin may change for it.
+<<<
+COMMENT: >>>
+[DE] Eingriffstiefe wählen
+
+Der Nutzer muss wählen können, wie tief das Routing in vorhandene Leiterbahnen eingreifen darf: kein Eingriff, andere Signale schieben oder andere Signale auflösen, die im Weg sind.
+
+Begründung: Auf einer dicht belegten Platine findet das Routing ohne Eingriff oft keinen Weg. Der Nutzer entscheidet, wie viel seiner bisherigen Arbeit das Plugin dafür verändern darf.
+<<<
+
+[REQUIREMENT]
+MID: 8ab32f62d80446de921281464e6a3c16
+UID: UR-005
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Rip up the routing of a net
+STATEMENT: >>>
+The user shall be able to remove the whole routing of a net with one click.
+<<<
+RATIONALE: >>>
+This lets the user have a net rerouted quickly or make room for other nets.
+<<<
+COMMENT: >>>
+[DE] Routing eines Netzes auflösen
+
+Der Nutzer muss das gesamte Routing eines Netzes mit einem Klick entfernen können.
+
+Begründung: So kann der Nutzer ein Netz schnell neu routen lassen oder Platz für andere Netze schaffen.
+<<<
+
+[REQUIREMENT]
+MID: a7ba50aaf6064d5b94b0599fade173c1
+UID: UR-012
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Select layer availability for auto-routing
+STATEMENT: >>>
+The user should be able to restrict routing of the selected nets to certain layers. It should be possible to prefer certain layers, to set preferred directions on individual layers, to keep layers out of routing as far as possible and to exclude layers completely.
+<<<
+RATIONALE: >>>
+The user already dedicates some layers to the supply voltage to ensure a connection with as low an impedance as possible and to optimise EMC. Signal routing is generally possible there, but it degrades both targets of these special layers and is to be avoided where possible. There are also layers that are used for certain signal classes (e.g. high-speed or RF) and should be occupied by other signals as little as possible.
+<<<
+COMMENT: >>>
+[DE] Lagenverfügbarkeit für Auto-Routing auswählen
+
+Der Nutzer soll die Möglichkeit haben, das Routing für die ausgewählten Netze auf bestimmte Lagen zu beschränken. Dabei soll es die Möglichkeit geben, bestimmte Layer zu bevorzugen, auf einzelnen Layern Vorzugsrichtungen festzulegen, Layer vom Routing möglichst auszunehmen und Layer komplett auszuschließen.
+
+Begründung: Der Nutzer legt einige Layer bereits für die Versorgungsspannung fest, um eine möglichst niederohmige Anbindung zu gewährleisten und die EMV zu optimieren. Generell ist Signalrouting dort möglich, aber es verschlechtert beide Zielgrößen dieser speziellen Lagen und ist nach Möglichkeit zu vermeiden. Auch gibt es Lagen, die für bestimmte Signalklassen (z.B. High-Speed oder RF) genutzt werden und möglichst wenig von anderen Signalen belegt werden sollen.
+<<<
+
+[REQUIREMENT]
+MID: 32ae6fdf99f54f5e832a47e7f8e96f5d
+UID: UR-009
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Rule-compliant result
+STATEMENT: >>>
+After a run of the plugin, the DRC of KiCad shall not report any error about clearance, short circuit, track width, via dimensions or edge clearance for the copper laid by the plugin that did not exist before the run.
+<<<
+RATIONALE: >>>
+The user has to rework a routing with DRC errors by hand.
+<<<
+COMMENT: >>>
+[Claude] Worded measurably on 2026-12-07 at the request of the78mole. Before: "The user shall be able to rely on tracks and vias laid by the plugin keeping the design rules of the board." Measured on 2026-12-08 with KiCad 10.0.8 on both reference boards from [LINK: UR-015]: the DRC reports no such error after the run. The measurement was run by hand, an automated test for it is still missing.
+<<<
+COMMENT: >>>
+[DE] Regelkonformes Ergebnis
+
+Nach einem Lauf des Plugins darf der DRC von KiCad für das vom Plugin verlegte Kupfer keinen Fehler zu Abstand, Kurzschluss, Leiterbahnbreite, Via-Maßen oder Randabstand melden, den es vor dem Lauf nicht gab.
+
+Begründung: Ein Routing mit DRC-Fehlern muss der Nutzer von Hand nacharbeiten.
+
+Kommentar: [Claude] Am 07.12.2026 auf Wunsch von the78mole messbar formuliert. Vorher: "Der Nutzer muss sich darauf verlassen können, dass vom Plugin verlegte Leiterbahnen und Vias die Design Rules der Platine einhalten." Gemessen am 08.12.2026 mit KiCad 10.0.8 auf beiden Referenzplatinen aus [LINK: UR-015]: Der DRC meldet nach dem Lauf keinen solchen Fehler. Die Messung ist von Hand gelaufen, ein automatischer Test dazu fehlt noch.
+<<<
+
+[REQUIREMENT]
+MID: ed7db7eda77348beb9075db6134702d1
+UID: UR-010
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Undo actions
+STATEMENT: >>>
+The user shall be able to undo every action of the plugin in the PCB editor.
+<<<
+RATIONALE: >>>
+This applies in particular to "rip up", which also deletes tracks that were laid by hand or are locked.
+<<<
+COMMENT: >>>
+[DE] Aktionen rückgängig machen
+
+Der Nutzer muss jede Aktion des Plugins im PCB-Editor rückgängig machen können.
+
+Begründung: Das gilt besonders für "auflösen", das auch von Hand verlegte und gesperrte Leiterbahnen löscht.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 9a7586be93bd4aa5908e62bdecc2b49c
+TITLE: Overview and operation
+
+[REQUIREMENT]
+MID: 3c57ed64f5d7490cbad7a62a5d78dea7
+UID: UR-006
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Overview of the routing state
+STATEMENT: >>>
+The user shall be able to see at a glance, for all nets of the board, how far each net is routed.
+<<<
+COMMENT: >>>
+[DE] Überblick über den Routing-Stand
+
+Der Nutzer muss für alle Netze der Platine auf einen Blick sehen können, wie weit jedes Netz geroutet ist.
+<<<
+
+[REQUIREMENT]
+MID: e1aea4aeb30443128a09fef343b6023b
+UID: UR-007
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Judge the quality of the routing
+STATEMENT: >>>
+The user shall be able to compare the routed length of each net with the shortest possible length.
+<<<
+RATIONALE: >>>
+The comparison shows detours in the routing of a net.
+<<<
+COMMENT: >>>
+[DE] Güte des Routings beurteilen
+
+Der Nutzer muss für jedes Netz die geroutete Länge mit der kürzesten möglichen Länge vergleichen können.
+
+Begründung: Der Vergleich zeigt Umwege im Routing eines Netzes.
+<<<
+
+[REQUIREMENT]
+MID: d842eb2048594c3893ff2e9752ec1600
+UID: UR-008
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Keep working in parallel
+STATEMENT: >>>
+The user shall be able to keep working in the PCB editor while the overview of the nets stays visible.
+<<<
+RATIONALE: >>>
+The user knows this behaviour from the DRC window in KiCad.
+<<<
+COMMENT: >>>
+[DE] Parallel weiterarbeiten
+
+Der Nutzer muss im PCB-Editor weiterarbeiten können, während der Überblick über die Netze sichtbar bleibt.
+
+Begründung: Der Nutzer kennt dieses Verhalten vom DRC-Fenster in KiCad.
+<<<
+
+[REQUIREMENT]
+MID: 7afbcac3625d43ddbea77a9ce8b4a538
+UID: UR-021
+STATUS: Implemented
+MILESTONE: Base
+TITLE: See the components of a net
+STATEMENT: >>>
+The user shall be able to see in the overview of the nets, for each net, which components are connected to this net in the schematic.
+<<<
+RATIONALE: >>>
+The name of a net often does not say where it leads. With the components the user recognises the net without switching to the schematic.
+<<<
+COMMENT: >>>
+[DE] Bauteile eines Netzes sehen
+
+Der Nutzer muss im Überblick über die Netze für jedes Netz sehen können, welche Bauteile im Schaltplan mit diesem Netz verbunden sind.
+
+Begründung: Der Name eines Netzes sagt oft nicht, wohin es führt. Mit den Bauteilen erkennt der Nutzer das Netz wieder, ohne in den Schaltplan zu wechseln.
+<<<
+
+[REQUIREMENT]
+MID: 8f18a333fe004bfeb9a9a9a88539e1d4
+UID: UR-022
+STATUS: Implemented
+MILESTONE: Base
+TITLE: See the layers of a net
+STATEMENT: >>>
+The user shall be able to see in the overview of the nets, for each net, on which layers tracks of the net lie.
+<<<
+COMMENT: >>>
+[DE] Lagen eines Netzes sehen
+
+Der Nutzer muss im Überblick über die Netze für jedes Netz sehen können, auf welchen Lagen Leiterbahnen des Netzes liegen.
+<<<
+
+[REQUIREMENT]
+MID: e5534eb99d1a45a99bb6c61b2fb602eb
+UID: UR-023
+STATUS: Agreed
+MILESTONE: KiCad 11
+TITLE: Jump between overview and schematic
+STATEMENT: >>>
+The user shall be able to jump from a net in the overview of the nets directly to this net in the schematic. In the opposite direction, the user shall find a net that they selected in the schematic marked in the PCB editor and in the overview of the nets.
+<<<
+RATIONALE: >>>
+The user knows this behaviour from cross-probing between PCB editor and schematic in KiCad.
+<<<
+COMMENT: >>>
+[DE] Zwischen Überblick und Schaltplan springen
+
+Der Nutzer muss von einem Netz im Überblick über die Netze direkt zu diesem Netz im Schaltplan springen können. In der Gegenrichtung muss er ein Netz, das er im Schaltplan ausgewählt hat, im PCB-Editor und im Überblick über die Netze markiert vorfinden.
+
+Begründung: Der Nutzer kennt dieses Verhalten vom Cross-Probing zwischen PCB-Editor und Schaltplan in KiCad.
+<<<
+
+[REQUIREMENT]
+MID: 02d55ae3494a457cb46d8a501e7d3f86
+UID: UR-013
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Up-to-date overview during manual routing
+STATEMENT: >>>
+While the user routes by hand, the overview of the nets shall show the new state as soon as the user pins the track, that is, fixes an intermediate step with the mouse button.
+<<<
+RATIONALE: >>>
+The user sees the progress while laying the track and not only when the track is finished.
+<<<
+COMMENT: >>>
+[Claude] Moved from ``Base`` to ``Later`` on 2026-12-07, because KiCad 10 does not allow any query during manual routing, see [LINK: SIG-005]. After the track is finished, the overview shows the new state.
+<<<
+COMMENT: >>>
+[DE] Aktueller Überblick beim manuellen Routen
+
+Während der Nutzer von Hand routet, muss der Überblick über die Netze den neuen Stand zeigen, sobald der Nutzer die Leiterbahn pinnt, also einen Zwischenschritt mit der Maustaste festlegt.
+
+Begründung: Der Nutzer sieht den Fortschritt schon während des Verlegens und nicht erst, wenn die Leiterbahn fertig ist.
+
+Kommentar: [Claude] Am 07.12.2026 von ``Basis`` nach ``Später`` verschoben, weil KiCad 10 während des manuellen Routens keine Abfrage zulässt, siehe [LINK: SIG-005]. Nach dem Abschluss der Leiterbahn zeigt der Überblick den neuen Stand.
+<<<
+
+[REQUIREMENT]
+MID: 5583d1a4b3b444abaf4563f5ac8b5491
+UID: UR-011
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Feedback on problems
+STATEMENT: >>>
+The user shall be told when the plugin could not carry out an action or could carry it out only in part.
+<<<
+COMMENT: >>>
+[DE] Rückmeldung bei Problemen
+
+Der Nutzer muss erfahren, wenn das Plugin eine Aktion nicht oder nur teilweise ausführen konnte.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 56ed702606ea4e44bde5ccb496b2e4b2
+TITLE: Quality of the routing
+
+[REQUIREMENT]
+MID: 8cc56d16609142c6b57edc050ffd8177
+UID: UR-015
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Complete routing
+STATEMENT: >>>
+The plugin shall make all connections on the simple reference board and completely connect at least 80 % of the nets on the dense reference board. It shall report every open connection to the user. The reference boards are: the KiCad demo ``pic_programmer`` as the simple board and the demo ``kit-dev-coldfire-xilinx_5213`` as the dense board, each without tracks and vias.
+<<<
+RATIONALE: >>>
+The user has to rework every open connection by hand.
+<<<
+COMMENT: >>>
+[Claude] Worded measurably on 2026-12-07 at the request of the78mole. Before: "The user shall be able to rely on the plugin making every connection of the chosen nets for which a rule-compliant path exists." Measured on 2026-12-08 with ``tools/measure_quality.py`` through the plugin: on the simple board all 34 nets are connected, KiCad reports no open connection. If a new track splits the zone of GND there, the core reconnects the cut-off pads with a track. On the dense board 175 of 209 nets are complete (84 %) at the time limit of 10 minutes. The measurement needs a running KiCad and therefore does not run in CI.
+<<<
+COMMENT: >>>
+[DE] Vollständiges Routing
+
+Das Plugin muss auf der einfachen Referenzplatine alle Verbindungen herstellen und auf der dichten Referenzplatine mindestens 80 % der Netze vollständig verbinden. Jede offene Verbindung muss es dem Nutzer melden. Bezug sind die Referenzplatinen: die Demo ``pic_programmer`` von KiCad als einfache und die Demo ``kit-dev-coldfire-xilinx_5213`` als dichte Platine, jeweils ohne Leiterbahnen und Vias.
+
+Begründung: Jede offene Verbindung muss der Nutzer von Hand nacharbeiten.
+
+Kommentar: [Claude] Am 07.12.2026 auf Wunsch von the78mole messbar formuliert. Vorher: "Der Nutzer muss sich darauf verlassen können, dass das Plugin jede Verbindung der gewählten Netze herstellt, für die es einen regelkonformen Weg gibt." Gemessen am 08.12.2026 mit ``tools/measure_quality.py`` über das Plugin: Auf der einfachen Platine sind alle 34 Netze verbunden, KiCad meldet keine offene Verbindung. Zerteilt eine neue Leiterbahn dort die Fläche von GND, schließt der Kern die abgetrennten Pads mit einer Leiterbahn wieder an. Auf der dichten Platine sind am Zeitlimit von 10 Minuten 175 von 209 Netzen vollständig (84 %). Die Messung braucht ein laufendes KiCad und läuft deshalb nicht im CI.
+<<<
+
+[REQUIREMENT]
+MID: ea43d42c5b0549c6851aca4c2f5fc13b
+UID: UR-016
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Clean result
+STATEMENT: >>>
+On the reference boards from [LINK: UR-015], the length of a completely routed net shall be at most 1.1 times its minimal length in the median and at most 1.35 times its minimal length for 90 % of the nets. On average at most 0.5 vias shall be created per connection. No track segment shall end without a connection.
+<<<
+COMMENT: >>>
+[Claude] Worded measurably on 2026-12-07 at the request of the78mole. Before: "The user shall get a routing that they can take over without rework: short tracks, few vias, few bends and no copper remnants." The minimal length is the minimum spanning tree over the terminals of the net. Measured on 2026-12-08 with ``tools/measure_quality.py`` through the plugin: median 1.05 (simple) and 1.04 (dense), 97 % and 95 % of the nets within 1.35 times, vias per connection 0 and 0.12, no track segment with an open end on either board.
+<<<
+COMMENT: >>>
+[DE] Sauberes Ergebnis
+
+Auf den Referenzplatinen aus [LINK: UR-015] darf die Länge eines fertig gerouteten Netzes im Median höchstens das 1,1-fache und bei 90 % der Netze höchstens das 1,35-fache seiner minimalen Länge betragen. Je Verbindung dürfen im Mittel höchstens 0,5 Vias entstehen. Kein Leiterbahnstück darf ohne Anschluss enden.
+
+Kommentar: [Claude] Am 07.12.2026 auf Wunsch von the78mole messbar formuliert. Vorher: "Der Nutzer muss ein Routing erhalten, das er ohne Nacharbeit übernehmen kann: kurze Leiterbahnen, wenige Vias, wenige Knicke und keine Kupferreste." Die minimale Länge ist der minimale Spannbaum über die Anschlüsse des Netzes. Gemessen am 08.12.2026 mit ``tools/measure_quality.py`` über das Plugin: Median 1,05 (einfach) und 1,04 (dicht), 97 % und 95 % der Netze bis zum 1,35-fachen, Vias je Verbindung 0 und 0,12, auf beiden Platinen kein Leiterbahnstück mit offenem Ende.
+<<<
+
+[REQUIREMENT]
+MID: 7cb5392c81d44bcd934e8c489aa3eda8
+UID: UR-017
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Supply nets and copper zones
+STATEMENT: >>>
+The user shall be able to rely on the plugin treating supply nets and copper zones according to their purpose.
+<<<
+COMMENT: >>>
+[DE] Versorgungsnetze und Kupferflächen
+
+Der Nutzer muss sich darauf verlassen können, dass das Plugin Versorgungsnetze und Kupferflächen ihrer Aufgabe entsprechend behandelt.
+<<<
+
+[REQUIREMENT]
+MID: b7b4d0ff96764faba71a15703ad805ad
+UID: UR-019
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Respect EMC and protection circuits
+STATEMENT: >>>
+The user shall be able to rely on the plugin connecting EMC and protection circuits so that they are effective. A TVS diode shall lie in the signal path or be attached through a short stub.
+<<<
+COMMENT: >>>
+[DE] EMV- und Schutzbeschaltung beachten
+
+Der Nutzer muss sich darauf verlassen können, dass das Plugin EMV- und Schutzbeschaltungen so anschließt, dass sie wirken. Eine TVS-Diode muss im Signalweg liegen oder über einen kurzen Stub angebunden sein.
+<<<
+
+[REQUIREMENT]
+MID: 98944c484efd43c3b39df4c9b3eebe33
+UID: UR-020
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Differential pairs, length constraints and decoupling capacitors
+STATEMENT: >>>
+The user shall be able to rely on the plugin treating differential pairs, nets with length constraints and decoupling capacitors according to their purpose.
+<<<
+COMMENT: >>>
+[Claude] Split off from UR-017 so that the first scope of UR-017 only covers supply nets and copper zones.
+<<<
+COMMENT: >>>
+[DE] Differenzialpaare, Längenvorgaben und Stützkondensatoren
+
+Der Nutzer muss sich darauf verlassen können, dass das Plugin Differenzialpaare, Netze mit Längenvorgaben und Stützkondensatoren ihrer Aufgabe entsprechend behandelt.
+
+Kommentar: [Claude] Aus UR-017 herausgelöst, damit der erste Umfang von UR-017 nur Versorgungsnetze und Kupferflächen umfasst.
+<<<
+
+[REQUIREMENT]
+MID: 4d82c7ae0f4c4ec79a066f9bd07636a2
+UID: UR-018
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Comparable result
+STATEMENT: >>>
+For the same board and the same settings, the user shall get a routing of comparable quality.
+<<<
+RATIONALE: >>>
+Only then can the user judge the effect of a changed setting. The identical routing is not required, so that methods with a random component remain possible, such as simulated annealing or evolutionary algorithms. Some routing tasks can only be solved that way in reasonable time without getting stuck in local optima.
+<<<
+COMMENT: >>>
+[DE] Vergleichbares Ergebnis
+
+Der Nutzer muss bei gleicher Platine und gleichen Einstellungen ein Routing vergleichbarer Qualität erhalten.
+
+Begründung: Nur so kann der Nutzer die Wirkung einer geänderten Einstellung beurteilen. Dasselbe Routing ist nicht gefordert, damit Verfahren mit Zufallsanteil möglich bleiben, etwa Simulated Annealing oder evolutionäre Algorithmen. Manche Routing-Aufgaben lassen sich nur so in vertretbarer Zeit lösen, ohne in lokalen Optima stecken zu bleiben.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 5917acbb29f74007b26c957337ed8d61
+TITLE: Installation, settings and state of the project
+
+[REQUIREMENT]
+MID: 2e6cf7ea155a4338a5b33a6f35e9dcec
+UID: UR-032
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Installation through the plugin manager
+STATEMENT: >>>
+The user shall be able to install and update the plugin through the Plugin and Content Manager of KiCad without copying files by hand.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Installation über den Plugin-Manager
+
+Der Nutzer muss das Plugin über den Plugin- und Content-Manager von KiCad installieren und aktualisieren können, ohne Dateien von Hand zu kopieren.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+
+[REQUIREMENT]
+MID: 0b248d7454b44873947e308d0de02a00
+UID: UR-033
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Settings stay with the project
+STATEMENT: >>>
+The user shall have to make their routing settings only once per project. When they open the project again, the settings shall apply again.
+<<<
+RATIONALE: >>>
+Which layer is reserved for the supply depends on the board and not on the computer.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Einstellungen bleiben beim Projekt
+
+Der Nutzer muss seine Einstellungen für das Routen nur einmal je Projekt vornehmen. Öffnet er das Projekt erneut, müssen sie wieder gelten.
+
+Begründung: Welche Lage für die Versorgung reserviert ist, hängt an der Platine und nicht am Rechner.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+
+[REQUIREMENT]
+MID: 6c3c09ba6079452ca66eea51ff9da22c
+UID: UR-034
+STATUS: Proposed
+MILESTONE: Base
+TITLE: View the state of the project
+STATEMENT: >>>
+The user shall be able to see on a web page how far the requirements are implemented and what the automated tests report.
+<<<
+COMMENT: >>>
+[Claude] Derived on 2026-12-07 from the request of 2026-12-05 for an overview page with key figures, so that ``tools/build_site.py`` can refer to a requirement.
+<<<
+COMMENT: >>>
+[DE] Stand des Projekts einsehen
+
+Der Nutzer muss auf einer Seite im Netz sehen können, wie weit die Anforderungen umgesetzt sind und was die automatischen Tests ergeben.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem Wunsch vom 05.12.2026 nach einer Übersichtsseite mit Kennzahlen abgeleitet, damit ``tools/build_site.py`` auf eine Anforderung verweisen kann.
+<<<
+
+[[/SECTION]]

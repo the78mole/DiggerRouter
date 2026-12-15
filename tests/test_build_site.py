@@ -21,29 +21,29 @@ TITLE: Test
 
 [REQUIREMENT]
 UID: T-001
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
+STATUS: Verified
+MILESTONE: Base
 TITLE: Eins
 STATEMENT: >>>
-STATUS: Abgestimmt steht nur im Text.
+STATUS: Agreed steht nur im Text.
 <<<
 
 [REQUIREMENT]
 UID: T-002
-STATUS: Umgesetzt
-AUSBAUSTUFE: Basis
+STATUS: Implemented
+MILESTONE: Base
 TITLE: Zwei
 
 [REQUIREMENT]
 UID: T-003
-STATUS: Abgestimmt
-AUSBAUSTUFE: Basis
+STATUS: Agreed
+MILESTONE: Base
 TITLE: Drei
 
 [REQUIREMENT]
 UID: T-004
-STATUS: Abgestimmt
-AUSBAUSTUFE: Später
+STATUS: Agreed
+MILESTONE: Later
 TITLE: Vier
 """
 
@@ -88,7 +88,7 @@ def test_anforderungen_werden_nach_status_und_ausbaustufe_gezaehlt(repo: Path) -
     metrics = json.loads((build(repo) / "metrics.json").read_text(encoding="utf-8"))
     req = metrics["requirements"]
     assert req["all"]["total"] == 4
-    assert req["all"]["by_status"] == {"Verifiziert": 1, "Umgesetzt": 1, "Abgestimmt": 2, "Vorschlag": 0}
+    assert req["all"]["by_status"] == {"Verified": 1, "Implemented": 1, "Agreed": 2, "Proposed": 0}
     assert req["basis"]["total"] == 3
     assert req["basis"]["done"] == 2
 
