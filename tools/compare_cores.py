@@ -164,9 +164,13 @@ def save_board(path: Path, options: dict) -> int:
 def answer(core: Path, request: Path, timeout: float | None) -> bytes | None:
     """Everything the core puts out for the request: messages, answer, error
     output and exit code. ``None`` if it does not finish in time."""
+    # Starting the core that was named is the purpose of this tool. The path
+    # is checked by core_path, the argument is fixed and there is no shell.
+    # Hence the exception for the scanner at exactly this call.
     try:
         with request.open("rb") as stream:
-            result = subprocess.run(
+            # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit, python.django.security.injection.command.subprocess-injection
+            result = subprocess.run(  # nosec B603
                 [str(core), "run"], stdin=stream, capture_output=True, timeout=timeout, check=False, shell=False
             )
     except subprocess.TimeoutExpired:
