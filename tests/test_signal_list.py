@@ -15,7 +15,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "plugin"))
 
-from diggerrouter import actions, kicad_backend, kicad_theme, signal_list  # noqa: E402
+from diggerrouter import actions, route_messages, kicad_backend, kicad_theme, signal_list  # noqa: E402
 from diggerrouter.signal_list import Row  # noqa: E402
 
 
@@ -161,7 +161,7 @@ def test_rueckfrage_nur_bei_gesperrten_elementen():
 
 def test_aufloesen_sammelt_auch_gesperrte_elemente():
     """@relation(RTE-004, scope=function)"""
-    routing = actions.collect_routing(sample_board(), ["GND", "VCC"])
+    routing = actions.collect_copper(sample_board(), ["GND", "VCC"])
     assert routing.per_net == {"GND": 3, "VCC": 2}
     assert routing.locked_per_net == {"GND": 1, "VCC": 1}
     assert routing.locked == 2
@@ -170,7 +170,7 @@ def test_aufloesen_sammelt_auch_gesperrte_elemente():
 def test_aufloesen_ist_ein_undo_schritt():
     """@relation(RTE-040, scope=function)"""
     board = sample_board()
-    result = actions.dissolve(board, actions.collect_routing(board, ["GND"]))
+    result = actions.dissolve(board, actions.collect_copper(board, ["GND"]))
     assert (result.removed, result.locked, result.nets) == (3, 1, ["GND"])
     assert board.log == ["begin", ("remove", 3), ("push", "commit", "DiggerRouter: GND auflösen")]
     assert [t.net.name for t in board.tracks] == ["VCC", "D1"]
@@ -179,7 +179,7 @@ def test_aufloesen_ist_ein_undo_schritt():
 def test_aufloesen_ohne_elemente_legt_keinen_undo_schritt_an():
     """@relation(RTE-040, scope=function)"""
     board = sample_board()
-    result = actions.dissolve(board, actions.collect_routing(board, ["unbekannt"]))
+    result = actions.dissolve(board, actions.collect_copper(board, ["unbekannt"]))
     assert result.removed == 0
     assert board.log == []
 
@@ -189,7 +189,7 @@ def test_fehler_beim_loeschen_verwirft_den_commit():
     board = sample_board()
     board.fail_remove = True
     with pytest.raises(RuntimeError):
-        actions.dissolve(board, actions.collect_routing(board, ["GND"]))
+        actions.dissolve(board, actions.collect_copper(board, ["GND"]))
     assert board.log == ["begin", ("drop", "commit")]
 
 
@@ -198,7 +198,7 @@ def test_fehler_beim_abschluss_verwirft_den_commit():
     board = sample_board()
     board.fail_push = True
     with pytest.raises(RuntimeError):
-        actions.dissolve(board, actions.collect_routing(board, ["GND"]))
+        actions.dissolve(board, actions.collect_copper(board, ["GND"]))
     assert board.log == ["begin", ("remove", 3), ("drop", "commit")]
 
 
@@ -311,10 +311,10 @@ def test_abbruch_fragt_was_bleiben_soll():
     """@relation(RTE-042, scope=function)"""
     asked = []
     board, result = route_cancelled(actions.KEEP, asked=asked)
-    assert asked == [actions.Cancelled(tracks=3, vias=1, nets=2, active="LANG", active_items=3)]
+    assert asked == [actions.CancelledState(tracks=3, vias=1, nets=2, active="LANG", active_items=3)]
     assert board.log == ["begin", ("create", 4), ("push", "commit", "DiggerRouter: 2 Netze routen")]
     assert (result.end, result.tracks, result.vias, result.discarded) == ("cancelled", 3, 1, 0)
-    assert actions.route_summary(result) == (
+    assert route_messages.route_summary(result) == (
         "Routen abgebrochen. 1 von 2 Netzen vollständig geroutet: 3 Leiterbahnen und 1 Via verlegt. "
         "Rückgängig mit Strg+Z im PCB-Editor."
     )
@@ -327,7 +327,7 @@ def test_abbruch_loescht_nur_das_unfertige_netz():
     assert (result.tracks, result.vias, result.discarded) == (1, 0, 3)
     # The message about the net tells what stayed.
     assert [(net["name"], net["tracks"], net["vias"]) for net in result.incomplete] == [("LANG", 0, 0)]
-    assert "3 Elemente verworfen." in actions.route_summary(result)
+    assert "3 Elemente verworfen." in route_messages.route_summary(result)
 
 
 def test_abbruch_stellt_den_zustand_vor_dem_routen_wieder_her():
@@ -335,7 +335,7 @@ def test_abbruch_stellt_den_zustand_vor_dem_routen_wieder_her():
     board, result = route_cancelled(actions.RESTORE)
     assert board.log == [], "kein Undo-Schritt"
     assert (result.tracks, result.vias, result.discarded) == (0, 0, 4)
-    assert actions.route_summary(result) == (
+    assert route_messages.route_summary(result) == (
         "Routen abgebrochen. Es wurde nichts verlegt, die Platine ist wie vor dem Routen."
     )
 
@@ -351,12 +351,12 @@ def test_abbruch_ohne_verlegtes_fragt_nicht():
 def test_rueckfrage_nach_abbruch_nennt_den_stand():
     """@relation(RTE-042, scope=function)"""
     state = actions.cancelled_state(cancelled())
-    text = actions.cancel_question(state, signal_list.display_name)
+    text = route_messages.cancel_question(state, signal_list.display_name)
     assert "3 Leiterbahnen und 1 Via in 2 Netzen verlegt" in text
     assert "Das Netz LANG war noch in Arbeit (3 Elemente)." in text
     # Nothing has been laid yet for the net in progress: no choice "delete".
     state = actions.cancelled_state(cancelled(active="FEHLT"))
-    assert state.active is None and "in Arbeit" not in actions.cancel_question(state)
+    assert state.active is None and "in Arbeit" not in route_messages.cancel_question(state)
     # The core was between two nets.
     assert actions.cancelled_state(cancelled(active=None)).active is None
 
@@ -365,22 +365,22 @@ def test_stand_des_laufenden_routens():
     """@relation(RK-057, RK-059, scope=function)"""
     event = {"pass": 1, "net": "/A{slash}B", "index": 3, "count": 12, "complete": 2, "total": 12}
     # RK-059: the core repeats the routing with a fallback strategy.
-    assert actions.progress_text({**event, "attempt": 1}) == actions.progress_text(event)
+    assert route_messages.progress_text({**event, "attempt": 1}) == route_messages.progress_text(event)
     assert (
-        actions.progress_text({**event, "attempt": 3, "pass": 2})
+        route_messages.progress_text({**event, "attempt": 3, "pass": 2})
         == "Route /A{slash}B (2 von 12 Netzen fertig), Durchgang 2, Wiederholung 2 …"
     )
-    assert actions.progress_text(event, signal_list.display_name) == "Route /A/B (2 von 12 Netzen fertig) …"
-    assert actions.progress_text({**event, "pass": 2}) == "Route /A{slash}B (2 von 12 Netzen fertig), Durchgang 2 …"
-    assert actions.progress_text({"pass": 1, "net": "GND", "complete": 0, "total": 1}) == "Route GND …"
+    assert route_messages.progress_text(event, signal_list.display_name) == "Route /A/B (2 von 12 Netzen fertig) …"
+    assert route_messages.progress_text({**event, "pass": 2}) == "Route /A{slash}B (2 von 12 Netzen fertig), Durchgang 2 …"
+    assert route_messages.progress_text({"pass": 1, "net": "GND", "complete": 0, "total": 1}) == "Route GND …"
     # RK-057: after routing the core improves the result.
-    assert actions.progress_text({**event, "optimizing": True}) == "Verbessere /A{slash}B (2 von 12 Netzen fertig) …"
+    assert route_messages.progress_text({**event, "optimizing": True}) == "Verbessere /A{slash}B (2 von 12 Netzen fertig) …"
 
 
 def test_zeitlimit_steht_in_der_rueckmeldung():
     """@relation(RK-070, RTE-006, scope=function)"""
-    result = actions.RouteResult(nets=["A", "B"], tracks=2, incomplete=[{"name": "B", "open": []}], end="time_limit")
-    assert actions.route_summary(result).startswith("Zeitlimit erreicht. 1 von 2 Netzen vollständig geroutet")
+    result = actions.RouteSummary(nets=["A", "B"], tracks=2, incomplete=[{"name": "B", "open": []}], end="time_limit")
+    assert route_messages.route_summary(result).startswith("Zeitlimit erreicht. 1 von 2 Netzen vollständig geroutet")
 
 
 def test_unfertige_netze_kurze_zuerst():
@@ -404,7 +404,7 @@ def test_routen_ohne_unfertiges_netz_ruft_den_kern_nicht():
     result = route(board, ["FERTIG", "EINZELN"], solved(), calls)
     assert calls == [] and board.log == []
     assert result.nets == []
-    assert actions.route_summary(result) == "Es gab nichts zu routen."
+    assert route_messages.route_summary(result) == "Es gab nichts zu routen."
 
 
 def test_routen_ohne_ergebnis_legt_keinen_undo_schritt_an():
@@ -413,7 +413,7 @@ def test_routen_ohne_ergebnis_legt_keinen_undo_schritt_an():
     result = route(board, ["LANG"], solved(tracks=0, vias=0, open_nets=["LANG"]))
     assert board.log == []
     assert [net["name"] for net in result.incomplete] == ["LANG"]
-    assert actions.route_summary(result) == "LANG ist unvollständig geblieben: 0 Leiterbahnen verlegt."
+    assert route_messages.route_summary(result) == "LANG ist unvollständig geblieben: 0 Leiterbahnen verlegt."
 
 
 def test_unvollstaendiges_netz_behaelt_die_verlegten_teile():
@@ -421,10 +421,10 @@ def test_unvollstaendiges_netz_behaelt_die_verlegten_teile():
     board = FakeBoard()
     result = route(board, ["LANG", "KURZ"], solved(tracks=1, vias=0, open_nets=["LANG"]))
     assert board.log[1] == ("create", 1)
-    assert actions.route_summary(result) == (
+    assert route_messages.route_summary(result) == (
         "1 von 2 Netzen vollständig geroutet: 1 Leiterbahn verlegt. Rückgängig mit Strg+Z im PCB-Editor."
     )
-    assert actions.open_connections(result.incomplete) == "LANG: R1.1 – R2.2"
+    assert route_messages.open_connections(result.incomplete) == "LANG: R1.1 – R2.2"
 
 
 def test_fehler_beim_eintragen_verwirft_den_commit():
@@ -438,26 +438,26 @@ def test_fehler_beim_eintragen_verwirft_den_commit():
 
 def test_rueckmeldung_nach_dem_routen():
     """@relation(RTE-006, scope=function)"""
-    result = actions.RouteResult(nets=["/A{slash}B"], tracks=3, vias=2)
-    assert actions.route_summary(result, signal_list.display_name) == (
+    result = actions.RouteSummary(nets=["/A{slash}B"], tracks=3, vias=2)
+    assert route_messages.route_summary(result, signal_list.display_name) == (
         "/A/B geroutet: 3 Leiterbahnen und 2 Vias verlegt. Rückgängig mit Strg+Z im PCB-Editor."
     )
 
 
 def test_hinweis_auf_durchquerte_kupferflaechen():
     """@relation(RK-033, scope=function)"""
-    assert actions.zone_hint(actions.RouteResult()) == ""
+    assert route_messages.zone_hint(actions.RouteSummary()) == ""
     result = route(FakeBoard(), ["LANG"], {**solved(), "crossed_zones": ["GND"]})
     assert result.crossed_zones == ["GND"]
-    assert actions.zone_hint(result).startswith("Neue Leiterbahnen laufen durch die Kupferfläche von GND. Bitte")
-    many = actions.RouteResult(crossed_zones=[f"Z{i}" for i in range(7)])
-    assert "Kupferflächen von Z0, Z1, Z2, Z3, Z4 …" in actions.zone_hint(many)
+    assert route_messages.zone_hint(result).startswith("Neue Leiterbahnen laufen durch die Kupferfläche von GND. Bitte")
+    many = actions.RouteSummary(crossed_zones=[f"Z{i}" for i in range(7)])
+    assert "Kupferflächen von Z0, Z1, Z2, Z3, Z4 …" in route_messages.zone_hint(many)
 
 
 def test_offene_verbindungen_bleiben_lesbar():
     """@relation(RTE-006, RK-072, scope=function)"""
     many = [{"name": f"N{i}", "open": [connection("U1", str(n), "", "") for n in range(6)]} for i in range(10)]
-    text = actions.open_connections(many).splitlines()
+    text = route_messages.open_connections(many).splitlines()
     assert text[0] == "N0: U1.0 – ?.?, U1.1 – ?.?, U1.2 – ?.?, U1.3 – ?.?, …"
     assert len(text) == 9 and text[-1] == "… und 2 weitere Netze"
 
@@ -480,7 +480,7 @@ def test_backend_routet_und_liest_die_auswahl(monkeypatch):
     backend = backend_for(board)
     assert backend.selection() == (2, ["VCC"])
     seen = []
-    monkeypatch.setattr(actions, "route", lambda board, nets: seen.append(nets) or actions.RouteResult(nets=nets))
+    monkeypatch.setattr(actions, "route", lambda board, nets: seen.append(nets) or actions.RouteSummary(nets=nets))
     assert backend.route(["VCC"]).nets == ["VCC"]
     assert backend.route(["VCC"], "a.kicad_pcb").nets == ["VCC"]
     assert seen == [["VCC"], ["VCC"]]
@@ -521,13 +521,13 @@ def test_abbruch_vor_dem_kern_routet_nicht():
         cancel=cancel,
     )
     assert (result.end, result.tracks, result.passes) == ("cancelled", 0, 0)
-    assert actions.route_summary(result).startswith("Routen abgebrochen.")
+    assert route_messages.route_summary(result).startswith("Routen abgebrochen.")
 
 
 def test_abgebrochene_suche_wird_genannt():
     """@relation(RTE-041, scope=function)"""
     report = {"name": "N", "search_limit": True, "open": [connection("R1", "1", "R2", "2")]}
-    assert actions.open_connections([report]) == "N: R1.1 – R2.2 (Suche an ihrer Grenze abgebrochen)"
+    assert route_messages.open_connections([report]) == "N: R1.1 – R2.2 (Suche an ihrer Grenze abgebrochen)"
 
 
 # -- Access to KiCad --------------------------------------------------------
@@ -764,20 +764,20 @@ def test_hinweis_wenn_wxpython_fehlt(monkeypatch, capsys):
 
 def test_abgetrennte_pads_einer_flaeche_stehen_im_hinweis():
     """@relation(RK-034, scope=function)"""
-    assert actions.cut_hint(actions.RouteResult()) == ""
-    assert actions.violation_hint(actions.RouteResult()) == ""
+    assert route_messages.cut_hint(actions.RouteSummary()) == ""
+    assert route_messages.violation_hint(actions.RouteSummary()) == ""
     pads = [{"pad": "p1", "component": "C1", "pin": "2"}, {"pad": "p2", "component": "U3", "pin": "7"}]
-    result = actions.RouteResult(
+    result = actions.RouteSummary(
         crossed_zones=["GND"],
         cut_zones=[{"net": "GND", "zone": "", "layer": "F.Cu", "pads": pads}],
     )
-    assert "GND auf F.Cu: C1.2, U3.7" in actions.cut_hint(result)
-    hint = actions.zone_hint(result)
+    assert "GND auf F.Cu: C1.2, U3.7" in route_messages.cut_hint(result)
+    hint = route_messages.zone_hint(result)
     assert hint.startswith("Neue Leiterbahnen laufen durch")
     assert hint.endswith("GND auf F.Cu: C1.2, U3.7")
     # The warning appears also without a crossed zone.
     result.crossed_zones = []
-    assert actions.zone_hint(result).startswith("Achtung: Nach dem Füllen")
+    assert route_messages.zone_hint(result).startswith("Achtung: Nach dem Füllen")
 
 
 def test_verworfenes_routing_meldet_keine_flaechen():
@@ -815,7 +815,7 @@ def test_schieben_entfernt_und_verlegt_in_einem_undo_schritt():
     assert board.log == ["begin", ("remove", 2), ("create", 4), ("push", "commit", "DiggerRouter: KURZ routen")]
     assert [item.id.value for item in board.tracks] == ["t2"] and board.vias == []
     assert (result.moved, result.shoved) == (2, ["FERTIG"])
-    assert actions.route_summary(result) == (
+    assert route_messages.route_summary(result) == (
         "KURZ geroutet: 4 Leiterbahnen verlegt. Dafür 2 vorhandene Elemente von FERTIG neu verlegt. "
         "Rückgängig mit Strg+Z im PCB-Editor."
     )
@@ -877,8 +877,8 @@ def test_gesperrtes_bleibt_ohne_zustimmung_liegen():
     assert asked == [1] and len(seen) == 1
     assert board.log == ["begin", ("create", 1), ("push", "commit", "DiggerRouter: KURZ routen")]
     assert result.locked_in_way == 1
-    assert "1 gesperrtes Element ist im Weg und blieb liegen." in actions.route_summary(result)
-    assert "gesperrte" in actions.locked_question(1) and "3 gesperrte" in actions.locked_question(3)
+    assert "1 gesperrtes Element ist im Weg und blieb liegen." in route_messages.route_summary(result)
+    assert "gesperrte" in route_messages.locked_question(1) and "3 gesperrte" in route_messages.locked_question(3)
 
 
 def test_abbruch_nach_dem_schieben_kennt_kein_einzelnes_netz():
@@ -904,13 +904,13 @@ def test_aufgeloestes_netz_steht_in_der_rueckmeldung():
     result = route(shove_board(), ["KURZ"], dissolved())
     assert result.incomplete == []
     assert [net["name"] for net in result.reopened] == ["FERTIG"]
-    text = actions.route_summary(result)
+    text = route_messages.route_summary(result)
     assert text.startswith("KURZ geroutet: 4 Leiterbahnen verlegt.")
     # The text does not claim that the ripped-up copper is in place again.
     assert "Dafür 2 vorhandene Elemente von FERTIG entfernt und die Netze neu geroutet." in text
     assert "neu verlegt" not in text
     assert "neu geroutet. Aufgelöst und nicht wieder vollständig verbunden: FERTIG." in text
-    assert "U1.3 – U2.4" in actions.open_connections([*result.incomplete, *result.reopened])
+    assert "U1.3 – U2.4" in route_messages.open_connections([*result.incomplete, *result.reopened])
 
 
 def test_zustand_vor_dem_routen_nach_dem_aufloesen():
@@ -1013,24 +1013,24 @@ def test_hinweis_auf_vorhandene_regelverletzungen():
         solve=lambda model, todo, options: solved,
     )
     assert result.existing_violations == [violation]
-    hint = actions.violation_hint(result, signal_list.display_name)
+    hint = route_messages.violation_hint(result, signal_list.display_name)
     assert "schon vor dem Routen 1 Stelle, an der" in hint
     assert "Pad R1.1 (/A/B) und Leiterbahn (GND) auf F.Cu, verlangt sind 0,2 mm" in hint
     # The hint is with the other hints after routing.
-    assert actions.zone_hint(result, signal_list.display_name) == hint
+    assert route_messages.zone_hint(result, signal_list.display_name) == hint
     result.crossed_zones = ["GND"]
-    assert actions.zone_hint(result).endswith(actions.violation_hint(result))
+    assert route_messages.zone_hint(result).endswith(route_messages.violation_hint(result))
     edge = {"kind": "edge", "a": {"kind": "via", "id": "4711", "net": "GND"}, "b": None, "layer": "F.Cu", "clearance": 500_000}
-    hint = actions.violation_hint(actions.RouteResult(existing_violations=[edge]))
+    hint = route_messages.violation_hint(actions.RouteSummary(existing_violations=[edge]))
     assert "Via (GND) und Platinenrand auf F.Cu, verlangt sind 0,5 mm" in hint
     # Equal lines appear once, every place is counted.
-    same = actions.violation_hint(actions.RouteResult(existing_violations=[violation] * 7))
+    same = route_messages.violation_hint(actions.RouteSummary(existing_violations=[violation] * 7))
     assert "7 Stellen, an denen" in same and same.count("Pad R1.1") == 1 and not same.endswith("…")
     varied = [{**violation, "layer": f"In{i}.Cu"} for i in range(7)]
-    hint = actions.violation_hint(actions.RouteResult(existing_violations=varied))
+    hint = route_messages.violation_hint(actions.RouteSummary(existing_violations=varied))
     assert hint.endswith("…") and hint.count("Pad R1.1") == 5
     # Without a required clearance the copper touches: a short circuit.
-    short = actions.violation_hint(actions.RouteResult(existing_violations=[{**violation, "clearance": 0}]))
+    short = route_messages.violation_hint(actions.RouteSummary(existing_violations=[{**violation, "clearance": 0}]))
     assert "auf F.Cu, das Kupfer berührt sich" in short
 
 

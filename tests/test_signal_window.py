@@ -28,7 +28,7 @@ else:
         pytest.skip("no screen", allow_module_level=True)
 
 from diggerrouter import actions, i18n, signal_window  # noqa: E402
-from diggerrouter.actions import Cancelled, DissolveResult, RouteResult  # noqa: E402
+from diggerrouter.actions import CancelledState, DissolveResult, RouteSummary  # noqa: E402
 from diggerrouter.kicad_backend import BackendBusy, BackendNoBoard, BackendUnavailable  # noqa: E402
 from diggerrouter.signal_list import SORT_NAME, SORT_PROGRESS  # noqa: E402
 from diggerrouter.signal_window import (  # noqa: E402
@@ -39,9 +39,9 @@ from diggerrouter.signal_window import (  # noqa: E402
     PROGRESS,
     ROUTE,
     ROUTED_LENGTH,
-    Settings,
     SignalListWindow,
 )
+from diggerrouter.window_state import WindowState  # noqa: E402
 
 
 def net(name, connected, endpoints, state, tracks=0, locked=0):
@@ -97,11 +97,11 @@ class FakeBackend:
         if self.wait_for_cancel:
             self.started.set()
             assert cancel.wait(5.0), "kein Abbruch"
-            state = Cancelled(tracks=3, vias=0, nets=2, active=nets[0], active_items=2)
+            state = CancelledState(tracks=3, vias=0, nets=2, active=nets[0], active_items=2)
             self.asked.append(state)
             choice = decide(state)
             kept = {actions.KEEP: 3, actions.DROP_ACTIVE: 1, actions.RESTORE: 0}[choice]
-            return RouteResult(nets=list(nets), tracks=kept, end="cancelled", discarded=3 - kept,
+            return RouteSummary(nets=list(nets), tracks=kept, end="cancelled", discarded=3 - kept,
                                incomplete=[{"name": nets[0], "open": []}])
         incomplete = []
         for n in self.nets:
@@ -113,7 +113,7 @@ class FakeBackend:
                 else:
                     n.update(tracks=n["tracks"] + 2, connected=n["endpoints"], state="routed")
         tracks = 2 * (len(nets) - len(incomplete))
-        return RouteResult(nets=list(nets), tracks=tracks, vias=0, incomplete=incomplete, crossed_zones=self.crossed)
+        return RouteSummary(nets=list(nets), tracks=tracks, vias=0, incomplete=incomplete, crossed_zones=self.crossed)
 
     def dissolve(self, nets, allow_locked):
         self.calls.append((list(nets), allow_locked))
@@ -489,14 +489,14 @@ def test_fenster_schliesst_wenn_kicad_weg_bleibt(app, monkeypatch):
 def test_einstellungen_bleiben_erhalten(app, tmp_path):
     """@relation(SIG-008, scope=function)"""
     path = tmp_path / "unter" / "signalliste.json"
-    win = SignalListWindow(FakeBackend(), settings=Settings(path))
+    win = SignalListWindow(FakeBackend(), settings=WindowState(path))
     assert win.on_top.GetValue() and win.HasFlag(wx.STAY_ON_TOP)
     win.on_top.SetValue(False)
     win._apply_on_top(False)
     assert not win.HasFlag(wx.STAY_ON_TOP)
     win.SetSize(wx.Rect(40, 50, 700, 400))
     close(app, win)
-    saved = Settings(path)
+    saved = WindowState(path)
     assert saved.get("on_top") is False
     assert saved.get("geometry")[2:] == [700, 400]
     again = SignalListWindow(FakeBackend(), settings=saved)
@@ -509,7 +509,7 @@ def test_kaputte_einstellungen_stoeren_nicht(app, tmp_path):
     """@relation(SIG-008, scope=function)"""
     path = tmp_path / "signalliste.json"
     path.write_text("{kaputt")
-    assert Settings(path).get("on_top", True) is True
+    assert WindowState(path).get("on_top", True) is True
 
 
 # -- Settings -----------------------------------------------------------
@@ -683,12 +683,12 @@ def test_einstellungen_fuer_fremde_kupferflaechen(app):
 
 def test_knopf_einstellungen_speichert_neben_dem_projekt(app, window, monkeypatch, tmp_path):
     """@relation(RTE-050, scope=function)"""
-    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.kicad_backend import SettingsContext
     from diggerrouter.routing_options import LayerOption, RoutingOptions, load
 
     path = tmp_path / "demo.diggerrouter.json"
-    context = RoutingContext(path, ["F.Cu", "B.Cu"], ["Default"], RoutingOptions())
-    window.backend.routing_context = lambda: context
+    context = SettingsContext(path, ["F.Cu", "B.Cu"], ["Default"], RoutingOptions())
+    window.backend.settings_context = lambda: context
     window._has_settings = True
     window._update_buttons()
     assert window.settings_button.IsEnabled()
@@ -723,9 +723,9 @@ def test_knopf_einstellungen_speichert_neben_dem_projekt(app, window, monkeypatc
 
 def test_einstellungen_brauchen_ein_gespeichertes_projekt(app, window, monkeypatch):
     """@relation(RTE-050, scope=function)"""
-    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.kicad_backend import SettingsContext
 
-    window.backend.routing_context = lambda: RoutingContext(None)
+    window.backend.settings_context = lambda: SettingsContext(None)
     window._has_settings = True
     told = []
     monkeypatch.setattr(window, "_show_info", lambda title, message: told.append(message))
@@ -738,12 +738,12 @@ def test_einstellungen_brauchen_ein_gespeichertes_projekt(app, window, monkeypat
 def test_winkel_je_netz_ueber_das_kontextmenue(app, window, monkeypatch, tmp_path):
     """@relation(RK-002, scope=function)"""
     # RK-002: the user overrides the angles for single nets.
-    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.kicad_backend import SettingsContext
     from diggerrouter.routing_options import RoutingOptions, load, save
 
     path = tmp_path / "demo.diggerrouter.json"
     save(path, RoutingOptions(net_angles={"D2": "90"}, via_cost_mm=8.0))
-    window.backend.routing_context = lambda: RoutingContext(path, ["F.Cu"], ["Default"], load(path))
+    window.backend.settings_context = lambda: SettingsContext(path, ["F.Cu"], ["Default"], load(path))
     window._has_settings = True
     asked = []
 
@@ -798,12 +798,12 @@ class ContextMenuEvent:
 def test_kontextmenue_gilt_fuer_die_auswahl(app, window, monkeypatch, tmp_path):
     """@relation(RK-002, scope=function)"""
     # RK-002: a right click on a row of the selection sets all chosen nets.
-    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.kicad_backend import SettingsContext
     from diggerrouter.routing_options import RoutingOptions, load, save
 
     path = tmp_path / "demo.diggerrouter.json"
     save(path, RoutingOptions(net_angles={names(window)[0]: "90"}))
-    window.backend.routing_context = lambda: RoutingContext(path, ["F.Cu"], ["Default"], load(path))
+    window.backend.settings_context = lambda: SettingsContext(path, ["F.Cu"], ["Default"], load(path))
     window._has_settings = True
     first, second, third = names(window)[:3]
     seen = []
@@ -834,12 +834,12 @@ def test_kontextmenue_gilt_fuer_die_auswahl(app, window, monkeypatch, tmp_path):
 def test_winkel_je_netz_kommt_in_den_aktuellen_stand(app, window, monkeypatch, tmp_path):
     """@relation(RK-002, scope=function)"""
     # What changes while the menu is open is kept.
-    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.kicad_backend import SettingsContext
     from diggerrouter.routing_options import RoutingOptions, load, save
 
     path = tmp_path / "demo.diggerrouter.json"
     save(path, RoutingOptions())
-    window.backend.routing_context = lambda: RoutingContext(path, ["F.Cu"], ["Default"], load(path))
+    window.backend.settings_context = lambda: SettingsContext(path, ["F.Cu"], ["Default"], load(path))
     window._has_settings = True
 
     def ask(chosen, current):
@@ -855,14 +855,14 @@ def test_winkel_je_netz_kommt_in_den_aktuellen_stand(app, window, monkeypatch, t
 def test_winkel_je_netz_nicht_in_ein_anderes_projekt(app, window, monkeypatch, tmp_path):
     """@relation(RTE-050, scope=function)"""
     # If the board changes while the menu is open, nothing is stored.
-    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.kicad_backend import SettingsContext
     from diggerrouter.routing_options import RoutingOptions, load, save
 
     old, new = tmp_path / "alt.diggerrouter.json", tmp_path / "neu.diggerrouter.json"
     save(old, RoutingOptions())
     save(new, RoutingOptions())
     current = [old]
-    window.backend.routing_context = lambda: RoutingContext(current[0], ["F.Cu"], ["Default"], load(current[0]))
+    window.backend.settings_context = lambda: SettingsContext(current[0], ["F.Cu"], ["Default"], load(current[0]))
     window._has_settings = True
     told = []
     monkeypatch.setattr(window, "_show_info", lambda title, message: told.append(message))
@@ -882,14 +882,14 @@ def test_winkel_je_netz_nicht_in_ein_anderes_projekt(app, window, monkeypatch, t
 def test_einstellungen_nicht_in_ein_anderes_projekt(app, window, monkeypatch, tmp_path):
     """@relation(RTE-050, scope=function)"""
     # If the board changes while the window is open, nothing is stored.
-    from diggerrouter.kicad_backend import RoutingContext
+    from diggerrouter.kicad_backend import SettingsContext
     from diggerrouter.routing_options import RoutingOptions, load, save
 
     old, new = tmp_path / "alt.diggerrouter.json", tmp_path / "neu.diggerrouter.json"
     save(old, RoutingOptions())
     save(new, RoutingOptions())
     current = [old]
-    window.backend.routing_context = lambda: RoutingContext(current[0], ["F.Cu"], ["Default"], load(current[0]))
+    window.backend.settings_context = lambda: SettingsContext(current[0], ["F.Cu"], ["Default"], load(current[0]))
     window._has_settings = True
     told = []
     monkeypatch.setattr(window, "_show_info", lambda title, message: told.append(message))

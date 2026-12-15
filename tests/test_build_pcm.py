@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "plugin"))
 
 import build_pcm  # noqa: E402
-from diggerrouter import core  # noqa: E402
+from diggerrouter import core_process  # noqa: E402
 
 
 @pytest.fixture
@@ -218,26 +218,26 @@ def test_plugin_json_und_metadata_nennen_dasselbe_plugin():
 )
 def test_plattform_wird_auf_ein_paketverzeichnis_abgebildet(system, machine, expected):
     """@relation(ARCH-015, scope=function)"""
-    tag = core.platform_tag(system, machine)
+    tag = core_process.platform_tag(system, machine)
     assert tag == expected
     assert tag in build_pcm.CORE_PLATFORMS
 
 
 def test_kern_wird_gefunden_und_ausfuehrbar_gemacht(tmp_path, monkeypatch):
     """@relation(ARCH-015, scope=function)"""
-    monkeypatch.delenv(core.ENV_OVERRIDE, raising=False)
-    path = tmp_path / core.platform_tag() / core.executable_name()
+    monkeypatch.delenv(core_process.ENV_OVERRIDE, raising=False)
+    path = tmp_path / core_process.platform_tag() / core_process.executable_name()
     path.parent.mkdir(parents=True)
     path.write_text("#!/bin/sh\n")
     path.chmod(0o644)
 
-    assert core.find_core(tmp_path) == path
+    assert core_process.find_core(tmp_path) == path
     if sys.platform != "win32":
         assert path.stat().st_mode & 0o111
 
 
 def test_fehlender_kern_nennt_die_plattform(tmp_path, monkeypatch):
     """@relation(ARCH-015, scope=function)"""
-    monkeypatch.delenv(core.ENV_OVERRIDE, raising=False)
-    with pytest.raises(core.CoreNotFoundError, match=core.platform_tag()):
-        core.find_core(tmp_path)
+    monkeypatch.delenv(core_process.ENV_OVERRIDE, raising=False)
+    with pytest.raises(core_process.CoreNotFoundError, match=core_process.platform_tag()):
+        core_process.find_core(tmp_path)

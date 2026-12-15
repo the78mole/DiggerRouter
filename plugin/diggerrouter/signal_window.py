@@ -2,8 +2,8 @@
 
 The plugin runs as a process of its own next to KiCad. The window is thereby
 non-modal by itself, stays open and can be moved freely (SIG-001 to SIG-003).
-All access to KiCad runs in a thread of its own so that the window stays
-usable (SIG-006). The IPC API reports no changes, the window therefore queries
+All access to KiCad runs in a thread of its own (``window_worker.py``) so that
+the window stays usable (SIG-006). The IPC API reports no changes, the window therefore queries
 the board anew at short intervals (SIG-004).
 
 The user interface uses wxPython like KiCad itself. What gets by without a
@@ -14,23 +14,21 @@ user interface is in ``signal_list.py``.
 
 from __future__ import annotations
 
-import json
-import queue
 import threading
 import time
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Protocol
+from typing import Callable
 
 import wx
 import wx.dataview as dv
 
-from . import actions, i18n, routing_options, signal_list
-from .actions import DissolveResult, RouteResult
+from . import option_hints, actions, route_messages, i18n, routing_options, signal_list
+from .actions import DissolveResult, RouteSummary
 from .i18n import N_, tr
-from .kicad_backend import BackendBusy, BackendNoBoard, BackendUnavailable
 from .kicad_theme import Theme
 from .signal_list import NetTable, Row
+from .window_state import WindowState
+from .window_worker import Backend, Failure, WindowWorker
 
 CHECK, NAME, PROGRESS, MIN_LENGTH, ROUTED_LENGTH, ROUTE, DISSOLVE = range(7)
 #: Column headers. The display translates them with ``tr``.
@@ -51,191 +49,6 @@ MIN_POLL_MS = 1000
 POLL_FACTOR = 4
 #: After this many seconds without a connection to KiCad the window closes.
 GIVE_UP_AFTER_S = 30.0
-
-
-class Backend(Protocol):
-    """Access to the board. Runs in the worker thread."""
-
-    def status(self) -> list[dict]:
-        """Routing state per net as the core delivers it."""
-
-    def route(
-        self,
-        nets: list[str],
-        board_name: str | None = None,
-        *,
-        progress: Callable[[dict], None] | None = None,
-        cancel: threading.Event | None = None,
-        decide: Callable[[actions.Cancelled], str] | None = None,
-        unlock: Callable[[int], bool] | None = None,
-    ) -> RouteResult:
-        """Adds the missing connections of the nets on the named board.
-
-        ``progress`` receives the state before every net, ``cancel`` cancels,
-        ``decide`` asks after a cancellation what happens to what was laid.
-        ``unlock`` asks whether locked items may give way (RTE-035).
-
-        @relation(RTE-035, scope=function)
-        """
-
-    def dissolve(self, nets: list[str], allow_locked: int) -> DissolveResult | int:
-        """Rips up the nets.
-
-        ``allow_locked`` is the number of locked items whose deletion the user
-        has confirmed. If more are affected, the function deletes nothing and
-        returns the current number (RTE-007).
-
-        @relation(RTE-007, scope=function)
-        """
-
-
-@dataclass
-class Failure:
-    message: str
-    #: KiCad cannot be reached (as opposed to busy or error).
-    unavailable: bool = False
-    #: KiCad is running but has no board open.
-    no_board: bool = False
-
-
-def failure_from(error: Exception) -> Failure:
-    if isinstance(error, BackendUnavailable):
-        return Failure(tr("KiCad is not reachable."), unavailable=True)
-    if isinstance(error, BackendNoBoard):
-        return Failure(tr("No board is open in KiCad."), no_board=True)
-    if isinstance(error, BackendBusy):
-        return Failure(tr("KiCad is busy."))
-    return Failure(str(error) or type(error).__name__)
-
-
-class Worker:
-    """Runs queries and actions one after the other in a thread of its own.
-
-    Results go back to the window with ``wx.CallAfter``.
-    """
-
-    def __init__(self, backend: Backend, window: "SignalListWindow"):
-        self._backend = backend
-        self._window = window
-        self._jobs: queue.Queue = queue.Queue()
-        self._refresh_pending = False
-        self._stopped = False
-        self._thread = threading.Thread(target=self._run, name="diggerrouter-kicad", daemon=True)
-        self._thread.start()
-
-    def refresh(self) -> None:
-        if not self._refresh_pending:
-            self._refresh_pending = True
-            self._jobs.put(self._refresh)
-
-    def dissolve(self, nets: list[str], allow_locked: int) -> None:
-        self._jobs.put(lambda: self._dissolve(list(nets), allow_locked))
-
-    def route(self, nets: list[str], board: object = None, cancel: threading.Event | None = None) -> None:
-        self._jobs.put(lambda: self._route(list(nets), board, cancel))
-
-    def context(self, board: object = None, deliver: Callable | None = None) -> None:
-        """Fetches layers, net classes and settings of the board and passes them to
-        ``deliver``."""
-        self._jobs.put(lambda: self._context(board, deliver or self._window.on_context))
-
-    def stop(self) -> None:
-        """Waits until the running task has ended and ends the thread."""
-        self._stopped = True
-        self._jobs.put(None)
-        self._thread.join()
-
-    def _run(self) -> None:
-        while True:
-            job = self._jobs.get()
-            if job is None:
-                return
-            if not self._stopped:
-                job()
-
-    def _deliver(self, function: Callable, *args) -> None:
-        if not self._stopped:
-            wx.CallAfter(self._call, function, *args)
-
-    def _call(self, function: Callable, *args) -> None:
-        if not self._stopped:
-            function(*args)
-
-    def _refresh(self) -> None:
-        self._refresh_pending = False
-        started = time.monotonic()
-        try:
-            rows = signal_list.rows_from_status(self._backend.status())
-        except Exception as error:  # noqa: BLE001 - every cause is displayed
-            self._deliver(self._window.on_refresh_failed, failure_from(error))
-            return
-        board = getattr(self._backend, "board_name", None)
-        self._deliver(self._window.on_refreshed, rows, time.monotonic() - started, board)
-
-    def _context(self, board: object, deliver: Callable) -> None:
-        try:
-            context = self._backend.routing_context()
-            # The settings belong to the board that the list shows.
-            if board is not None and getattr(self._backend, "board_name", board) != board:
-                raise actions.BoardChanged(
-                    tr("A different board is open in KiCad in the meantime. Please open the settings again.")
-                )
-        except Exception as error:  # noqa: BLE001
-            self._deliver(self._window.on_context_failed, failure_from(error))
-            return
-        self._deliver(deliver, context)
-
-    def _dissolve(self, nets: list[str], allow_locked: int) -> None:
-        try:
-            result = self._backend.dissolve(nets, allow_locked)
-        except Exception as error:  # noqa: BLE001
-            self._deliver(self._window.on_action_failed, failure_from(error), "dissolve")
-            return
-        if isinstance(result, int):
-            self._deliver(self._window.on_confirmation_needed, nets, result)
-        else:
-            self._deliver(self._window.on_dissolved, result)
-
-    def _decide(self, state: actions.Cancelled) -> str:
-        """Lets the window ask and waits for the answer (RTE-042).
-
-        @relation(RTE-042, scope=function)
-        """
-        # Once the window is closed it can no longer ask: then everything
-        # stays.
-        return self._ask_window(self._window.on_cancel_decision, state, actions.KEEP)
-
-    def _unlock(self, count: int) -> bool:
-        """Asks whether locked items may give way (RTE-035). Without an answer: no.
-
-        @relation(RTE-035, scope=function)
-        """
-        return self._ask_window(self._window.on_locked_in_way, count, False)
-
-    def _ask_window(self, ask: Callable, subject: object, default):
-        reply: queue.Queue = queue.Queue()
-        self._deliver(ask, subject, reply.put)
-        while not self._stopped:
-            try:
-                return reply.get(timeout=0.2)
-            except queue.Empty:
-                continue
-        return default
-
-    def _route(self, nets: list[str], board: object, cancel: threading.Event | None) -> None:
-        try:
-            result = self._backend.route(
-                nets,
-                board,
-                progress=lambda event: self._deliver(self._window.on_route_progress, event),
-                cancel=cancel,
-                decide=self._decide,
-                unlock=self._unlock,
-            )
-        except Exception as error:  # noqa: BLE001
-            self._deliver(self._window.on_action_failed, failure_from(error), "route")
-            return
-        self._deliver(self._window.on_routed, result)
 
 
 def _colour(color: tuple) -> wx.Colour:
@@ -485,38 +298,6 @@ class ButtonRenderer(dv.DataViewCustomRenderer):
         return True
 
 
-class Settings:
-    """Size, position and "Keep on top" of the window in a file.
-
-    @relation(SIG-008, scope=class)
-    """
-
-    def __init__(self, path: Path | str | None):
-        self._path = Path(path) if path else None
-        self._data: dict = {}
-        if self._path is not None:
-            try:
-                data = json.loads(self._path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                data = {}
-            self._data = data if isinstance(data, dict) else {}
-
-    def get(self, key: str, default=None):
-        return self._data.get(key, default)
-
-    def set(self, key: str, value) -> None:
-        self._data[key] = value
-
-    def save(self) -> None:
-        if self._path is None:
-            return
-        try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._path.write_text(json.dumps(self._data, indent=2), encoding="utf-8")
-        except OSError:
-            pass  # Settings are not important enough for a message.
-
-
 class SignalListWindow(wx.Frame):
     """The window with search field, list and the buttons for marked nets."""
 
@@ -524,7 +305,7 @@ class SignalListWindow(wx.Frame):
         self,
         backend: Backend,
         theme: Theme | None = None,
-        settings: Settings | None = None,
+        settings: WindowState | None = None,
         *,
         language_dir: Path | str | None = None,
         on_language: Callable[[], None] | None = None,
@@ -534,7 +315,7 @@ class SignalListWindow(wx.Frame):
 
         @relation(UR-011, SIG-042, scope=function)
         """
-        self._settings = settings or Settings(None)
+        self._settings = settings or WindowState(None)
         self._language_dir = language_dir
         self._on_language = on_language
         on_top = bool(self._settings.get("on_top", True))
@@ -585,7 +366,7 @@ class SignalListWindow(wx.Frame):
         self.settings_button.SetToolTip(tr("Layers, vias, net classes and limits for routing this board."))
         self.settings_button.Bind(wx.EVT_BUTTON, lambda event: self.open_settings())
         #: Without access to the board there is nothing to set.
-        self._has_settings = hasattr(backend, "routing_context")
+        self._has_settings = hasattr(backend, "settings_context")
         self._settings_pending = False
 
         self.list = dv.DataViewCtrl(panel, style=dv.DV_ROW_LINES | dv.DV_MULTIPLE)
@@ -658,7 +439,7 @@ class SignalListWindow(wx.Frame):
         self.Bind(wx.EVT_TIMER, lambda event: self._worker.refresh(), self._timer)
         self.Bind(wx.EVT_CLOSE, self._on_close)
 
-        self._worker = Worker(backend, self)
+        self._worker = WindowWorker(backend, self)
         self._update_buttons()
         self._worker.refresh()
 
@@ -1055,7 +836,7 @@ class SignalListWindow(wx.Frame):
                 tr(
                     "{nets}: tracks with angles \"{angles}\" from the next routing on.",
                     nets=label,
-                    angles=routing_options.angle_label(choice),
+                    angles=option_hints.angle_label(choice),
                 )
             )
 
@@ -1113,9 +894,9 @@ class SignalListWindow(wx.Frame):
             return
         self.model.set_active(event.get("net"))
         if not self._cancel.is_set():
-            self._set_message(actions.progress_text(event, signal_list.display_name))
+            self._set_message(route_messages.progress_text(event, signal_list.display_name))
 
-    def on_cancel_decision(self, state: actions.Cancelled, reply: Callable[[str], None]) -> None:
+    def on_cancel_decision(self, state: actions.CancelledState, reply: Callable[[str], None]) -> None:
         reply(self._ask_cancel(state))
 
     def on_locked_in_way(self, count: int, reply: Callable[[bool], None]) -> None:
@@ -1126,7 +907,7 @@ class SignalListWindow(wx.Frame):
 
         return ask_unlock(self, count)
 
-    def _ask_cancel(self, state: actions.Cancelled) -> str:
+    def _ask_cancel(self, state: actions.CancelledState) -> str:
         from .route_dialogs import ask_cancel_choice
 
         return ask_cancel_choice(self, state, signal_list.display_name)
@@ -1135,13 +916,13 @@ class SignalListWindow(wx.Frame):
         self._cancel = None
         self.model.set_active(None)
 
-    def on_routed(self, result: RouteResult) -> None:
+    def on_routed(self, result: RouteSummary) -> None:
         """@relation(RTE-006, scope=function)"""
         self._routing_ended()
-        text = actions.route_summary(result, signal_list.display_name)
+        text = route_messages.route_summary(result, signal_list.display_name)
         # As after routing by hand, KiCad does not refill the zones by itself.
         # The hint is therefore in the message.
-        hint = actions.zone_hint(result, signal_list.display_name)
+        hint = route_messages.zone_hint(result, signal_list.display_name)
         self._set_busy(False, "\n".join(part for part in (text, hint) if part))
         self._timer.Stop()
         self._worker.refresh()
@@ -1150,7 +931,7 @@ class SignalListWindow(wx.Frame):
         elif (result.incomplete or result.reopened) and result.end != "cancelled":
             # The user has to learn which nets stay open (RTE-006). After a
             # cancellation they know it already.
-            details = actions.open_connections([*result.incomplete, *result.reopened], signal_list.display_name)
+            details = route_messages.open_connections([*result.incomplete, *result.reopened], signal_list.display_name)
             parts = (text, tr("Open connections:\n{details}", details=details), hint)
             self._show_info(tr("Routing incomplete"), "\n\n".join(part for part in parts if part))
 

@@ -19,7 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "plugin"))
 
-from diggerrouter import core, kicad_board  # noqa: E402
+from diggerrouter import core_process, kicad_board, project_file  # noqa: E402
 
 MM = 1_000_000
 
@@ -89,10 +89,10 @@ def test_netze_je_routing_stand():
 
 def built_core() -> Path | None:
     """The core built with ``cargo build``, if available."""
-    override = os.environ.get(core.ENV_OVERRIDE)
+    override = os.environ.get(core_process.ENV_OVERRIDE)
     if override and Path(override).is_file():
         return Path(override)
-    name = core.executable_name()
+    name = core_process.executable_name()
     for profile in ("debug", "release"):
         path = ROOT / "target" / profile / name
         if path.is_file():
@@ -130,7 +130,7 @@ def test_kern_berechnet_den_routing_stand(core_path):
             {"id": "t", "net": "N", "layer": "F.Cu", "start": [0, 0], "end": [10 * MM, 0], "width": MM // 4}
         ],
     }
-    (net,) = core.board_status(board, detail=True, path=core_path)
+    (net,) = core_process.board_status(board, detail=True, path=core_path)
     assert (net["connected"], net["endpoints"], net["state"]) == (2, 3, "partial")
     assert net["min_length"] == 20 * MM and net["routed_length"] == 10 * MM
     assert net["islands"] == [["a", "b"], ["c"]]
@@ -138,11 +138,11 @@ def test_kern_berechnet_den_routing_stand(core_path):
 
 def test_fehler_des_kerns_wird_zur_ausnahme(core_path):
     """@relation(UR-011, scope=function)"""
-    with pytest.raises(core.CoreError) as error:
-        core.run_core("tanzen", path=core_path)
+    with pytest.raises(core_process.CoreError) as error:
+        core_process.run_core("tanzen", path=core_path)
     assert error.value.code == "unknown_command"
-    with pytest.raises(core.CoreError) as error:
-        core.board_status({"layers": [], "tracks": [
+    with pytest.raises(core_process.CoreError) as error:
+        core_process.board_status({"layers": [], "tracks": [
             {"id": "t", "net": "N", "layer": "F.Cu", "start": [0, 0], "end": [1, 0], "width": 1}
         ]}, path=core_path)
     assert error.value.code == "invalid_board"
@@ -153,14 +153,14 @@ def test_vorgaben_der_platine_aus_der_projektdatei():
     project = {"board": {"design_settings": {"rules": {
         "min_clearance": 0.15, "min_copper_edge_clearance": 0.3, "min_hole_to_hole": "kaputt", "min_via_diameter": -1,
     }}}}
-    rules = kicad_board.rules_from_project(project)
+    rules = project_file.rules_from_project(project)
     assert rules["min_clearance"] == 150_000
     assert rules["min_copper_edge_clearance"] == 300_000
     # Missing and unusable values fall back to the defaults of KiCad.
-    assert rules["min_hole_to_hole"] == kicad_board.DEFAULT_RULES["min_hole_to_hole"]
-    assert rules["min_via_diameter"] == kicad_board.DEFAULT_RULES["min_via_diameter"]
-    assert kicad_board.rules_from_project(None) == kicad_board.DEFAULT_RULES
-    assert kicad_board.rules_from_project({"board": None}) == kicad_board.DEFAULT_RULES
+    assert rules["min_hole_to_hole"] == project_file.DEFAULT_RULES["min_hole_to_hole"]
+    assert rules["min_via_diameter"] == project_file.DEFAULT_RULES["min_via_diameter"]
+    assert project_file.rules_from_project(None) == project_file.DEFAULT_RULES
+    assert project_file.rules_from_project({"board": None}) == project_file.DEFAULT_RULES
 
 
 def board_with_project(directory, classes=()):
@@ -172,25 +172,25 @@ def test_vorgaben_aus_der_datei_des_projekts(tmp_path):
     """@relation(RTE-005, scope=function)"""
     board = board_with_project(tmp_path)
     # Without a project file the defaults of KiCad apply.
-    assert kicad_board.read_rules(board) == kicad_board.DEFAULT_RULES
+    assert project_file.read_rules(board) == project_file.DEFAULT_RULES
     (tmp_path / "demo.kicad_pro").write_text('{"board": {"design_settings": {"rules": {"min_clearance": 0.3}}}}')
-    assert kicad_board.read_rules(board)["min_clearance"] == 300_000
+    assert project_file.read_rules(board)["min_clearance"] == 300_000
 
 
 def test_kaputte_projektdatei_ist_ein_fehler(tmp_path):
     """@relation(UR-011, scope=function)"""
     # Otherwise the plugin would route with weaker constraints than set.
     (tmp_path / "demo.kicad_pro").write_text("{kaputt")
-    with pytest.raises(kicad_board.ProjectFileError):
-        kicad_board.read_rules(board_with_project(tmp_path))
+    with pytest.raises(project_file.ProjectFileError):
+        project_file.read_rules(board_with_project(tmp_path))
 
 
 def test_netzklassen_des_projekts():
     """@relation(RTE-005, scope=function)"""
     default = SimpleNamespace(name="Default")
-    assert kicad_board.project_classes(board_with_project(".", [default])) == [default]
+    assert project_file.project_classes(board_with_project(".", [default])) == [default]
     broken = SimpleNamespace(get_project=lambda: (_ for _ in ()).throw(RuntimeError("alt")))
-    assert kicad_board.project_classes(broken) == []
+    assert project_file.project_classes(broken) == []
 
 
 def test_vorgaben_der_netzklasse():
@@ -208,12 +208,12 @@ def test_vorgaben_der_netzklasse():
 
 def test_erlaubte_via_typen_aus_der_projektdatei():
     """@relation(RK-020, scope=function)"""
-    rules = kicad_board.rules_from_project(None)
+    rules = project_file.rules_from_project(None)
     assert (rules["allow_blind_buried_vias"], rules["allow_microvias"]) == (False, False)
     project = {"board": {"design_settings": {"rules": {
         "allow_blind_buried_vias": True, "allow_microvias": "ja", "min_microvia_diameter": 0.2,
     }}}}
-    rules = kicad_board.rules_from_project(project)
+    rules = project_file.rules_from_project(project)
     assert rules["allow_blind_buried_vias"] is True
     # What is not a boolean allows nothing.
     assert rules["allow_microvias"] is False
@@ -224,10 +224,10 @@ def test_erlaubte_via_typen_aus_der_projektdatei():
         {"name": "Power", "microvia_diameter": 0, "microvia_drill": "x"},
         {"microvia_diameter": 0.3},
     ]}}
-    assert kicad_board.microvias_from_project(project) == {
+    assert project_file.microvias_from_project(project) == {
         "Default": {"microvia_diameter": 300_000, "microvia_drill": 100_000},
     }
-    assert kicad_board.microvias_from_project(None) == {}
+    assert project_file.microvias_from_project(None) == {}
 
 
 def test_text_auf_kupfer_wird_zum_hindernis():
@@ -273,7 +273,7 @@ def test_kern_versteht_die_einstellungen_der_kupferflaechen(core_path):
     }
 
     def crossed(**settings):
-        result = core.route(board, ["A"], options=RoutingOptions(**settings).to_core(), path=core_path)
+        result = core_process.route(board, ["A"], options=RoutingOptions(**settings).to_core(), path=core_path)
         assert result["nets"][0]["complete"] is True
         return result["crossed_zones"]
 
@@ -300,7 +300,7 @@ def test_kern_routet_ein_netz(core_path):
         "nets": [{"name": "A", "class": "Default"}],
         "pads": [pad("R1", 0), pad("R2", 10 * MM)],
     }
-    result = core.route(board, ["A"], path=core_path)
+    result = core_process.route(board, ["A"], path=core_path)
     assert (result["end"], result["passes"]) == ("complete", 1)
     assert result["nets"] == [
         {"name": "A", "found": True, "complete": True, "search_limit": False, "tracks": 1, "vias": 0, "open": [],
@@ -338,7 +338,7 @@ def test_kern_meldet_seinen_stand(core_path):
     """@relation(SIG-006, scope=function)"""
     board = many_nets(3)
     events = []
-    result = core.route(board, ["N002", "N000", "N001"], on_progress=events.append, path=core_path)
+    result = core_process.route(board, ["N002", "N000", "N001"], on_progress=events.append, path=core_path)
     assert [(e["event"], e["net"], e["index"], e["count"]) for e in events] == [
         ("progress", "N000", 1, 3), ("progress", "N001", 2, 3), ("progress", "N002", 3, 3)
     ]
@@ -360,7 +360,7 @@ def test_kern_bricht_auf_zuruf_ab(core_path):
         if event["index"] == 5:
             cancel.set()
 
-    result = core.route(board, names, on_progress=on_progress, cancel=cancel, path=core_path)
+    result = core_process.route(board, names, on_progress=on_progress, cancel=cancel, path=core_path)
     assert result["end"] == "cancelled"
     done = [net for net in result["nets"] if net["complete"]]
     # What was laid up to the cancellation comes back (RTE-041).
@@ -370,27 +370,27 @@ def test_kern_bricht_auf_zuruf_ab(core_path):
 
 def test_kern_haelt_das_zeitlimit_ein(core_path):
     """@relation(RK-070, scope=function)"""
-    result = core.route(many_nets(3), ["N000"], options={"time_limit_ms": 0}, path=core_path)
+    result = core_process.route(many_nets(3), ["N000"], options={"time_limit_ms": 0}, path=core_path)
     assert result["end"] == "time_limit" and result["tracks"] == []
 
 
 def test_fehler_des_kerns_beim_routen(core_path):
     """@relation(UR-011, scope=function)"""
-    with pytest.raises(core.CoreError) as error:
-        core.route({"layers": [{"name": "F.Cu"}], "pads": [{"id": "x", "net": "A", "position": [0, 0],
+    with pytest.raises(core_process.CoreError) as error:
+        core_process.route({"layers": [{"name": "F.Cu"}], "pads": [{"id": "x", "net": "A", "position": [0, 0],
                     "shapes": [{"layer": "fehlt", "polygons": []}]}], "nets": [{"name": "A"}]}, ["A"], path=core_path)
     assert error.value.code == "invalid_board"
 
 
 def test_allgemeiner_aufruf_ueberspringt_die_meldungen(core_path):
     """@relation(ARCH-014, scope=function)"""
-    result = core.run_core("route", {"board": many_nets(3), "nets": ["N000", "N001"]}, path=core_path)
+    result = core_process.run_core("route", {"board": many_nets(3), "nets": ["N000", "N001"]}, path=core_path)
     assert result["end"] == "complete" and len(result["tracks"]) == 2
 
 
 def test_zeitlimit_in_sekunden(core_path):
     """@relation(RK-070, scope=function)"""
-    assert core.route(many_nets(3), ["N000"], timeout=0, path=core_path)["end"] == "time_limit"
+    assert core_process.route(many_nets(3), ["N000"], timeout=0, path=core_path)["end"] == "time_limit"
 
 
 @pytest.mark.skipif(os.name == "nt", reason="braucht ein Shell-Skript als Kern")
@@ -400,23 +400,23 @@ def test_aelterer_kern_wird_abgelehnt(tmp_path):
     old = tmp_path / "digger-core"
     old.write_text('#!/bin/sh\necho \'{"name":"digger-core","version":"0.0.0"}\'\n', encoding="utf-8")
     old.chmod(0o755)
-    with pytest.raises(core.CoreError) as error:
-        core.route(many_nets(1), ["N000"], path=old)
+    with pytest.raises(core_process.CoreError) as error:
+        core_process.route(many_nets(1), ["N000"], path=old)
     assert error.value.code == "incompatible_core"
 
 
 def test_kern_nennt_den_stand_des_ablaufs(core_path):
     """@relation(ARCH-016, scope=function)"""
-    assert core.core_version(core_path)["protocol"] == core.STREAM_PROTOCOL
+    assert core_process.core_version(core_path)["protocol"] == core_process.STREAM_PROTOCOL
     protocol = (ROOT / "core" / "src" / "protocol.rs").read_text(encoding="utf-8")
-    assert f"pub const PROTOCOL: u32 = {core.STREAM_PROTOCOL};" in protocol
+    assert f"pub const PROTOCOL: u32 = {core_process.STREAM_PROTOCOL};" in protocol
 
 
 def test_schema_von_plugin_und_kern_stimmt_ueberein():
     """@relation(ARCH-016, scope=function)"""
     model = (ROOT / "core" / "src" / "model.rs").read_text(encoding="utf-8")
-    assert f"pub const SCHEMA: u32 = {core.SCHEMA};" in model
-    assert kicad_board.SCHEMA == core.SCHEMA
+    assert f"pub const SCHEMA: u32 = {core_process.SCHEMA};" in model
+    assert kicad_board.SCHEMA == core_process.SCHEMA
 
 
 def rule_area(tracks, vias, layers=("F.Cu", "Edge.Cuts")):

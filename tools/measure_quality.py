@@ -184,7 +184,7 @@ def main() -> int:
 
     from kipy import KiCad
 
-    from diggerrouter.core import board_status
+    from diggerrouter.core_process import board_status
     from diggerrouter.kicad_backend import KiCadBackend
     from diggerrouter.kicad_board import read_board
 

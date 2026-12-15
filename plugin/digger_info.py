@@ -16,7 +16,7 @@ import sys
 from diggerrouter import __version__
 from diggerrouter.i18n import tr
 from diggerrouter.wx_check import wx_problem, wx_summary
-from diggerrouter.core import (
+from diggerrouter.core_process import (
     CoreNotFoundError,
     board_status,
     core_version,

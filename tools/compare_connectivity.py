@@ -29,7 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "plugin"))
 
-from diggerrouter.core import board_status  # noqa: E402
+from diggerrouter.core_process import board_status  # noqa: E402
 from diggerrouter.kicad_board import read_board  # noqa: E402
 
 

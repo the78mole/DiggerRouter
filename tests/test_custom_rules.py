@@ -11,7 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "plugin"))
 
-from diggerrouter import actions, custom_rules, kicad_board  # noqa: E402
+from diggerrouter import actions, route_messages, custom_rules, kicad_board, project_file  # noqa: E402
 
 LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
 
@@ -125,34 +125,34 @@ def test_regeln_kommen_aus_der_datei_neben_dem_projekt(tmp_path):
     """@relation(RK-040, scope=function)"""
     board = FakeBoard(tmp_path)
     # Without a file there are no rules.
-    assert kicad_board.read_custom_rules(board).widths == []
+    assert project_file.read_custom_rules(board).widths == []
     (tmp_path / "demo.kicad_dru").write_text(RULES, encoding="utf-8")
-    rules = kicad_board.read_custom_rules(board)
+    rules = project_file.read_custom_rules(board)
     classes = {
         "Default": {"name": "Default", "track_width": 250_000},
         "HS": {"name": "HS", "track_width": None},
         "Power": {"name": "Power", "track_width": 800_000},
     }
-    kicad_board.apply_custom_rules(classes, rules, LAYERS)
+    project_file.apply_custom_rules(classes, rules, LAYERS)
     assert classes["Default"]["layer_widths"] == {"In1.Cu": 150_000, "In2.Cu": 150_000}
     # Without a width of its own the class computes with that of Default.
     assert classes["HS"]["layer_widths"]["In2.Cu"] == 200_000
     assert classes["Power"]["layer_widths"] == {"In1.Cu": 150_000, "In2.Cu": 150_000, "B.Cu": 800_000}
     # A broken file is an error: otherwise the plugin would route with wrong widths.
     (tmp_path / "demo.kicad_dru").write_text("(rule", encoding="utf-8")
-    with pytest.raises(kicad_board.ProjectFileError):
-        kicad_board.read_custom_rules(board)
+    with pytest.raises(project_file.ProjectFileError):
+        project_file.read_custom_rules(board)
 
 
 def test_hinweis_auf_nicht_ausgewertete_regeln():
     """@relation(RK-040, scope=function)"""
-    result = actions.RouteResult(skipped_rules=["In einer Fläche"], tracks=3)
-    hint = actions.rule_hint(result)
+    result = actions.RouteSummary(skipped_rules=["In einer Fläche"], tracks=3)
+    hint = route_messages.rule_hint(result)
     assert 'Die eigene Regel "In einer Fläche" zur Leiterbahnbreite konnte' in hint
-    assert actions.zone_hint(result) == hint
+    assert route_messages.zone_hint(result) == hint
     # Without new tracks there is nothing to report.
-    assert actions.rule_hint(actions.RouteResult(skipped_rules=["x"])) == ""
-    many = actions.rule_hint(actions.RouteResult(skipped_rules=[str(i) for i in range(7)], tracks=1))
+    assert route_messages.rule_hint(actions.RouteSummary(skipped_rules=["x"])) == ""
+    many = route_messages.rule_hint(actions.RouteSummary(skipped_rules=[str(i) for i in range(7)], tracks=1))
     assert many.startswith("Die eigenen Regeln") and "…" in many and "konnten" in many
 
 
@@ -276,12 +276,12 @@ def test_laenge_und_laengengleichheit_je_netz():
 
 def test_hinweis_auf_nicht_ausgewertete_laengenregeln():
     """@relation(RTE-031, scope=function)"""
-    result = actions.RouteResult(skipped_length_rules=["In einer Fläche"], tracks=3, shoved=["/D0"])
-    hint = actions.length_rule_hint(result)
+    result = actions.RouteSummary(skipped_length_rules=["In einer Fläche"], tracks=3, shoved=["/D0"])
+    hint = route_messages.length_rule_hint(result)
     assert '"In einer Fläche"' in hint and "DRC" in hint
-    assert hint in actions.zone_hint(result)
+    assert hint in route_messages.zone_hint(result)
     # Without moved copper the run changes no length of other nets.
-    assert actions.length_rule_hint(actions.RouteResult(skipped_length_rules=["x"], tracks=3)) == ""
+    assert route_messages.length_rule_hint(actions.RouteSummary(skipped_length_rules=["x"], tracks=3)) == ""
 
 
 class FakeStackupLayer:
@@ -324,7 +324,7 @@ def test_hoehe_der_lagen_aus_dem_lagenaufbau():
 def test_vorgaben_zur_laenge_stehen_am_netz():
     """@relation(RTE-031, scope=function)"""
     nets = [{"name": "/D0", "class": "DDR"}, {"name": "/LED", "class": None}]
-    kicad_board.apply_length_rules(nets, custom_rules.read(LENGTHS))
+    project_file.apply_length_rules(nets, custom_rules.read(LENGTHS))
     assert nets == [
         {"name": "/D0", "class": "DDR", "spec": {"fixed": True, "length": {"min": 30_000_000, "max": 60_000_000}}},
         {"name": "/LED", "class": None},

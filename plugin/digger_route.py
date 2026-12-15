@@ -17,7 +17,7 @@ import queue
 import sys
 import threading
 
-from diggerrouter import actions, i18n
+from diggerrouter import actions, route_messages, i18n
 from diggerrouter.i18n import tr
 from diggerrouter.signal_list import display_name
 from diggerrouter.wx_check import explain_missing_wx, wx_problem
@@ -46,7 +46,7 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
     state: dict = {"text": start, "question": None, "result": None, "error": None}
     reply: queue.Queue = queue.Queue()
 
-    def decide(cancelled: actions.Cancelled) -> str:
+    def decide(cancelled: actions.CancelledState) -> str:
         state["question"] = cancelled
         return reply.get()
 
@@ -61,7 +61,7 @@ def route_with_progress(backend, nets: list[str], board_name: str | None):
             state["result"] = backend.route(
                 nets,
                 board_name,
-                progress=lambda event: state.update(text=actions.progress_text(event, display_name)),
+                progress=lambda event: state.update(text=route_messages.progress_text(event, display_name)),
                 cancel=cancel,
                 decide=decide,
                 unlock=unlock,
@@ -187,8 +187,8 @@ def main() -> int:
         say(tr("Routing failed: {error}", error=error), error=True)
         return 1
 
-    text = actions.route_summary(result, display_name)
-    hint = actions.zone_hint(result, display_name)
+    text = route_messages.route_summary(result, display_name)
+    hint = route_messages.zone_hint(result, display_name)
     if result.end == "cancelled":
         # The user has cancelled and already decided what stays.
         if hint and result.tracks + result.vias:
@@ -197,7 +197,7 @@ def main() -> int:
         else:
             quiet(text)
     elif result.incomplete or result.reopened:
-        details = actions.open_connections([*result.incomplete, *result.reopened], display_name)
+        details = route_messages.open_connections([*result.incomplete, *result.reopened], display_name)
         parts = (text, tr("Open connections:\n{details}", details=details), hint)
         say("\n\n".join(part for part in parts if part), error=True)
     elif not result.nets:

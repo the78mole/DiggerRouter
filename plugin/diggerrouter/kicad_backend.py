@@ -11,9 +11,10 @@ from typing import Any, Callable
 
 from . import actions, routing_options
 from .i18n import tr
-from .actions import DissolveResult, RouteResult
-from .core import board_status
-from .kicad_board import copper_layers, project_classes, read_board
+from .actions import DissolveResult, RouteSummary
+from .core_process import board_status
+from .kicad_board import copper_layers, read_board
+from .project_file import project_classes
 
 #: Time to wait for an answer from KiCad in milliseconds. Reading large boards
 #: takes several seconds.
@@ -72,7 +73,7 @@ class ZoneInfo:
 
 
 @dataclass
-class RoutingContext:
+class SettingsContext:
     """What the "Settings" window has to know about the board."""
 
     #: File of the settings. ``None`` as long as the board belongs to no saved
@@ -149,7 +150,7 @@ class KiCadBackend:
         """
 
         def run(board: Any) -> DissolveResult | int:
-            routing = actions.collect_routing(board, nets)
+            routing = actions.collect_copper(board, nets)
             if routing.locked > allow_locked:
                 return routing.locked
             return actions.dissolve(board, routing)
@@ -163,9 +164,9 @@ class KiCadBackend:
         *,
         progress: Callable[[dict], None] | None = None,
         cancel: Any = None,
-        decide: Callable[[actions.Cancelled], str] | None = None,
+        decide: Callable[[actions.CancelledState], str] | None = None,
         unlock: Callable[[int], bool] | None = None,
-    ) -> RouteResult:
+    ) -> RouteSummary:
         """Adds the missing connections of the nets (RTE-001).
 
         ``board_name`` is the board on which the user chose the nets. If another one
@@ -175,7 +176,7 @@ class KiCadBackend:
         @relation(RTE-001, ARCH-004, scope=function)
         """
 
-        def run(board: Any) -> RouteResult:
+        def run(board: Any) -> RouteSummary:
             if board_name is not None and getattr(board, "name", None) != board_name:
                 raise actions.BoardChanged(tr("A different board is open in KiCad in the meantime. Nothing was routed."))
             extra = {"progress": progress, "cancel": cancel, "decide": decide, "unlock": unlock}
@@ -183,15 +184,15 @@ class KiCadBackend:
 
         return self._call(run)
 
-    def routing_context(self) -> RoutingContext:
+    def settings_context(self) -> SettingsContext:
         """Layers, net classes and stored settings of the open board."""
 
-        def run(board: Any) -> RoutingContext:
+        def run(board: Any) -> SettingsContext:
             path = routing_options.options_path(board)
             names = {getattr(netclass, "name", "") for netclass in project_classes(board)} | {"Default"}
             classes = ["Default", *sorted(name for name in names if name and name != "Default")]
             layers = [name for _, name in copper_layers(board)]
-            return RoutingContext(path, layers, classes, routing_options.load(path), board_zones(board))
+            return SettingsContext(path, layers, classes, routing_options.load(path), board_zones(board))
 
         return self._call(run)
 
