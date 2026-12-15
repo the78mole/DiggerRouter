@@ -93,6 +93,14 @@ sudo apt-get install --no-install-recommends python3-wxgtk4.0 python3-pytest xvf
 xvfb-run -a /usr/bin/python3 -m pytest tests/test_signal_window.py
 ```
 
+The tests in `tests/test_kicad_python.py` check what the plugin hands to the
+IPC API. They need kicad-python and are skipped without it:
+
+```sh
+pip install "$(grep '^kicad-python==' plugin/requirements.txt)"
+pytest tests/test_kicad_python.py
+```
+
 For work on the requirements:
 
 ```sh
@@ -182,6 +190,10 @@ that costs little additional code.
 - [`tools/compare_connectivity.py`](tools/compare_connectivity.py) compares
   the routing state of the core with a running KiCad instance. Run it when
   you change something in the connectivity check.
+- [`tools/compare_cores.py`](tools/compare_cores.py) compares the answers of
+  two versions of the core byte by byte, without KiCad:
+  `python tools/compare_cores.py --base origin/main`. Run it when you
+  restructure the core and the routing result must not change.
 - **A pull request that changes the routing result shows a screenshot of the
   newly routed `pic_programmer` in its description.** Clear the board, route
   it anew and put the picture into `docs/`.

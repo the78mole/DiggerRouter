@@ -4,7 +4,7 @@
 use digger_core::protocol::handle;
 use serde_json::{json, Value};
 
-pub use crate::shared::{rect, track, MM, WIDTH};
+pub use crate::shared::{record, rect, track, MM, WIDTH};
 
 pub const CLEARANCE: i64 = 200_000;
 pub const VIA: i64 = 600_000;
@@ -76,6 +76,7 @@ pub fn crossed_headers() -> Vec<Value> {
 
 pub fn route(board: &Value, nets: &[&str]) -> Value {
     let request = json!({"schema": 1, "command": "route", "board": board, "nets": nets});
+    record(&request);
     let response = serde_json::to_value(handle(&request.to_string())).unwrap();
     assert_eq!(response["ok"], true, "{response}");
     response["result"].clone()
@@ -247,6 +248,7 @@ pub fn connected_after(board: &Value, result: &Value, net: &str) -> (u64, u64) {
         .collect();
     after["vias"] = json!(vias);
     let request = json!({"schema": 1, "command": "status", "board": after});
+    record(&request);
     let response = serde_json::to_value(handle(&request.to_string())).unwrap();
     assert_eq!(response["ok"], true, "{response}");
     let status = response["result"]["nets"]
@@ -274,10 +276,11 @@ pub fn route_with(
     use digger_core::protocol::{respond, Request};
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    let request: Request = serde_json::from_value(json!({
+    let request = json!({
         "schema": 1, "command": "route", "board": board, "nets": nets, "options": options
-    }))
-    .unwrap();
+    });
+    record(&request);
+    let request: Request = serde_json::from_value(request).unwrap();
     let cancel = AtomicBool::new(false);
     let mut events = Vec::new();
     let response = respond(request, &cancel, &mut |event| {

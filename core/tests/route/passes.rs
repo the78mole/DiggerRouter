@@ -1,7 +1,7 @@
 //! Several nets, passes and cancellation.
 
 use super::common::{
-    assert_clear, board, connected_after, crossed_headers, pad, rect, route, route_with,
+    assert_clear, board, connected_after, crossed_headers, pad, record, rect, route, route_with,
     three_nets, track, walled, CLEARANCE, EDGE, MM, VIA, WIDTH,
 };
 use serde_json::{json, Value};
@@ -188,10 +188,9 @@ fn cancel_in_a_repeated_run_keeps_the_best_result() {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     let b = crossing_nets(false);
-    let request: Request = serde_json::from_value(json!({
-        "schema": 1, "command": "route", "board": b, "nets": ["A", "B"]
-    }))
-    .unwrap();
+    let request = json!({"schema": 1, "command": "route", "board": b, "nets": ["A", "B"]});
+    record(&request);
+    let request: Request = serde_json::from_value(request).unwrap();
     let cancel = AtomicBool::new(false);
     let response = respond(request, &cancel, &mut |event| {
         if serde_json::to_value(event).unwrap()["attempt"] == 2 {

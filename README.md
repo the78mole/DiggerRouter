@@ -95,6 +95,7 @@ Three things are different:
 | [`docs/logo.png`](docs/logo.png) | Logo, `pcm/resources/icon.png` and `plugin/icons/icon-*.png` are cut out of it |
 | [`tools/build_pcm.py`](tools/build_pcm.py) | Builds the package, `packages.json` and `repository.json` |
 | [`tools/compare_connectivity.py`](tools/compare_connectivity.py) | Compares the routing state of the core with a running KiCad instance |
+| [`tools/compare_cores.py`](tools/compare_cores.py) | Compares two versions of the routing core byte by byte, for restructuring without changed behaviour |
 | [`tests`](tests) | Tests for packaging, reading the board, calling the core and the signal list |
 | [`req`](req) | Requirements |
 
