@@ -1,10 +1,10 @@
-//! A net in progress (`Job`): its groups and what the run has laid for it.
+//! A net in progress (`NetJob`): its groups and what the run has laid for it.
 //!
 //! @relation(RTE-002, scope=file)
 
-use super::anchors::{Component, Stuck};
-use super::cost::Params;
-use super::options::PadRef;
+use super::anchors::{ConnectFailure, CopperGroup};
+use super::net_rules::NetRules;
+use super::result::PadRef;
 use super::search::Anchor;
 use super::MAX_TRIES;
 use crate::connectivity::{self, UnionFind};
@@ -22,10 +22,10 @@ pub(super) fn pad_ref(board: &Board, index: usize) -> PadRef {
 }
 
 /// A net that is to be routed, with its state.
-pub(super) struct Job {
+pub(super) struct NetJob {
     pub(super) name: String,
-    pub(super) params: Params,
-    pub(super) parts: Vec<Component>,
+    pub(super) rules: NetRules,
+    pub(super) parts: Vec<CopperGroup>,
     pub(super) tracks: usize,
     pub(super) vias: usize,
     /// The net class has priority (RK-042).
@@ -37,9 +37,9 @@ pub(super) struct Job {
     /// @relation(RK-043, scope=function)
     pub(super) excluded: bool,
     /// The copper of the net that already lies on the board.
-    pub(super) copper: Vec<connectivity::Item>,
+    pub(super) copper: Vec<connectivity::CopperItem>,
     /// The groups before the first connection, with the stubs.
-    pub(super) base: Vec<Component>,
+    pub(super) base: Vec<CopperGroup>,
     /// The connections that the core has laid.
     pub(super) laid: Vec<Laid>,
     /// Shoving has relaid copper of the net: `base` and `laid` no longer
@@ -62,7 +62,7 @@ pub(super) struct Laid {
 
 /// The groups of the net if the connection `without` is missing. `None` if
 /// copper without any endpoint would then be left over.
-pub(super) fn regroup(job: &Job, without: usize) -> Option<Vec<Component>> {
+pub(super) fn regroup(job: &NetJob, without: usize) -> Option<Vec<CopperGroup>> {
     let base = job.base.len();
     let alive: Vec<usize> = (0..job.laid.len())
         .filter(|&j| j != without && !job.laid[j].dead)
@@ -80,7 +80,7 @@ pub(super) fn regroup(job: &Job, without: usize) -> Option<Vec<Component>> {
                     on(&c.anchors)
                         || c.areas
                             .iter()
-                            .any(|a| a.layer == layer && a.holds(at, job.params.width(layer) / 2))
+                            .any(|a| a.layer == layer && a.holds(at, job.rules.width(layer) / 2))
                 })
                 .or_else(|| {
                     alive
@@ -93,7 +93,7 @@ pub(super) fn regroup(job: &Job, without: usize) -> Option<Vec<Component>> {
             }
         }
     }
-    let mut groups: BTreeMap<usize, Component> = BTreeMap::new();
+    let mut groups: BTreeMap<usize, CopperGroup> = BTreeMap::new();
     for (i, part) in job.base.iter().enumerate() {
         let group = groups_of.find(i);
         match groups.get_mut(&group) {
@@ -106,7 +106,7 @@ pub(super) fn regroup(job: &Job, without: usize) -> Option<Vec<Component>> {
             None => {
                 groups.insert(
                     group,
-                    Component {
+                    CopperGroup {
                         stuck: None,
                         tries: 0,
                         shove_failed: None,
@@ -126,7 +126,7 @@ pub(super) fn regroup(job: &Job, without: usize) -> Option<Vec<Component>> {
     Some(groups.into_values().collect())
 }
 
-impl Job {
+impl NetJob {
     /// All endpoints are connected. Zones without an endpoint do not count.
     pub(super) fn complete(&self) -> bool {
         self.parts.iter().filter(|c| !c.pads.is_empty()).count() <= 1
@@ -138,7 +138,7 @@ impl Job {
     /// outside either. If all other groups are like that, the search from
     /// this one is not worthwhile.
     pub(super) fn next(&self) -> Option<usize> {
-        let reachable = |c: &Component| c.stuck != Some(Stuck::Blocked);
+        let reachable = |c: &CopperGroup| c.stuck != Some(ConnectFailure::Blocked);
         let count = self.parts.iter().filter(|c| reachable(c)).count();
         // Small groups search first, groups with a zone last: from a pad the
         // zone of the net is a near target, from the zone the pad could be
@@ -176,7 +176,7 @@ impl Job {
         let unproven = self
             .parts
             .iter()
-            .filter(|c| !c.pads.is_empty() && c.stuck != Some(Stuck::Blocked))
+            .filter(|c| !c.pads.is_empty() && c.stuck != Some(ConnectFailure::Blocked))
             .count();
         !self.complete() && unproven > 1
     }

@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::connectivity::{Item, Source};
+use crate::connectivity::{CopperItem, CopperSource};
 use crate::geom::{point_near_segment, BBox, Polygon, Pt};
 use crate::model::Board;
 
@@ -24,14 +24,14 @@ const NONE: u32 = u32::MAX;
 /// New copper as a segment with radius. The radius already contains the
 /// clearance that the zone keeps.
 #[derive(Clone, Copy)]
-pub struct Copper {
+pub struct NewCopper {
     pub a: Pt,
     pub b: Pt,
     pub r: i64,
 }
 
 #[derive(Clone)]
-struct Seat {
+struct PadSeat {
     pad: usize,
     /// Cells under the pad.
     cells: Vec<u32>,
@@ -46,13 +46,13 @@ struct Raster {
     cols: usize,
     rows: usize,
     inside: Vec<bool>,
-    seats: Vec<Seat>,
+    seats: Vec<PadSeat>,
 }
 
 /// An island of a filled copper zone with the pads of its net that are
 /// attached to it.
 #[derive(Clone)]
-pub struct Plane {
+pub struct ZoneIsland {
     /// Index of the zone in the board.
     pub zone: usize,
     pub layer: usize,
@@ -66,15 +66,15 @@ pub struct Plane {
     half_width: i64,
     raster: Option<Raster>,
     /// Copper that the run has already laid through the island.
-    pub copper: Vec<Copper>,
+    pub copper: Vec<NewCopper>,
     /// Pads that this copper cuts off from the island.
     pub cut: BTreeSet<usize>,
 }
 
-/// State of an island, see `Plane::state`.
+/// State of an island, see `ZoneIsland::state`.
 #[derive(Clone)]
-pub struct PlaneState {
-    copper: Vec<Copper>,
+pub struct IslandState {
+    copper: Vec<NewCopper>,
     pub cut: BTreeSet<usize>,
     pads: Vec<usize>,
     pad_boxes: Vec<BBox>,
@@ -82,22 +82,23 @@ pub struct PlaneState {
 
 /// The islands of the board. They can lose pads only if at least two are
 /// attached to them. During routing more are added (`attach`).
-pub fn planes(board: &Board, copper: &BTreeMap<String, Vec<Item>>) -> Vec<Plane> {
-    let mut planes = Vec::new();
+pub fn islands(board: &Board, copper: &BTreeMap<String, Vec<CopperItem>>) -> Vec<ZoneIsland> {
+    let mut islands = Vec::new();
     for items in copper.values() {
         let pads: Vec<_> = items
             .iter()
             .filter_map(|item| match item.source {
-                Source::Pad(index) => Some((index, item)),
+                CopperSource::Pad(index) => Some((index, item)),
                 _ => None,
             })
             .collect();
         for item in items {
-            let (Source::Zone(zone), Some((layer, polygon))) = (item.source, item.island()) else {
+            let (CopperSource::Zone(zone), Some((layer, polygon))) = (item.source, item.island())
+            else {
                 continue;
             };
             let attached: Vec<_> = pads.iter().filter(|(_, pad)| pad.touches(item)).collect();
-            planes.push(Plane {
+            islands.push(ZoneIsland {
                 zone,
                 layer,
                 polygon: polygon.clone(),
@@ -110,7 +111,7 @@ pub fn planes(board: &Board, copper: &BTreeMap<String, Vec<Item>>) -> Vec<Plane>
             });
         }
     }
-    planes
+    islands
 }
 
 /// Numbers the connected pieces of the mask. Cells adjoin through their four
@@ -199,7 +200,7 @@ impl Raster {
         let home = label(&raster.inside, cols);
         for (pad, cells) in seats {
             let home = home[cells[0] as usize];
-            raster.seats.push(Seat { pad, cells, home });
+            raster.seats.push(PadSeat { pad, cells, home });
         }
         raster
     }
@@ -228,7 +229,7 @@ impl Raster {
     /// The pieces into which the island falls when the copper with the
     /// allowance `extra` is left out: per cell the number of its piece. The
     /// copper of the pads and the place `also` stay.
-    fn rests(&self, copper: &[&Copper], extra: i64, also: Option<BBox>) -> Vec<u32> {
+    fn rests(&self, copper: &[&NewCopper], extra: i64, also: Option<BBox>) -> Vec<u32> {
         let mut mask = self.inside.clone();
         for c in copper {
             // A strip narrower than a cell would not separate in the grid.
@@ -270,7 +271,7 @@ impl Raster {
 
     /// Would a connection at the place `at` lie in a piece that is separated
     /// from the piece with the most pads?
-    fn isolated(&self, copper: &[&Copper], extra: i64, at: BBox) -> bool {
+    fn isolated(&self, copper: &[&NewCopper], extra: i64, at: BBox) -> bool {
         let labels = self.rests(copper, extra, Some(at));
         let mut pads: BTreeMap<u32, BTreeSet<usize>> = BTreeMap::new();
         for seat in &self.seats {
@@ -291,7 +292,7 @@ impl Raster {
 
     /// Pads that are no longer attached to the piece with the most pads when
     /// the copper with the allowance `extra` is left out.
-    fn cut(&self, copper: &[&Copper], extra: i64) -> BTreeSet<usize> {
+    fn cut(&self, copper: &[&NewCopper], extra: i64) -> BTreeSet<usize> {
         let labels = self.rests(copper, extra, None);
         // Per piece of the untouched island: which pads are attached to which
         // remainder.
@@ -327,15 +328,15 @@ impl Raster {
     }
 }
 
-impl Plane {
+impl ZoneIsland {
     /// Can the copper touch the island?
-    pub fn touched_by(&self, c: &Copper) -> bool {
+    pub fn touched_by(&self, c: &NewCopper) -> bool {
         self.polygon.near_segment(c.a, c.b, c.r + self.half_width)
     }
 
     /// Pads that are separated from the rest of the island when `more` is
     /// added to the copper already laid.
-    pub fn cut_with(&mut self, more: &[Copper]) -> BTreeSet<usize> {
+    pub fn cut_with(&mut self, more: &[NewCopper]) -> BTreeSet<usize> {
         if self.pads.len() < 2 {
             return BTreeSet::new();
         }
@@ -343,7 +344,7 @@ impl Plane {
             self.raster = Some(Raster::new(&self.polygon, &self.pads, &self.pad_boxes));
         }
         let raster = self.raster.as_ref().expect("just created");
-        let copper: Vec<&Copper> = self.copper.iter().chain(more).collect();
+        let copper: Vec<&NewCopper> = self.copper.iter().chain(more).collect();
         raster.cut(&copper, self.half_width)
     }
 
@@ -357,7 +358,7 @@ impl Plane {
             self.raster = Some(Raster::new(&self.polygon, &self.pads, &self.pad_boxes));
         }
         let raster = self.raster.as_ref().expect("just created");
-        let copper: Vec<&Copper> = self.copper.iter().collect();
+        let copper: Vec<&NewCopper> = self.copper.iter().collect();
         raster.isolated(&copper, self.half_width, at)
     }
 
@@ -374,7 +375,7 @@ impl Plane {
                 &fresh
             }
         };
-        let copper: Vec<&Copper> = self.copper.iter().collect();
+        let copper: Vec<&NewCopper> = self.copper.iter().collect();
         raster.isolated(&copper, self.half_width, at)
     }
 
@@ -395,8 +396,8 @@ impl Plane {
 
     /// The state of the island for resetting later: the copper laid, what it
     /// cuts off, and the pads attached to it.
-    pub fn state(&self) -> PlaneState {
-        PlaneState {
+    pub fn state(&self) -> IslandState {
+        IslandState {
             copper: self.copper.clone(),
             cut: self.cut.clone(),
             pads: self.pads.clone(),
@@ -405,7 +406,7 @@ impl Plane {
     }
 
     /// Resets the island to a state from `state`.
-    pub fn restore(&mut self, state: PlaneState) {
+    pub fn restore(&mut self, state: IslandState) {
         // With other pads the grid no longer applies.
         if self.pads != state.pads {
             self.raster = None;
@@ -441,7 +442,7 @@ impl Plane {
     }
 
     /// Records the copper as laid and remembers what it cuts off.
-    pub fn add(&mut self, more: &[Copper]) {
+    pub fn add(&mut self, more: &[NewCopper]) {
         self.cut = self.cut_with(more);
         self.copper.extend_from_slice(more);
     }

@@ -3,7 +3,8 @@
 //!
 //! @relation(RTE-010, RTE-011, RTE-012, RTE-013, RTE-014, SIG-019, SIG-020, scope=file)
 
-use crate::connectivity::{self, ModelError, NetCopper, Source};
+use crate::connectivity::{self, CopperSource, NetCopper};
+use crate::error::ModelError;
 use crate::geom::Pt;
 use crate::model::Board;
 use serde::Serialize;
@@ -112,7 +113,7 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
 
     for (item, &group) in copper.items.iter().zip(&copper.group) {
         match item.source {
-            Source::Pad(i) => {
+            CopperSource::Pad(i) => {
                 let pad = &board.pads[i];
                 if !pad.no_connect {
                     endpoint_groups
@@ -123,7 +124,7 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
                     pads.push((pad.component.clone(), pad.number.clone()));
                 }
             }
-            Source::Track(i) => {
+            CopperSource::Track(i) => {
                 tracks += 1;
                 let name = board.tracks[i].layer.as_str();
                 let place = board
@@ -135,11 +136,11 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
                 locked += board.tracks[i].locked as usize;
                 groups_with_track.insert(group);
             }
-            Source::Via(i) => {
+            CopperSource::Via(i) => {
                 vias += 1;
                 locked += board.vias[i].locked as usize;
             }
-            Source::Zone(_) | Source::Graphic(_) => {}
+            CopperSource::Zone(_) | CopperSource::Graphic(_) => {}
         }
     }
 

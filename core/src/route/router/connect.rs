@@ -4,13 +4,17 @@
 
 use super::Router;
 use crate::geom::{BBox, Pt};
-use crate::route::anchors::{anchor_bbox, nearest, track_anchors, trim, Component, Stuck};
-use crate::route::cost::{Params, Tune, ViaSpec};
+use crate::route::anchors::{
+    anchor_bbox, nearest, track_anchors, trim, ConnectFailure, CopperGroup,
+};
+use crate::route::cost::SearchCosts;
+use crate::route::net_rules::{NetRules, ViaSpec};
+use crate::route::obstacle_map::{Obstacle, ObstacleKind, SurchargeZone, UnitOrigin};
 use crate::route::oct::{capsules, octilinear, Oct};
-use crate::route::options::{Angles, NewTrack, NewVia, ViaKind};
+use crate::route::options::Angles;
 use crate::route::range_mask;
-use crate::route::search::{direction, Anchor, Area, Outcome, Search, ANY};
-use crate::route::world::{Costly, Kind, Obstacle, Origin};
+use crate::route::result::{NewTrack, NewVia, ViaKind};
+use crate::route::search::{direction, Anchor, Outcome, Search, TargetZone, ANY};
 use crate::route::{BEND_45, BEND_90, MAX_TRIES, NO_DIR, VIA_COST};
 
 /// Every how many-th piece of a new slanted track gives lines to the search.
@@ -70,15 +74,202 @@ fn stretches(path: &[(Pt, usize)], sources: &[Anchor], goals: &[Anchor]) -> Vec<
     out
 }
 
+/// One attempt of the search for a connection.
+struct Attempt<'c> {
+    costs: &'c SearchCosts,
+    /// The search stays inside this window.
+    window: BBox,
+    allow_via: bool,
+    /// Largest number of nodes.
+    budget: usize,
+    /// Up to this distance from its obstacle a line forms nodes.
+    local: i64,
+    /// All anchor points count, not only the nearest.
+    everything: bool,
+}
+
+/// The windows the attempts search in.
+struct Windows {
+    /// Around the nearest anchor points, for the search without a via.
+    near: BBox,
+    /// The same, wider by what a via costs more than usual (RK-022).
+    ///
+    /// @relation(RK-022, scope=function)
+    via: BBox,
+    /// The whole board.
+    board: BBox,
+}
+
+/// The group in which the path ends: at one of its anchor points or in one
+/// of its zones.
+fn reached_group(
+    rules: &NetRules,
+    parts: &[CopperGroup],
+    source: usize,
+    path: &[(Pt, usize)],
+) -> usize {
+    let (end, layer) = *path.last().expect("a path has an end");
+    let other = |i: &usize| *i != source;
+    (0..parts.len())
+        .filter(other)
+        .find(|&i| {
+            parts[i]
+                .anchors
+                .iter()
+                .any(|a| a.at == end && a.layers & 1 << layer != 0)
+        })
+        .or_else(|| {
+            let r = rules.width(layer) / 2;
+            (0..parts.len()).filter(other).find(|&i| {
+                parts[i]
+                    .areas
+                    .iter()
+                    .any(|a| a.layer == layer && a.holds(end, r))
+            })
+        })
+        .expect("the target belongs to a group")
+}
+
 impl Router<'_> {
+    /// When shoving, copper nearby gives way: the search through movable
+    /// copper and that of the displaced nets stay in a window that is large
+    /// enough for the arc around an obstacle. Otherwise every attempt would
+    /// cost the whole board.
+    fn searches_nearby(&self) -> bool {
+        self.map.give_way.ghost.is_some() || self.shove.depth > 0
+    }
+
+    /// The windows for a connection whose nearest anchor points span `near`
+    /// and all of whose targets span `span`.
+    fn windows(&self, rules: &NetRules, near: BBox, span: BBox, nearby: bool) -> Windows {
+        let extent = (near.max.x - near.min.x).max(near.max.y - near.min.y);
+        let margin = if nearby {
+            extent.max(6_000_000)
+        } else {
+            (extent / 3).max(3_000_000)
+        };
+        // If vias are more expensive than usual, a further detour without a
+        // via pays off. The search with a via therefore looks correspondingly
+        // further (RK-022). The cheapest type that this net may place counts.
+        let cheapest = (0..3)
+            .filter(|&kind| rules.via_types[kind].is_some())
+            .map(|kind| self.search.costs.via_costs[kind])
+            .min()
+            .unwrap_or(self.search.costs.via_cost);
+        let dear = cheapest.saturating_sub(VIA_COST) as i64;
+        Windows {
+            near: near.expanded(margin),
+            via: near.expanded(margin + dear),
+            board: self
+                .map
+                .bounds
+                .map_or(span, |b| b.union(span))
+                .expanded(1_000_000),
+        }
+    }
+
+    /// The attempts in their order: first without a via (RK-012), then with
+    /// one, last on the whole board. The last attempt takes all anchor
+    /// points, not only the nearest. After a failure (`level` above 0) only
+    /// the whole board, more thoroughly than before (RK-050): the attempts in
+    /// the window have already failed.
+    ///
+    /// @relation(RK-012, RK-050, scope=function)
+    fn attempts(
+        &self,
+        windows: &Windows,
+        level: u32,
+        nearby: bool,
+        same_layer: bool,
+    ) -> Vec<Attempt<'_>> {
+        let multilayer = self.map.layer_count > 1 && self.search.vias;
+        let in_window = |window: BBox, allow_via: bool| Attempt {
+            costs: &self.search.costs,
+            window,
+            allow_via,
+            budget: BUDGET_WINDOW,
+            local: LOCAL,
+            everything: false,
+        };
+        let mut attempts = Vec::new();
+        if let Some((_, vias)) = self.search.ceiling {
+            // The upper limit keeps the search small: one attempt suffices.
+            attempts.push(Attempt {
+                costs: &self.search.costs,
+                window: windows.board,
+                allow_via: multilayer && vias,
+                budget: BUDGET_BOARD,
+                local: 3 * LOCAL,
+                everything: true,
+            });
+        } else if level == 0 || nearby {
+            if same_layer {
+                attempts.push(in_window(windows.near, false));
+            }
+            if multilayer {
+                attempts.push(in_window(windows.via, true));
+            }
+        }
+        for costs in [Some(&self.search.costs), self.search.relaxed.as_ref()]
+            .into_iter()
+            .flatten()
+            .filter(|_| self.search.ceiling.is_none() && !nearby)
+        {
+            attempts.push(Attempt {
+                costs,
+                window: windows.board,
+                allow_via: multilayer,
+                budget: BUDGET_BOARD << level,
+                local: (3 * LOCAL) << level,
+                everything: true,
+            });
+        }
+        attempts
+    }
+
+    /// The targets the search can reach at all. A target that lies only on
+    /// blocked layers is reached solely by a via exactly at its place. If
+    /// that does not work, the search would scan the whole board in vain.
+    fn reachable(
+        &self,
+        rules: &NetRules,
+        costs: &SearchCosts,
+        targets: &[Anchor],
+        allow_via: bool,
+    ) -> Vec<Anchor> {
+        let open = costs.open();
+        let layers = self.map.layer_count;
+        let via_fits = |g: &Anchor, on: usize| {
+            (0..layers).any(|other| {
+                other != on
+                    && self
+                        .map
+                        .via_choice(rules, &costs.via_costs, g.at, on, other)
+                        .is_some()
+            })
+        };
+        targets
+            .iter()
+            .filter(|g| {
+                g.layers & open != 0
+                    || (allow_via
+                        && (0..layers).any(|on| g.layers & 1 << on != 0 && via_fits(g, on)))
+            })
+            .copied()
+            .collect()
+    }
+
+    /// Searches a path from the group `source` to one of the other groups.
+    /// Returns the path and the group it reaches.
+    ///
     /// @relation(RK-022, RK-032, RK-012, RK-050, scope=function)
     pub(in crate::route) fn connect(
         &self,
-        params: Params,
-        parts: &[Component],
+        rules: NetRules,
+        parts: &[CopperGroup],
         source: usize,
         skip: &[(usize, BBox)],
-    ) -> Result<(Vec<(Pt, usize)>, usize), Stuck> {
+    ) -> Result<(Vec<(Pt, usize)>, usize), ConnectFailure> {
         let source_box = anchor_bbox(&parts[source].anchors);
         let all_goals: Vec<Anchor> = parts
             .iter()
@@ -86,7 +277,7 @@ impl Router<'_> {
             .filter(|&(i, _)| i != source)
             .flat_map(|(_, c)| c.anchors.iter().copied())
             .collect();
-        let areas: Vec<&Area> = parts
+        let areas: Vec<&TargetZone> = parts
             .iter()
             .enumerate()
             .filter(|&(i, _)| i != source)
@@ -103,119 +294,38 @@ impl Router<'_> {
             b.union(a.polygon.bbox())
         });
         let near = with(source_box, &goals);
-        let extent = (near.max.x - near.min.x).max(near.max.y - near.min.y);
-        // When shoving, copper nearby gives way: the search through movable
-        // copper and that of the displaced nets stay in a window that is
-        // large enough for the arc around an obstacle. Otherwise every
-        // attempt would cost the whole board.
-        let nearby = self.world.ghost.is_some() || self.depth > 0;
-        let margin = if nearby {
-            extent.max(6_000_000)
-        } else {
-            (extent / 3).max(3_000_000)
-        };
-        let window = near.expanded(margin);
-        // If vias are more expensive than usual, a further detour without a
-        // via pays off. The search with a via therefore looks correspondingly
-        // further (RK-022). The cheapest type that this net may place counts.
-        let cheapest = (0..3)
-            .filter(|&kind| params.via_types[kind].is_some())
-            .map(|kind| self.tune.via_costs[kind])
-            .min()
-            .unwrap_or(self.tune.via_cost);
-        let dear = cheapest.saturating_sub(VIA_COST) as i64;
-        let via_window = near.expanded(margin + dear);
-        let board_window = self
-            .world
-            .bounds
-            .map_or(span, |b| b.union(span))
-            .expanded(1_000_000);
-
+        let nearby = self.searches_nearby();
+        let windows = self.windows(&rules, near, span, nearby);
         let source_layers = sources.iter().fold(0, |mask, s| mask | s.layers);
         // If a zone of the net lies on another layer, the via to it is often
         // the shorter path than the track to the next pad (RK-032). Then the
         // search with a via decides on the cost.
-        let plane = areas.iter().any(|a| source_layers & 1 << a.layer == 0);
-        let same_layer = !plane
+        let zone_elsewhere = areas.iter().any(|a| source_layers & 1 << a.layer == 0);
+        let same_layer = !zone_elsewhere
             && (goals.iter().any(|g| source_layers & g.layers != 0)
                 || areas.iter().any(|a| source_layers & 1 << a.layer != 0));
-        let multilayer = self.world.layer_count > 1 && self.vias;
-        // First without a via (RK-012), then with one, last on the whole board.
-        // The last attempt takes all anchor points, not only the nearest. After
-        // a failure only the whole board, more thoroughly than before (RK-050):
-        // the attempts in the window have already failed.
         let level = parts[source].tries.min(MAX_TRIES - 1);
-        let mut attempts = Vec::new();
-        if let Some((_, vias)) = self.ceiling {
-            // The upper limit keeps the search small: one attempt suffices.
-            attempts.push((
-                &self.tune,
-                board_window,
-                multilayer && vias,
-                BUDGET_BOARD,
-                3 * LOCAL,
-                true,
-            ));
-        } else if level == 0 || nearby {
-            if same_layer {
-                attempts.push((&self.tune, window, false, BUDGET_WINDOW, LOCAL, false));
-            }
-            if multilayer {
-                attempts.push((&self.tune, via_window, true, BUDGET_WINDOW, LOCAL, false));
-            }
-        }
-        for tune in [Some(&self.tune), self.relaxed.as_ref()]
-            .into_iter()
-            .flatten()
-            .filter(|_| self.ceiling.is_none() && !nearby)
-        {
-            attempts.push((
-                tune,
-                board_window,
-                multilayer,
-                BUDGET_BOARD << level,
-                (3 * LOCAL) << level,
-                true,
-            ));
-        }
+        let attempts = self.attempts(&windows, level, nearby, same_layer);
 
         let stop = || self.stop().is_some();
-        let mut stuck = Stuck::Blocked;
-        for (tune, window, allow_via, budget, local, everything) in attempts {
-            let (from, to) = if everything {
+        let mut stuck = ConnectFailure::Blocked;
+        for attempt in attempts {
+            let Attempt {
+                costs,
+                window,
+                allow_via,
+                budget,
+                local,
+                ..
+            } = attempt;
+            let (from, to) = if attempt.everything {
                 (all_sources.as_slice(), all_goals.as_slice())
             } else {
                 (sources.as_slice(), goals.as_slice())
             };
-            // A target that lies only on blocked layers is reached solely by
-            // a via exactly at its place. If that does not work, the search
-            // would scan the whole board in vain.
-            let open = tune.open();
-            let to: Vec<Anchor> = to
-                .iter()
-                .filter(|g| {
-                    g.layers & open != 0
-                        || (allow_via
-                            && (0..self.world.layer_count).any(|on| {
-                                g.layers & 1 << on != 0
-                                    && (0..self.world.layer_count).any(|other| {
-                                        other != on
-                                            && self
-                                                .world
-                                                .via_choice(
-                                                    &params,
-                                                    &tune.via_costs,
-                                                    g.at,
-                                                    on,
-                                                    other,
-                                                )
-                                                .is_some()
-                                    })
-                            }))
-                })
-                .copied()
-                .collect();
-            let areas: Vec<&Area> = areas
+            let open = costs.open();
+            let to = self.reachable(&rules, costs, to, allow_via);
+            let areas: Vec<&TargetZone> = areas
                 .iter()
                 .filter(|a| allow_via || open & 1 << a.layer != 0)
                 .copied()
@@ -225,53 +335,26 @@ impl Router<'_> {
             }
             let to = to.as_slice();
             let mut search = Search::new(
-                &self.world,
-                tune,
-                params,
-                from,
-                to,
-                areas,
-                window,
-                allow_via,
-                local,
+                &self.map, costs, rules, from, to, areas, window, allow_via, local,
             );
-            search.ceiling = self.ceiling.map_or(u64::MAX, |(most, _)| most);
+            search.ceiling = self.search.ceiling.map_or(u64::MAX, |(most, _)| most);
             match search.run(from, allow_via, budget, &stop) {
                 Outcome::Found(path) => {
                     let mut path = trim(path, all_sources, &all_goals);
-                    if params.angles == Angles::Any {
-                        path = self.straighten(tune, params, path, all_sources, &all_goals);
-                    } else if params.tighten {
-                        path = self.tighten(tune, params, path, all_sources, &all_goals);
+                    if rules.angles == Angles::Any {
+                        path = self.straighten(costs, rules, path, all_sources, &all_goals);
+                    } else if rules.tighten {
+                        path = self.tighten(costs, rules, path, all_sources, &all_goals);
                     }
-                    let (end, layer) = *path.last().expect("a path has an end");
-                    let other = |i: &usize| *i != source;
-                    let reached = (0..parts.len())
-                        .filter(other)
-                        .find(|&i| {
-                            parts[i]
-                                .anchors
-                                .iter()
-                                .any(|a| a.at == end && a.layers & 1 << layer != 0)
-                        })
-                        .or_else(|| {
-                            let r = params.width(layer) / 2;
-                            (0..parts.len()).filter(other).find(|&i| {
-                                parts[i]
-                                    .areas
-                                    .iter()
-                                    .any(|a| a.layer == layer && a.holds(end, r))
-                            })
-                        })
-                        .expect("the target belongs to a group");
+                    let reached = reached_group(&rules, parts, source, &path);
                     return Ok((path, reached));
                 }
-                Outcome::Limit => stuck = Stuck::Limit,
+                Outcome::Limit => stuck = ConnectFailure::Limit,
                 Outcome::Blocked => {}
-                Outcome::Stopped => return Err(Stuck::Stopped),
+                Outcome::Stopped => return Err(ConnectFailure::Stopped),
             }
             if stop() {
-                return Err(Stuck::Stopped);
+                return Err(ConnectFailure::Stopped);
             }
         }
         Err(stuck)
@@ -287,19 +370,19 @@ impl Router<'_> {
     /// @relation(RK-002, RK-010, scope=function)
     fn straighten(
         &self,
-        tune: &Tune,
-        params: Params,
+        costs: &SearchCosts,
+        rules: NetRules,
         path: Vec<(Pt, usize)>,
         sources: &[Anchor],
         goals: &[Anchor],
     ) -> Vec<(Pt, usize)> {
-        let costly: Vec<&Costly> = self.world.foreign_zones(params.net).collect();
+        let costly: Vec<&SurchargeZone> = self.map.foreign_zones(rules.net).collect();
         let mut out: Vec<(Pt, usize)> = Vec::with_capacity(path.len());
         for stretch in stretches(&path, sources, goals) {
             let Stretch {
                 layer, begin, end, ..
             } = stretch;
-            let rates = tune.rate[layer];
+            let rates = costs.rate[layer];
             let directed = rates[0] != rates[2];
             // First and last point between which shortening is allowed.
             let lo = begin + usize::from(stretch.keep_first);
@@ -310,8 +393,8 @@ impl Router<'_> {
                 out.extend_from_slice(&path[begin..=lo]);
                 let extra = |a: Pt, b: Pt| {
                     let steps = ((a.x - b.x) as f64).hypot((a.y - b.y) as f64);
-                    self.world
-                        .zone_extra(&costly, params.half(layer), layer, a, b, steps as u64)
+                    self.map
+                        .zone_extra(&costly, rules.half(layer), layer, a, b, steps as u64)
                 };
                 // Surcharge of the found path up to every point.
                 let mut paid = vec![0u64; path.len()];
@@ -329,7 +412,7 @@ impl Router<'_> {
                             // The shortcut must not lead deeper through a
                             // foreign zone than the found path.
                             let dearer = || extra(a, b) > paid[j] - paid[at];
-                            !self.world.segment_blocked(&params, layer, a, b)
+                            !self.map.segment_blocked(&rules, layer, a, b)
                                 && (costly.is_empty() || !dearer())
                         })
                         .unwrap_or(at + 1);
@@ -354,13 +437,13 @@ impl Router<'_> {
     /// @relation(RK-056, RK-010, scope=function)
     fn tighten(
         &self,
-        tune: &Tune,
-        params: Params,
+        costs: &SearchCosts,
+        rules: NetRules,
         path: Vec<(Pt, usize)>,
         sources: &[Anchor],
         goals: &[Anchor],
     ) -> Vec<(Pt, usize)> {
-        let costly: Vec<&Costly> = self.world.foreign_zones(params.net).collect();
+        let costly: Vec<&SurchargeZone> = self.map.foreign_zones(rules.net).collect();
         let mut out: Vec<(Pt, usize)> = Vec::with_capacity(path.len());
         for stretch in stretches(&path, sources, goals) {
             let Stretch {
@@ -378,15 +461,15 @@ impl Router<'_> {
                     if k == NO_DIR || !octilinear(a, b) {
                         return None;
                     }
-                    let per = tune.rate[layer][k as usize];
-                    if per == 0 || (k % 2 == 1 && params.angles == Angles::Right) {
+                    let per = costs.rate[layer][k as usize];
+                    if per == 0 || (k % 2 == 1 && rules.angles == Angles::Right) {
                         return None;
                     }
                     let steps = (b.x - a.x).abs().max((b.y - a.y).abs()) as u64;
                     let plain = steps * per / 10_000;
-                    let extra =
-                        self.world
-                            .zone_extra(&costly, params.half(layer), layer, a, b, plain);
+                    let extra = self
+                        .map
+                        .zone_extra(&costly, rules.half(layer), layer, a, b, plain);
                     Some((k, plain + extra))
                 };
                 let bend = |from: u8, to: u8| {
@@ -416,7 +499,7 @@ impl Router<'_> {
                 let free = |points: &[Pt]| {
                     points
                         .windows(2)
-                        .all(|w| !self.world.track_blocked(&params, layer, w[0], w[1]))
+                        .all(|w| !self.map.track_blocked(&rules, layer, w[0], w[1]))
                 };
                 let neighbour = |a: Pt, b: Pt| Some(direction(a, b)).filter(|&k| k != NO_DIR);
                 // A few rounds suffice: every round only shortens.
@@ -471,20 +554,20 @@ impl Router<'_> {
     pub(in crate::route) fn lay(
         &mut self,
         name: &str,
-        params: Params,
+        rules: NetRules,
         path: &[(Pt, usize)],
     ) -> (Vec<Anchor>, usize, usize, usize) {
-        let layer_count = self.world.layer_count;
+        let layer_count = self.map.layer_count;
         let all = range_mask(0, layer_count - 1);
         let first = (self.result.tracks.len(), self.result.vias.len());
-        let unit = self.world.begin_unit(
-            params.net,
-            Origin::New {
+        let unit = self.map.begin_unit(
+            rules.net,
+            UnitOrigin::New {
                 tracks: (first.0, first.0),
                 vias: (first.1, first.1),
             },
         );
-        self.world.units[unit].pieces = path
+        self.map.units[unit].pieces = path
             .windows(2)
             .map(|pair| {
                 let same = pair[0].1 == pair[1].1;
@@ -503,12 +586,12 @@ impl Router<'_> {
                 // The same type that the search has chosen at this place.
                 let through = ViaSpec {
                     kind: ViaKind::Through,
-                    diameter: params.via_diameter,
-                    drill: params.via_drill,
+                    diameter: rules.via_diameter,
+                    drill: rules.via_drill,
                 };
                 let (spec, span, _) = self
-                    .world
-                    .via_choice(&params, &self.tune.via_costs, a, la, lb)
+                    .map
+                    .via_choice(&rules, &self.search.costs.via_costs, a, la, lb)
                     .unwrap_or((through, all, 0));
                 let (first, last) = match spec.kind {
                     ViaKind::Through => (0, layer_count - 1),
@@ -530,19 +613,19 @@ impl Router<'_> {
                         self.board.layers[last].name.clone(),
                     ),
                 });
-                self.world.add(Obstacle {
+                self.map.add(Obstacle {
                     oct: Oct::capsule(a, a, spec.diameter / 2 + spec.diameter % 2),
                     layers: span,
-                    net: params.net,
+                    net: rules.net,
                     own: 0,
-                    kind: Kind::Copper,
+                    kind: ObstacleKind::Copper,
                 });
-                self.world.add(Obstacle {
+                self.map.add(Obstacle {
                     oct: Oct::capsule(a, a, spec.drill / 2 + spec.drill % 2),
                     layers: span,
-                    net: params.net,
+                    net: rules.net,
                     own: 0,
-                    kind: Kind::Hole,
+                    kind: ObstacleKind::Hole,
                 });
                 continue;
             }
@@ -571,10 +654,10 @@ impl Router<'_> {
                 layer: self.board.layers[layer].name.clone(),
                 start,
                 end,
-                width: params.width(layer),
+                width: rules.width(layer),
             });
             let mut octs = Vec::new();
-            capsules(start, end, params.half(layer), &mut octs);
+            capsules(start, end, rules.half(layer), &mut octs);
             // Of the pieces of a slanted track only about one per millimetre
             // forms lines, and the two ends.
             let last = octs.len() - 1;
@@ -582,22 +665,22 @@ impl Router<'_> {
                 let obstacle = Obstacle {
                     oct,
                     layers: 1 << layer,
-                    net: params.net,
+                    net: rules.net,
                     own: 0,
-                    kind: Kind::Copper,
+                    kind: ObstacleKind::Copper,
                 };
                 if i % LINE_EVERY == 0 || i == last {
-                    self.world.add(obstacle);
+                    self.map.add(obstacle);
                 } else {
-                    self.world.add_quiet(obstacle);
+                    self.map.add_quiet(obstacle);
                 }
             }
         }
-        self.world.units[unit].origin = Origin::New {
+        self.map.units[unit].origin = UnitOrigin::New {
             tracks: (first.0, self.result.tracks.len()),
             vias: (first.1, self.result.vias.len()),
         };
-        self.world.end_unit();
+        self.map.end_unit();
         (anchors, tracks, vias, unit)
     }
 }

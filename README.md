@@ -118,12 +118,12 @@ echo '{"schema": 1, "command": "route", "board": {...}, "nets": ["GND"]}' | digg
 | [`core/src/connectivity.rs`](core/src/connectivity.rs) | Which copper of a net is connected, following the rules of the ratsnest of KiCad |
 | [`core/src/status.rs`](core/src/status.rs) | Routing state per net |
 | [`core/src/route/`](core/src/route/mod.rs) | Gridless path search for new tracks and vias. The structure of the module is described at the top of `mod.rs` |
-| [`core/src/planes.rs`](core/src/planes.rs) | Predicts whether new copper cuts pads off from their copper zone |
+| [`core/src/zone_islands.rs`](core/src/zone_islands.rs) | Predicts whether new copper cuts pads off from their copper zone |
 | [`core/src/geom.rs`](core/src/geom.rs) | Geometry |
 
 A run of the command `route` consists of stages in four sections:
 preparation, path search, post-processing and checking. Every stage only works
-on the shared state of the run (`Run`). A new stage, for example meanders for
+on the shared state of the run (`StageContext`). A new stage, for example meanders for
 length matching or the check of a protection circuit, gets its section
 (`Phase`) and is added to the list `default_stages`. The other stages stay as
 they are. The cost of the path search is made up of terms (`CostTerm`):

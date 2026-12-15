@@ -10,57 +10,13 @@
 //!
 //! @relation(RTE-011, scope=file)
 
+use crate::error::ModelError;
 use crate::geom::{flatten_arc, point_near_polyline, polylines_near, segments, BBox, Polygon, Pt};
 use crate::model::{Board, PolygonData, ZoneConnection};
 use std::collections::{BTreeMap, HashMap};
 
 /// Largest deviation between an arc and its chords in nanometres.
 const ARC_ERROR_NM: f64 = 1_000.0;
-
-#[derive(Debug)]
-pub enum ModelError {
-    UnknownLayer {
-        layer: String,
-        item: String,
-    },
-    /// The board has more copper layers than the core manages.
-    TooManyLayers {
-        count: usize,
-    },
-    /// The drill hole of a via is not smaller than its diameter.
-    InvalidVia {
-        net: String,
-        diameter: i64,
-        drill: i64,
-    },
-}
-
-impl std::fmt::Display for ModelError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ModelError::UnknownLayer { layer, item } => {
-                write!(f, "Item {item} lies on the unknown layer {layer:?}")
-            }
-            ModelError::TooManyLayers { count } => write!(
-                f,
-                "The board has {count} copper layers. DiggerRouter manages at most {MAX_LAYERS}."
-            ),
-            ModelError::InvalidVia {
-                net,
-                diameter,
-                drill,
-            } => write!(
-                f,
-                "The net class of {net:?} requires vias with {} mm diameter and {} mm drill hole. \
-                 The drill hole has to be smaller than the via.",
-                *diameter as f64 / 1e6,
-                *drill as f64 / 1e6
-            ),
-        }
-    }
-}
-
-impl std::error::Error for ModelError {}
 
 /// Largest number of copper layers (RK-092). KiCad knows this many: F.Cu, 30
 /// inner layers and B.Cu. The core keeps layers as a bit mask in 32 bits.
@@ -78,7 +34,7 @@ pub fn check_layers(board: &Board) -> Result<(), ModelError> {
 /// Where a piece of copper comes from. The index points into the list of the
 /// board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Source {
+pub enum CopperSource {
     Pad(usize),
     Track(usize),
     Via(usize),
@@ -104,8 +60,8 @@ struct Part {
 }
 
 /// A piece of copper of a net.
-pub struct Item {
-    pub source: Source,
+pub struct CopperItem {
+    pub source: CopperSource,
     parts: Vec<Part>,
     /// Ends of a track. Only with them it connects to a copper zone.
     anchors: Vec<Pt>,
@@ -116,16 +72,16 @@ pub struct Item {
     /// the island the default of its zone.
     ///
     /// @relation(RK-035, scope=function)
-    plane: Option<ZoneConnection>,
+    island: Option<ZoneConnection>,
 }
 
-impl Item {
+impl CopperItem {
     pub fn bbox(&self) -> BBox {
         self.bbox
     }
 
     /// Does the copper of the two items touch?
-    pub fn touches(&self, other: &Item) -> bool {
+    pub fn touches(&self, other: &CopperItem) -> bool {
         self.bbox.intersects(&other.bbox) && connected(self, other)
     }
 
@@ -141,7 +97,7 @@ impl Item {
     /// copper that touches or overlaps counts.
     ///
     /// @relation(RK-074, scope=function)
-    pub fn closer_than(&self, other: &Item, gap: i64) -> Option<usize> {
+    pub fn closer_than(&self, other: &CopperItem, gap: i64) -> Option<usize> {
         let gap = gap.max(1);
         if !self.bbox.expanded(gap).intersects(&other.bbox) {
             return None;
@@ -187,7 +143,7 @@ impl Item {
     /// Layer and outline if the item is the island of a copper zone.
     pub fn island(&self) -> Option<(usize, &Polygon)> {
         match (self.source, self.parts.first()) {
-            (Source::Zone(_), Some(part)) => match &part.shape {
+            (CopperSource::Zone(_), Some(part)) => match &part.shape {
                 Shape::Polygons(polygons) => polygons.first().map(|p| (part.layers.0, p)),
                 Shape::Stroke { .. } => None,
             },
@@ -198,7 +154,7 @@ impl Item {
 
 /// The copper of a net and its connected groups.
 pub struct NetCopper {
-    pub items: Vec<Item>,
+    pub items: Vec<CopperItem>,
     /// Group per item, the same number means electrically connected.
     pub group: Vec<usize>,
 }
@@ -257,10 +213,10 @@ fn polygon_part(data: &[PolygonData], layer: usize) -> Option<Part> {
 }
 
 /// Collects the copper of all nets. Items without a net are dropped.
-pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError> {
+pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<CopperItem>>, ModelError> {
     check_layers(board)?;
     let layers = layer_map(board);
-    let mut nets: BTreeMap<String, Vec<Item>> = BTreeMap::new();
+    let mut nets: BTreeMap<String, Vec<CopperItem>> = BTreeMap::new();
 
     for (index, pad) in board.pads.iter().enumerate() {
         if pad.net.is_empty() {
@@ -278,13 +234,13 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
             },
             BBox::union,
         );
-        nets.entry(pad.net.clone()).or_default().push(Item {
-            source: Source::Pad(index),
+        nets.entry(pad.net.clone()).or_default().push(CopperItem {
+            source: CopperSource::Pad(index),
             parts,
             anchors: vec![pad.position],
             bbox,
             length: 0.0,
-            plane: pad.zone_connection,
+            island: pad.zone_connection,
         });
     }
 
@@ -304,8 +260,8 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
         let bbox = BBox::of_points(points.iter().copied())
             .expect("a track has two points")
             .expanded(radius);
-        nets.entry(track.net.clone()).or_default().push(Item {
-            source: Source::Track(index),
+        nets.entry(track.net.clone()).or_default().push(CopperItem {
+            source: CopperSource::Track(index),
             parts: vec![Part {
                 layers: (layer, layer),
                 shape: Shape::Stroke { points, radius },
@@ -314,7 +270,7 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
             anchors: vec![track.start, track.end],
             bbox,
             length,
-            plane: None,
+            island: None,
         });
     }
 
@@ -330,8 +286,8 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
             max: via.position,
         }
         .expanded(radius);
-        nets.entry(via.net.clone()).or_default().push(Item {
-            source: Source::Via(index),
+        nets.entry(via.net.clone()).or_default().push(CopperItem {
+            source: CopperSource::Via(index),
             parts: vec![Part {
                 layers: (a.min(b), a.max(b)),
                 shape: Shape::Stroke {
@@ -343,7 +299,7 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
             anchors: vec![via.position],
             bbox,
             length: 0.0,
-            plane: None,
+            island: None,
         });
     }
 
@@ -355,8 +311,8 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
             let layer = layer_index(&layers, &fill.layer, &zone.id)?;
             for island in build_polygons(&fill.polygons) {
                 let bbox = island.bbox();
-                nets.entry(zone.net.clone()).or_default().push(Item {
-                    source: Source::Zone(index),
+                nets.entry(zone.net.clone()).or_default().push(CopperItem {
+                    source: CopperSource::Zone(index),
                     parts: vec![Part {
                         layers: (layer, layer),
                         shape: Shape::Polygons(vec![island]),
@@ -365,7 +321,7 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
                     anchors: Vec::new(),
                     bbox,
                     length: 0.0,
-                    plane: zone.pad_connection,
+                    island: zone.pad_connection,
                 });
             }
         }
@@ -397,14 +353,16 @@ pub fn collect(board: &Board) -> Result<BTreeMap<String, Vec<Item>>, ModelError>
         let Some(bbox) = parts.iter().map(|p| p.bbox).reduce(BBox::union) else {
             continue;
         };
-        nets.entry(graphic.net.clone()).or_default().push(Item {
-            source: Source::Graphic(index),
-            parts,
-            anchors,
-            bbox,
-            length: 0.0,
-            plane: None,
-        });
+        nets.entry(graphic.net.clone())
+            .or_default()
+            .push(CopperItem {
+                source: CopperSource::Graphic(index),
+                parts,
+                anchors,
+                bbox,
+                length: 0.0,
+                island: None,
+            });
     }
     Ok(nets)
 }
@@ -466,16 +424,16 @@ fn within(a: &Part, b: &Part, reach: i64) -> bool {
 /// solid the fill decides: if no spoke reaches the pad, it does not touch it.
 ///
 /// @relation(RK-035, scope=function)
-fn kept_apart(a: &Item, b: &Item) -> bool {
+fn kept_apart(a: &CopperItem, b: &CopperItem) -> bool {
     let (pad, zone) = match (a.source, b.source) {
-        (Source::Pad(_), Source::Zone(_)) => (a, b),
-        (Source::Zone(_), Source::Pad(_)) => (b, a),
+        (CopperSource::Pad(_), CopperSource::Zone(_)) => (a, b),
+        (CopperSource::Zone(_), CopperSource::Pad(_)) => (b, a),
         _ => return false,
     };
-    pad.plane.or(zone.plane) == Some(ZoneConnection::None)
+    pad.island.or(zone.island) == Some(ZoneConnection::None)
 }
 
-fn connected(a: &Item, b: &Item) -> bool {
+fn connected(a: &CopperItem, b: &CopperItem) -> bool {
     if kept_apart(a, b) {
         return false;
     }
@@ -489,8 +447,12 @@ fn connected(a: &Item, b: &Item) -> bool {
             }
             let touching = match (a.source, b.source) {
                 // A track connects to a copper zone only with an end.
-                (Source::Zone(_), Source::Track(_)) => b.anchors.iter().any(|&p| hits(p, pa)),
-                (Source::Track(_), Source::Zone(_)) => a.anchors.iter().any(|&p| hits(p, pb)),
+                (CopperSource::Zone(_), CopperSource::Track(_)) => {
+                    b.anchors.iter().any(|&p| hits(p, pa))
+                }
+                (CopperSource::Track(_), CopperSource::Zone(_)) => {
+                    a.anchors.iter().any(|&p| hits(p, pb))
+                }
                 _ => collide(pa, pb),
             };
             if touching {
@@ -529,7 +491,7 @@ impl UnionFind {
 }
 
 /// Combines the copper of a net into connected groups.
-pub fn group(items: Vec<Item>) -> NetCopper {
+pub fn group(items: Vec<CopperItem>) -> NetCopper {
     let mut uf = UnionFind::new(items.len());
     // Sorted by the left edge, every item has to be compared only with those
     // that begin before its right edge.

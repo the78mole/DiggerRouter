@@ -1,30 +1,30 @@
-//! The state of a run (`Router`) and connecting the groups of a net. The
-//! single steps are in the submodules.
+//! The router of a run (`Router`): it connects the groups of a net. Its
+//! state is grouped by concern in `state`, the single steps are in the other
+//! submodules.
 //!
 //! @relation(RTE-001, RTE-002, scope=file)
 
+mod board_view;
 mod connect;
 mod dissolve;
 mod improve;
 mod islands;
 mod shove;
+pub(super) mod state;
 mod stubs;
 
-use super::anchors::{components, without_planes, Component, Stuck};
-use super::cost::{Params, Tune};
-use super::job::{pad_ref, Job, Laid};
-use super::options::{End, Level, NetReport, NewTrack, NewVia, OpenConnection, RouteResult};
-use super::setup::Layers;
+use super::anchors::{ConnectFailure, CopperGroup};
+use super::job::{pad_ref, Laid, NetJob};
+use super::net_rules::NetRules;
+use super::obstacle_map::{ObstacleMap, UnitOrigin};
+use super::options::InterventionLevel;
+use super::result::{EndReason, NetReport, OpenConnection, RouteResult};
 use super::sweep::{sweep_net, Swept};
-use super::world::{Origin, World};
 use super::{via_heights, DIRS};
-use crate::connectivity::{self, ModelError};
+use crate::connectivity;
 use crate::geom::Pt;
 use crate::model::Board;
-use crate::planes::Plane;
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use state::{IslandTracker, RipUpState, SearchSettings, ShoveState, StopSignal};
 
 /// This far a track has to be able to run freely from an anchor point for the
 /// direction to count as an exit (RK-051): in multiples of width plus
@@ -40,117 +40,38 @@ const MAX_EXITS: u32 = 8;
 
 pub(super) struct Router<'a> {
     pub(super) board: &'a Board,
-    pub(super) world: World,
+    pub(super) map: ObstacleMap,
     pub(super) result: RouteResult,
-    pub(super) cancel: &'a AtomicBool,
-    pub(super) deadline: Option<Instant>,
-    /// Islands that new copper can split (RK-034).
+    pub(super) stop: StopSignal<'a>,
+    pub(super) search: SearchSettings,
+    /// Intervention level (RTE-030).
     ///
-    /// @relation(RK-034, scope=function)
-    pub(super) planes: Vec<Plane>,
-    /// Net and clearance per island.
-    pub(super) plane_rules: Vec<(u32, i64)>,
-    /// Costs of the search. The second version also admits the layers that
-    /// are to be avoided and comes into play only if the first finds nothing
-    /// (RTE-021).
-    ///
-    /// @relation(RTE-021, scope=function)
-    pub(super) tune: Tune,
-    pub(super) relaxed: Option<Tune>,
-    /// The core may place vias (RK-024).
-    ///
-    /// @relation(RK-024, scope=function)
-    pub(super) vias: bool,
-    /// In the post-optimisation: a connection must not cost more than this in
-    /// the search, and whether it may place vias.
-    pub(super) ceiling: Option<(u64, bool)>,
-    /// Intervention level and largest length of the chain when shoving
-    /// (RK-054).
-    ///
-    /// @relation(RK-054, scope=function)
-    pub(super) level: Level,
-    pub(super) shove_depth: u32,
-    pub(super) shove_locked: bool,
-    /// How many nets are giving way to each other right now.
-    pub(super) depth: u32,
-    /// During a shove: the number of the first piece that was created in it.
-    pub(super) txn: Option<usize>,
-    /// Pieces taken out, in their order.
-    pub(super) taken: Vec<usize>,
-    /// Nets whose copper was moved: in the whole run, and since their groups
-    /// were last determined anew.
-    pub(super) moved: BTreeSet<u32>,
-    pub(super) touched: BTreeSet<u32>,
-    /// Pads cut off per island at the last `refresh` and the nets whose
-    /// groups have changed because of it.
-    pub(super) cut_seen: Vec<BTreeSet<usize>>,
-    pub(super) cut_nets: BTreeSet<u32>,
-    /// Nets whose copper was ripped up and which are to be rerouted.
-    pub(super) dissolved: BTreeSet<u32>,
-    /// How often a net has ripped up the copper of another (RK-053).
-    ///
-    /// @relation(RK-053, scope=function)
-    pub(super) ripped: BTreeMap<(u32, u32), u32>,
-    /// In this pass the core may still rip up.
-    pub(super) may_dissolve: bool,
-    /// Cost of ripping up a piece of a net with priority (RK-042).
-    ///
-    /// @relation(RK-042, scope=function)
-    pub(super) priority_rip_cost: u64,
+    /// @relation(RTE-030, scope=function)
+    pub(super) level: InterventionLevel,
+    pub(super) shove: ShoveState,
+    pub(super) rip_up: RipUpState,
+    pub(super) zones: IslandTracker,
     /// Name and constraints per net.
     pub(super) names: Vec<String>,
-    pub(super) net_params: Vec<Params>,
+    pub(super) rules_by_net: Vec<NetRules>,
 }
 
-/// Number of groups with endpoints. The new track number `i` of the result as
-/// a track of the board.
-pub(super) fn board_track(i: usize, track: &NewTrack) -> crate::model::Track {
-    crate::model::Track {
-        id: format!("new-track-{i}"),
-        net: track.net.clone(),
-        layer: track.layer.clone(),
-        start: track.start,
-        end: track.end,
-        width: track.width,
-        ..Default::default()
-    }
-}
-
-/// The new via number `i` of the result as a via of the board.
-pub(super) fn board_via(i: usize, via: &NewVia) -> crate::model::Via {
-    crate::model::Via {
-        id: format!("new-via-{i}"),
-        net: via.net.clone(),
-        position: via.position,
-        diameter: via.diameter,
-        drill: via.drill,
-        layers: via.layers.clone(),
-        locked: false,
-    }
-}
-
-fn ends(parts: &[Component]) -> usize {
+/// Number of groups with endpoints.
+fn ends(parts: &[CopperGroup]) -> usize {
     parts.iter().filter(|c| !c.pads.is_empty()).count()
 }
 
 impl Router<'_> {
-    /// Searches a path from `source` to one of the other groups. Returns the
-    /// path and the group it reaches. Why the run shall end now, if it shall.
-    pub(super) fn stop(&self) -> Option<End> {
-        if self.cancel.load(Ordering::Relaxed) {
-            Some(End::Cancelled)
-        } else if self.deadline.is_some_and(|d| Instant::now() >= d) {
-            Some(End::TimeLimit)
-        } else {
-            None
-        }
+    /// Why the run shall end now, if it shall.
+    pub(super) fn stop(&self) -> Option<EndReason> {
+        self.stop.reason()
     }
 
     /// Removes copper laid by the core that connects nothing (RK-025,
     /// RK-058), see `sweep_net`.
     ///
     /// @relation(RK-025, RK-058, scope=function)
-    pub(super) fn sweep(&mut self, jobs: &mut [Job]) {
+    pub(super) fn sweep(&mut self, jobs: &mut [NetJob]) {
         for job in jobs.iter_mut() {
             if job.tracks + job.vias == 0 {
                 continue;
@@ -166,11 +87,11 @@ impl Router<'_> {
     /// pads as cut off that are not.
     pub(super) fn forget(&mut self, swept: &Swept) {
         let vias: Vec<(Pt, Pt)> = swept.cleared_vias.iter().map(|&at| (at, at)).collect();
-        for plane in &mut self.planes {
+        for island in &mut self.zones.islands {
             for &(a, b) in &swept.cleared {
-                plane.remove_within(a, b);
+                island.remove_within(a, b);
             }
-            plane.remove_all(&vias);
+            island.remove_all(&vias);
         }
     }
 
@@ -183,10 +104,10 @@ impl Router<'_> {
     /// everywhere.
     ///
     /// @relation(RK-051, scope=function)
-    pub(super) fn exits(&self, job: &Job) -> u32 {
-        let p = job.params;
+    pub(super) fn exits(&self, job: &NetJob) -> u32 {
+        let p = job.rules;
         let reach = |layers: u32| EXIT_REACH * (p.widest(layers) + p.clearance);
-        let open = self.tune.open();
+        let open = self.search.costs.open();
         job.parts
             .iter()
             .filter(|part| !part.pads.is_empty() && part.areas.is_empty())
@@ -199,7 +120,7 @@ impl Router<'_> {
                         for (k, &(dx, dy)) in DIRS.iter().enumerate() {
                             let to = Pt::new(anchor.at.x + dx * reach, anchor.at.y + dy * reach);
                             if anchor.dirs >> k & 1 != 0
-                                && !self.world.track_blocked(&p, layer, anchor.at, to)
+                                && !self.map.track_blocked(&p, layer, anchor.at, to)
                             {
                                 free += 1;
                             }
@@ -217,17 +138,17 @@ impl Router<'_> {
 
     /// Connects the groups of the net as far as possible in this pass. Ends
     /// early if the run shall end.
-    pub(super) fn route_job(&mut self, job: &mut Job) {
+    pub(super) fn route_job(&mut self, job: &mut NetJob) {
         while !job.complete() && self.stop().is_none() {
             let Some(source) = job.next() else {
                 break;
             };
-            match self.connect(job.params, &job.parts, source, &[]) {
+            match self.connect(job.rules, &job.parts, source, &[]) {
                 Ok(found) => {
                     let found = self.spare(job, source, found, &[]);
                     let Some((path, reached)) = self.land(job, source, found) else {
                         let part = &mut job.parts[source];
-                        part.stuck = Some(Stuck::Blocked);
+                        part.stuck = Some(ConnectFailure::Blocked);
                         part.tries += 1;
                         part.skip = true;
                         continue;
@@ -235,12 +156,12 @@ impl Router<'_> {
                     self.commit(job, source, &path, reached);
                 }
                 // The search did not come to an end: not a failure.
-                Err(Stuck::Stopped) => break,
+                Err(ConnectFailure::Stopped) => break,
                 Err(stuck) => {
                     // Shove foreign copper aside if that is allowed. If
                     // nothing has changed since the last attempt, it would
                     // fail again.
-                    let state = (self.world.obstacles.len(), self.taken.len());
+                    let state = (self.map.obstacles.len(), self.shove.taken.len());
                     if job.parts[source].shove_failed != Some(state) && self.shove(job, source) {
                         continue;
                     }
@@ -263,14 +184,14 @@ impl Router<'_> {
     }
 
     /// Enters the found path and merges the two groups.
-    fn commit(&mut self, job: &mut Job, source: usize, path: &[(Pt, usize)], reached: usize) {
-        self.mark_planes(job.params, path);
+    fn commit(&mut self, job: &mut NetJob, source: usize, path: &[(Pt, usize)], reached: usize) {
+        self.mark_islands(job.rules, path);
         let before = (
-            self.world.obstacles.len(),
+            self.map.obstacles.len(),
             self.result.tracks.len(),
             self.result.vias.len(),
         );
-        let (anchors, t, v, unit) = self.lay(&job.name, job.params, path);
+        let (anchors, t, v, unit) = self.lay(&job.name, job.rules, path);
         job.tracks += t;
         job.vias += v;
         job.laid.push(Laid {
@@ -289,118 +210,31 @@ impl Router<'_> {
         merged.pads.extend(other.pads);
         merged.areas.extend(other.areas);
         let pads = merged.pads.clone();
-        self.attach_planes(job.params, path, &pads);
+        self.attach_islands(job.rules, path, &pads);
         // The group has become a different one: earlier failures no longer
         // count for it.
         merged.stuck = None;
         merged.tries = 0;
     }
 
-    /// The board without the copper that gave way when shoving. With `new`,
-    /// what the core has laid is added. With `net` only the copper of this net
-    /// stays, the pads all stay: their numbers remain valid.
-    pub(super) fn remaining(&self, net: Option<u32>, new: bool) -> Board {
-        let name = net.map(|net| self.names[net as usize].as_str());
-        let keep = |other: &str| name.is_none_or(|name| name == other);
-        let board = self.board;
-        let units = &self.world.units;
-        let gone = |unit: usize| units.get(unit).is_some_and(|unit| unit.gone.is_some());
-        let mut tracks: Vec<crate::model::Track> = board
-            .tracks
-            .iter()
-            .enumerate()
-            .filter(|&(i, track)| keep(&track.net) && !gone(i))
-            .map(|(_, track)| track.clone())
-            .collect();
-        let mut vias: Vec<crate::model::Via> = board
-            .vias
-            .iter()
-            .enumerate()
-            .filter(|&(i, via)| keep(&via.net) && !gone(board.tracks.len() + i))
-            .map(|(_, via)| via.clone())
-            .collect();
-        if new {
-            for unit in units {
-                let Origin::New { tracks: t, vias: v } = unit.origin else {
-                    continue;
-                };
-                if unit.gone.is_some() || net.is_some_and(|net| net != unit.net) {
-                    continue;
-                }
-                for i in t.0..t.1 {
-                    tracks.push(board_track(i, &self.result.tracks[i]));
-                }
-                for i in v.0..v.1 {
-                    vias.push(board_via(i, &self.result.vias[i]));
-                }
-            }
-        }
-        Board {
-            layers: board.layers.clone(),
-            rules: board.rules.clone(),
-            classes: board.classes.clone(),
-            outline: Vec::new(),
-            nets: board.nets.clone(),
-            components: Vec::new(),
-            pads: board.pads.clone(),
-            tracks,
-            vias,
-            zones: board
-                .zones
-                .iter()
-                .filter(|zone| keep(&zone.net))
-                .cloned()
-                .collect(),
-            graphics: board
-                .graphics
-                .iter()
-                .filter(|graphic| keep(&graphic.net))
-                .cloned()
-                .collect(),
-            keepouts: Vec::new(),
-        }
-    }
-
-    /// The groups of the net according to the state of the run.
-    fn parts_of(&self, net: u32) -> Vec<Component> {
-        self.try_parts_of(net).unwrap_or_default()
-    }
-
-    /// Like `parts_of`, but reports if the state cannot be read.
-    pub(super) fn try_parts_of(&self, net: u32) -> Result<Vec<Component>, ModelError> {
-        let mini = self.remaining(Some(net), true);
-        let layers = Layers::of(&mini);
-        let mut copper = connectivity::collect(&mini)?;
-        let Some(items) = copper.remove(&self.names[net as usize]) else {
-            return Ok(Vec::new());
-        };
-        let params = self.net_params[net as usize];
-        let items = without_planes(items, &params);
-        components(
-            &mini,
-            &self.group_cut(net, &mini, items),
-            &layers,
-            &self.world,
-            params,
-        )
-    }
-
     /// Determines anew the groups of the nets whose copper was moved.
-    pub(super) fn refresh(&mut self, jobs: &mut [Job]) {
+    pub(super) fn refresh(&mut self, jobs: &mut [NetJob]) {
         // If new copper cuts off pads from an island or releases them again,
         // the groups of its net change.
-        for (i, plane) in self.planes.iter().enumerate() {
-            if self.cut_seen[i] != plane.cut {
-                self.cut_seen[i] = plane.cut.clone();
-                self.cut_nets.insert(self.plane_rules[i].0);
+        for (i, island) in self.zones.islands.iter().enumerate() {
+            if self.zones.cut_seen[i] != island.cut {
+                self.zones.cut_seen[i] = island.cut.clone();
+                self.zones.cut_nets.insert(self.zones.rules[i].0);
             }
         }
         for job in jobs {
-            if self.cut_nets.remove(&job.params.net) && !self.touched.contains(&job.params.net) {
-                job.parts = self.parts_of(job.params.net);
+            if self.zones.cut_nets.remove(&job.rules.net)
+                && !self.shove.touched.contains(&job.rules.net)
+            {
+                job.parts = self.parts_of(job.rules.net);
             }
-            if self.touched.remove(&job.params.net) {
-                job.parts = self.parts_of(job.params.net);
+            if self.shove.touched.remove(&job.rules.net) {
+                job.parts = self.parts_of(job.rules.net);
                 job.shoved = true;
             }
         }
@@ -439,8 +273,8 @@ impl Router<'_> {
     /// Takes from the result what the core has laid and taken out again.
     pub(super) fn drop_dead(&mut self) {
         let (mut tracks, mut vias) = (Vec::new(), Vec::new());
-        for unit in &self.world.units {
-            if let (Some(_), Origin::New { tracks: t, vias: v }) = (&unit.gone, unit.origin) {
+        for unit in &self.map.units {
+            if let (Some(_), UnitOrigin::New { tracks: t, vias: v }) = (&unit.gone, unit.origin) {
                 tracks.push(t);
                 vias.push(v);
             }
@@ -458,7 +292,7 @@ impl Router<'_> {
         });
     }
 
-    pub(super) fn report(&self, job: &Job) -> NetReport {
+    pub(super) fn report(&self, job: &NetJob) -> NetReport {
         let parts = &job.parts;
         // Every remaining group reports its shortest straight line to a group
         // before it.

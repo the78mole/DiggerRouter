@@ -3,17 +3,18 @@
 //!
 //! @relation(RK-034, scope=file)
 
-use super::{board_track, board_via, Router};
-use crate::connectivity::{self, NetCopper, Source};
+use super::board_view::{board_track, board_via};
+use super::Router;
+use crate::connectivity::{self, CopperSource, NetCopper};
 use crate::geom::{BBox, Pt};
 use crate::model::Board;
-use crate::planes::{Copper, Plane};
-use crate::route::anchors::Component;
-use crate::route::cost::Params;
-use crate::route::job::Job;
+use crate::route::anchors::CopperGroup;
+use crate::route::job::NetJob;
+use crate::route::net_rules::NetRules;
+use crate::route::obstacle_map::{Obstacle, ObstacleKind};
 use crate::route::oct::area_octs;
-use crate::route::world::{Kind, Obstacle};
 use crate::route::NO_NET;
+use crate::zone_islands::{NewCopper, ZoneIsland};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Margin with which a track end counts as lying completely in the copper of
@@ -22,47 +23,47 @@ const FIT_SLACK: i64 = 1_000;
 
 impl Router<'_> {
     /// The copper of the path that the island `i` leaves out when filling.
-    fn path_copper(&self, params: Params, path: &[(Pt, usize)], i: usize) -> Vec<Copper> {
-        let (net, clearance) = self.plane_rules[i];
-        if net == params.net {
+    fn path_copper(&self, rules: NetRules, path: &[(Pt, usize)], i: usize) -> Vec<NewCopper> {
+        let (net, clearance) = self.zones.rules[i];
+        if net == rules.net {
             return Vec::new();
         }
-        let clearance = clearance.max(params.clearance);
-        let plane = &self.planes[i];
+        let clearance = clearance.max(rules.clearance);
+        let island = &self.zones.islands[i];
         path.windows(2)
             .filter_map(|pair| {
                 let ((a, la), (b, lb)) = (pair[0], pair[1]);
                 let copper = if la != lb {
-                    Copper {
+                    NewCopper {
                         a,
                         b: a,
-                        r: params.via_diameter / 2 + clearance,
+                        r: rules.via_diameter / 2 + clearance,
                     }
-                } else if la == plane.layer {
-                    Copper {
+                } else if la == island.layer {
+                    NewCopper {
                         a,
                         b,
-                        r: params.width(la) / 2 + clearance,
+                        r: rules.width(la) / 2 + clearance,
                     }
                 } else {
                     return None;
                 };
-                plane.touched_by(&copper).then_some(copper)
+                island.touched_by(&copper).then_some(copper)
             })
             .collect()
     }
 
     /// Islands from which the path cuts off pads that have been attached to
     /// them so far.
-    fn cuts(&mut self, params: Params, path: &[(Pt, usize)]) -> Vec<usize> {
-        (0..self.planes.len())
+    fn cuts(&mut self, rules: NetRules, path: &[(Pt, usize)]) -> Vec<usize> {
+        (0..self.zones.islands.len())
             .filter(|&i| {
-                let copper = self.path_copper(params, path, i);
+                let copper = self.path_copper(rules, path, i);
                 if copper.is_empty() {
                     return false;
                 }
-                let cut = self.planes[i].cut_with(&copper);
-                !cut.is_subset(&self.planes[i].cut)
+                let cut = self.zones.islands[i].cut_with(&copper);
+                !cut.is_subset(&self.zones.islands[i].cut)
             })
             .collect()
     }
@@ -74,56 +75,57 @@ impl Router<'_> {
     /// @relation(RK-034, scope=function)
     pub(in crate::route) fn spare(
         &mut self,
-        job: &Job,
+        job: &NetJob,
         source: usize,
         found: (Vec<(Pt, usize)>, usize),
         skip: &[(usize, BBox)],
     ) -> (Vec<(Pt, usize)>, usize) {
-        let hit = self.cuts(job.params, &found.0);
+        let hit = self.cuts(job.rules, &found.0);
         if hit.is_empty() {
             return found;
         }
-        let mark = self.world.obstacles.len();
+        let mark = self.map.obstacles.len();
         let mut octs = Vec::new();
         for &i in &hit {
             octs.clear();
-            area_octs(&self.planes[i].polygon.outline(), &mut octs);
-            let layers = 1 << self.planes[i].layer;
+            area_octs(&self.zones.islands[i].polygon.outline(), &mut octs);
+            let layers = 1 << self.zones.islands[i].layer;
             for &oct in &octs {
-                self.world.add(Obstacle {
+                self.map.add(Obstacle {
                     oct,
                     layers,
                     net: NO_NET,
                     own: 0,
-                    kind: Kind::Keepout {
+                    kind: ObstacleKind::Keepout {
                         tracks: true,
                         vias: false,
                     },
                 });
             }
         }
-        let second = self.connect(job.params, &job.parts, source, skip);
-        self.world.truncate(mark);
+        let second = self.connect(job.rules, &job.parts, source, skip);
+        self.map.truncate(mark);
         match second {
-            Ok(second) if self.cuts(job.params, &second.0).is_empty() => second,
+            Ok(second) if self.cuts(job.rules, &second.0).is_empty() => second,
             _ => found,
         }
     }
 
     /// The islands of the net that contain the point `at` on the layer.
-    fn own_planes_at(
+    fn own_islands_at(
         &mut self,
         net: u32,
         at: Pt,
         layer: usize,
-    ) -> impl Iterator<Item = &mut Plane> + '_ {
-        self.planes
+    ) -> impl Iterator<Item = &mut ZoneIsland> + '_ {
+        self.zones
+            .islands
             .iter_mut()
-            .zip(&self.plane_rules)
-            .filter(move |(plane, rule)| {
-                rule.0 == net && plane.layer == layer && plane.polygon.contains(at)
+            .zip(&self.zones.rules)
+            .filter(move |(island, rule)| {
+                rule.0 == net && island.layer == layer && island.polygon.contains(at)
             })
-            .map(|(plane, _)| plane)
+            .map(|(island, _)| island)
     }
 
     /// The island of the own net in which the path ends, if copper already
@@ -131,8 +133,8 @@ impl Router<'_> {
     /// bounding rectangle.
     fn choked(
         &mut self,
-        params: Params,
-        parts: &[Component],
+        rules: NetRules,
+        parts: &[CopperGroup],
         path: &[(Pt, usize)],
     ) -> Option<(usize, BBox)> {
         for &(at, layer) in path.first().into_iter().chain(path.last()) {
@@ -146,10 +148,10 @@ impl Router<'_> {
             if copper {
                 continue;
             }
-            let spot = BBox { min: at, max: at }.expanded(params.width(layer) / 2);
-            for plane in self.own_planes_at(params.net, at, layer) {
-                if plane.isolated(spot) {
-                    return Some((layer, plane.polygon.bbox()));
+            let spot = BBox { min: at, max: at }.expanded(rules.width(layer) / 2);
+            for island in self.own_islands_at(rules.net, at, layer) {
+                if island.isolated(spot) {
+                    return Some((layer, island.polygon.bbox()));
                 }
             }
         }
@@ -163,7 +165,7 @@ impl Router<'_> {
     /// @relation(RK-032, RK-034, scope=function)
     pub(in crate::route) fn land(
         &mut self,
-        job: &Job,
+        job: &NetJob,
         source: usize,
         found: (Vec<(Pt, usize)>, usize),
     ) -> Option<(Vec<(Pt, usize)>, usize)> {
@@ -171,15 +173,15 @@ impl Router<'_> {
         let mut skip = Vec::new();
         // A net rarely has more than a few zones within reach.
         for _ in 0..4 {
-            let Some(area) = self.choked(job.params, &job.parts, &found.0) else {
+            let Some(area) = self.choked(job.rules, &job.parts, &found.0) else {
                 return Some(found);
             };
             skip.push(area);
-            let next = self.connect(job.params, &job.parts, source, &skip).ok()?;
+            let next = self.connect(job.rules, &job.parts, source, &skip).ok()?;
             // The new path must not split a foreign zone either.
             found = self.spare(job, source, next, &skip);
         }
-        self.choked(job.params, &job.parts, &found.0)
+        self.choked(job.rules, &job.parts, &found.0)
             .is_none()
             .then_some(found)
     }
@@ -188,26 +190,26 @@ impl Router<'_> {
     /// connected group are attached to it from now on (RK-034).
     ///
     /// @relation(RK-034, scope=function)
-    pub(in crate::route) fn attach_planes(
+    pub(in crate::route) fn attach_islands(
         &mut self,
-        params: Params,
+        rules: NetRules,
         path: &[(Pt, usize)],
         pads: &[usize],
     ) {
         for &(at, layer) in path.first().into_iter().chain(path.last()) {
-            let spot = BBox { min: at, max: at }.expanded(params.width(layer) / 2);
-            for plane in self.own_planes_at(params.net, at, layer) {
-                plane.attach(pads, spot);
+            let spot = BBox { min: at, max: at }.expanded(rules.width(layer) / 2);
+            for island in self.own_islands_at(rules.net, at, layer) {
+                island.attach(pads, spot);
             }
         }
     }
 
     /// Records at the islands what the laid path cuts off from them.
-    pub(in crate::route) fn mark_planes(&mut self, params: Params, path: &[(Pt, usize)]) {
-        for i in 0..self.planes.len() {
-            let copper = self.path_copper(params, path, i);
+    pub(in crate::route) fn mark_islands(&mut self, rules: NetRules, path: &[(Pt, usize)]) {
+        for i in 0..self.zones.islands.len() {
+            let copper = self.path_copper(rules, path, i);
             if !copper.is_empty() {
-                self.planes[i].add(&copper);
+                self.zones.islands[i].add(&copper);
             }
         }
     }
@@ -222,53 +224,55 @@ impl Router<'_> {
         &self,
         net: u32,
         mini: &Board,
-        items: Vec<connectivity::Item>,
+        items: Vec<connectivity::CopperItem>,
     ) -> NetCopper {
-        let cut: Vec<&Plane> = self
-            .planes
+        let cut: Vec<&ZoneIsland> = self
+            .zones
+            .islands
             .iter()
-            .zip(&self.plane_rules)
-            .filter(|(plane, rule)| rule.0 == net && !plane.cut.is_empty())
-            .map(|(plane, _)| plane)
+            .zip(&self.zones.rules)
+            .filter(|(island, rule)| rule.0 == net && !island.cut.is_empty())
+            .map(|(island, _)| island)
             .collect();
         if cut.is_empty() {
             return connectivity::group(items);
         }
-        let plane_of = |item: &connectivity::Item| {
+        let island_of = |item: &connectivity::CopperItem| {
             cut.iter()
                 .copied()
-                .find(|plane| self.is_island(mini, item, plane))
+                .find(|island| self.is_island(mini, item, island))
         };
-        let (islands, rest): (Vec<_>, Vec<_>) =
-            items.into_iter().partition(|item| plane_of(item).is_some());
+        let (zone_items, rest): (Vec<_>, Vec<_>) = items
+            .into_iter()
+            .partition(|item| island_of(item).is_some());
         let mut copper = connectivity::group(rest);
-        for island in islands {
-            let plane = plane_of(&island).expect("just checked");
+        for zone_item in zone_items {
+            let island = island_of(&zone_item).expect("just checked");
             // An end in the main part of the island connects with it. As with
             // the connection to a zone, the end has to lie in the copper with
             // its whole width.
             let lands = |at: Pt, r: i64| {
-                plane.polygon.holds_disc(at, (r - FIT_SLACK).max(0))
-                    && !plane.isolated_now(BBox { min: at, max: at }.expanded(r))
+                island.polygon.holds_disc(at, (r - FIT_SLACK).max(0))
+                    && !island.isolated_now(BBox { min: at, max: at }.expanded(r))
             };
             let mut merge: BTreeSet<usize> = BTreeSet::new();
             for (item, &group) in copper.items.iter().zip(&copper.group) {
                 let joined = match item.source {
-                    Source::Pad(i) => plane.pads.contains(&i) && !plane.cut.contains(&i),
-                    Source::Track(i) => {
+                    CopperSource::Pad(i) => island.pads.contains(&i) && !island.cut.contains(&i),
+                    CopperSource::Track(i) => {
                         let track = &mini.tracks[i];
-                        item.touches(&island)
+                        item.touches(&zone_item)
                             && [track.start, track.end]
                                 .into_iter()
                                 .any(|at| lands(at, track.width / 2))
                     }
-                    Source::Via(i) => {
+                    CopperSource::Via(i) => {
                         let via = &mini.vias[i];
-                        item.touches(&island) && lands(via.position, via.diameter / 2)
+                        item.touches(&zone_item) && lands(via.position, via.diameter / 2)
                     }
                     // Other copper of the net that touches the island: a
                     // further zone or graphics on copper.
-                    Source::Zone(_) | Source::Graphic(_) => item.touches(&island),
+                    CopperSource::Zone(_) | CopperSource::Graphic(_) => item.touches(&zone_item),
                 };
                 if joined {
                     merge.insert(group);
@@ -283,27 +287,32 @@ impl Router<'_> {
                     *group = id;
                 }
             }
-            copper.items.push(island);
+            copper.items.push(zone_item);
             copper.group.push(id);
         }
         copper
     }
 
-    /// Is the item the island `plane`? The zone has to be the same: two zones
+    /// Is the item the island `island`? The zone has to be the same: two zones
     /// can have islands with the same outline.
-    fn is_island(&self, mini: &Board, item: &connectivity::Item, plane: &Plane) -> bool {
-        let Source::Zone(zone) = item.source else {
+    fn is_island(
+        &self,
+        mini: &Board,
+        item: &connectivity::CopperItem,
+        island: &ZoneIsland,
+    ) -> bool {
+        let CopperSource::Zone(zone) = item.source else {
             return false;
         };
-        mini.zones[zone].id == self.board.zones[plane.zone].id
+        mini.zones[zone].id == self.board.zones[island.zone].id
             && item.island().is_some_and(|(layer, polygon)| {
-                layer == plane.layer && polygon.outline() == plane.polygon.outline()
+                layer == island.layer && polygon.outline() == island.polygon.outline()
             })
     }
 
     /// Pads of the net that are connected, in the result of the run, with the
     /// most pads of the island: through the island itself or through tracks.
-    pub(in crate::route) fn joined_to(&self, net: u32, plane: &Plane) -> BTreeSet<usize> {
+    pub(in crate::route) fn joined_to(&self, net: u32, island: &ZoneIsland) -> BTreeSet<usize> {
         let name = &self.names[net as usize];
         let mut mini = self.remaining(Some(net), false);
         for (i, track) in self.result.tracks.iter().enumerate() {
@@ -324,14 +333,14 @@ impl Router<'_> {
         };
         let copper = self.group_cut(net, &mini, items);
         // The main part is the group with the most pads of the island.
-        let island = copper
+        let own_group = copper
             .items
             .iter()
             .zip(&copper.group)
-            .find_map(|(item, group)| self.is_island(&mini, item, plane).then_some(*group));
+            .find_map(|(item, group)| self.is_island(&mini, item, island).then_some(*group));
         let mut count: BTreeMap<usize, usize> = BTreeMap::new();
         for (item, &group) in copper.items.iter().zip(&copper.group) {
-            if matches!(item.source, Source::Pad(i) if plane.pads.contains(&i)) {
+            if matches!(item.source, CopperSource::Pad(i) if island.pads.contains(&i)) {
                 *count.entry(group).or_default() += 1;
             }
         }
@@ -341,7 +350,7 @@ impl Router<'_> {
             (Some((&group, _)), None) => group,
             // Parts of equal size: if none is attached to the island, there
             // is no main part.
-            _ => match island.filter(|group| count.get(group) == Some(&most)) {
+            _ => match own_group.filter(|group| count.get(group) == Some(&most)) {
                 Some(group) => group,
                 None => return BTreeSet::new(),
             },
@@ -352,14 +361,14 @@ impl Router<'_> {
             .zip(&copper.group)
             .filter(|(_, group)| **group == main)
             .filter_map(|(item, _)| match item.source {
-                Source::Pad(i) => Some(i),
+                CopperSource::Pad(i) => Some(i),
                 _ => None,
             })
             .collect()
     }
 
     /// Takes the copper of a path out of the zones that have recorded it.
-    pub(in crate::route) fn unmark_planes(&mut self, path: &[(Pt, usize)]) {
+    pub(in crate::route) fn unmark_islands(&mut self, path: &[(Pt, usize)]) {
         let pieces: Vec<(Pt, Pt)> = path
             .windows(2)
             .map(|pair| {
@@ -373,8 +382,8 @@ impl Router<'_> {
                 )
             })
             .collect();
-        for plane in &mut self.planes {
-            plane.remove_all(&pieces);
+        for island in &mut self.zones.islands {
+            island.remove_all(&pieces);
         }
     }
 }

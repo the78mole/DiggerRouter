@@ -1,111 +1,11 @@
-//! Settings of a run and its result: what the plugin specifies to the core
-//! and what it gets back.
+//! Settings of a run: what the plugin specifies to the core.
 //!
-//! @relation(RTE-030, RK-072, scope=file)
+//! @relation(RTE-030, scope=file)
 
-use super::world::PRIORITY_RIP_COST;
+use super::obstacle_map::PRIORITY_RIP_COST;
 use super::VIA_COST;
-use crate::geom::Pt;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::collections::BTreeMap;
-use std::sync::atomic::AtomicBool;
-
-#[derive(Clone, Debug, Serialize)]
-pub struct NewTrack {
-    pub net: String,
-    pub layer: String,
-    pub start: Pt,
-    pub end: Pt,
-    pub width: i64,
-}
-
-/// Kind of a via (RK-020): through all layers, between any two layers or as a
-/// microvia between two adjacent ones.
-///
-/// @relation(RK-020, scope=function)
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ViaKind {
-    #[default]
-    Through,
-    Blind,
-    Micro,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct NewVia {
-    pub net: String,
-    pub position: Pt,
-    pub diameter: i64,
-    pub drill: i64,
-    pub kind: ViaKind,
-    /// First and last layer that the via connects.
-    pub layers: (String, String),
-}
-
-/// An endpoint with component and pin (RK-072).
-///
-/// @relation(RK-072, scope=function)
-#[derive(Clone, Debug, Serialize)]
-pub struct PadRef {
-    pub pad: String,
-    pub component: String,
-    pub pin: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct OpenConnection {
-    pub from: PadRef,
-    pub to: PadRef,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct NetReport {
-    pub name: String,
-    /// The board knows the net. Otherwise it does not count as complete.
-    pub found: bool,
-    /// All endpoints of the net are connected.
-    pub complete: bool,
-    /// At least one search ended at its limit, not with the proof that there
-    /// is no path.
-    pub search_limit: bool,
-    /// Number of new tracks and vias.
-    pub tracks: usize,
-    pub vias: usize,
-    /// Connections that stayed open (RTE-006).
-    ///
-    /// @relation(RTE-006, scope=function)
-    pub open: Vec<OpenConnection>,
-    /// The net class is excluded from routing (RK-043): the core has not
-    /// touched the net.
-    ///
-    /// @relation(RK-043, scope=function)
-    pub excluded: bool,
-}
-
-/// Why the routing ended (RK-070).
-///
-/// @relation(RK-070, scope=function)
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum End {
-    /// All connections are made.
-    #[default]
-    Complete,
-    /// The largest number of passes is reached, or every open connection has
-    /// been tried as often as the core allows (RK-073).
-    ///
-    /// @relation(RK-073, scope=function)
-    Passes,
-    /// Several passes in a row have improved nothing.
-    Stagnation,
-    /// The time limit has expired.
-    TimeLimit,
-    /// The user has cancelled (RTE-041).
-    ///
-    /// @relation(RTE-041, scope=function)
-    Cancelled,
-}
 
 /// Settings of a run.
 #[derive(Clone, Debug, Deserialize)]
@@ -165,7 +65,7 @@ pub struct Options {
     /// Intervention level (RTE-030).
     ///
     /// @relation(RTE-030, scope=function)
-    pub level: Level,
+    pub level: InterventionLevel,
     /// How long the chain may get when shoving (RK-054): copper that has to
     /// give way may displace further copper this often.
     ///
@@ -191,7 +91,7 @@ pub struct Options {
 /// @relation(RTE-030, scope=function)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Level {
+pub enum InterventionLevel {
     /// No intervention: what exists stays as it is.
     #[default]
     None,
@@ -386,111 +286,11 @@ impl Default for Options {
             loose_classes: Vec::new(),
             loop_classes: Vec::new(),
             optimize_passes: 1,
-            level: Level::None,
+            level: InterventionLevel::None,
             shove_depth: 3,
             fixed_classes: Vec::new(),
             shove_locked: false,
             fallback_runs: DEFAULT_FALLBACK_RUNS,
         }
     }
-}
-
-/// State of the run, reported before every net (SIG-006).
-///
-/// @relation(SIG-006, scope=function)
-#[derive(Clone, Debug, Serialize)]
-pub struct Progress<'a> {
-    /// Number of the run, from 1. From the second on the core repeats the
-    /// routing (RK-071, RK-059).
-    ///
-    /// @relation(RK-059, scope=function)
-    pub attempt: u32,
-    /// Number of the pass, from 1.
-    pub pass: u32,
-    /// The net that the core routes now.
-    pub net: &'a str,
-    /// Position of the net in this pass, from 1, and their number.
-    pub index: usize,
-    pub count: usize,
-    /// Number of nets that are already complete, and number of all nets.
-    pub complete: usize,
-    pub total: usize,
-    /// The core no longer routes, it improves the result (RK-057).
-    ///
-    /// @relation(RK-057, scope=function)
-    pub optimizing: bool,
-}
-
-/// Connection of the run to the outside: cancellation and messages about the
-/// state.
-pub struct Control<'a> {
-    /// Once set to `true`, the core ends the run with the state reached.
-    pub cancel: &'a AtomicBool,
-    pub progress: &'a mut dyn FnMut(&Progress),
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
-pub struct RouteResult {
-    pub tracks: Vec<NewTrack>,
-    pub vias: Vec<NewVia>,
-    pub nets: Vec<NetReport>,
-    /// Number of passes begun (RK-050).
-    ///
-    /// @relation(RK-050, scope=function)
-    pub passes: u32,
-    /// Number of runs: more than one if the core has repeated the routing
-    /// with the level "rip up" or with a fallback strategy (RK-059). The
-    /// result is that of the best run.
-    ///
-    /// @relation(RK-059, scope=function)
-    pub attempts: u32,
-    pub end: End,
-    /// The net the core was working on when the run ended early, if it stayed
-    /// incomplete (RTE-042).
-    ///
-    /// @relation(RTE-042, scope=function)
-    pub active: Option<String>,
-    /// Nets of foreign copper zones that new tracks or vias run through.
-    /// After the next fill the zone gives way there, which can separate its
-    /// connections.
-    pub crossed_zones: Vec<String>,
-    /// Islands of copper zones from which new copper cuts off pads (RK-034).
-    ///
-    /// @relation(RK-034, scope=function)
-    pub cut_zones: Vec<CutZone>,
-    /// IDs of the tracks and vias of the board that had to give way when
-    /// shoving. Their replacement is among the new ones (RTE-031).
-    ///
-    /// @relation(RTE-031, scope=function)
-    pub removed_tracks: Vec<String>,
-    pub removed_vias: Vec<String>,
-    /// Nets whose copper the core has moved.
-    pub shoved: Vec<String>,
-    /// IDs of locked tracks and vias that are in the way of an open
-    /// connection and could give way with permission (RTE-035).
-    ///
-    /// @relation(RTE-035, scope=function)
-    pub locked_in_way: Vec<String>,
-    /// Nets whose copper the core has ripped up (RTE-032). It reroutes them
-    /// itself (RTE-034): the ones not chosen are in `nets` too.
-    ///
-    /// @relation(RTE-032, RTE-034, scope=function)
-    pub dissolved: Vec<String>,
-    /// Clearance violations that the board contained already before routing
-    /// (RK-074). They are not errors of this run, and new copper keeps the
-    /// clearance to these places too.
-    ///
-    /// @relation(RK-074, scope=function)
-    pub existing_violations: Vec<crate::violations::Violation>,
-}
-
-/// An island of a copper zone that falls apart after the next fill.
-#[derive(Clone, Debug, Serialize)]
-pub struct CutZone {
-    pub net: String,
-    /// Name of the zone, otherwise its identifier.
-    pub zone: String,
-    pub layer: String,
-    /// Pads that lose the connection to the rest of the island.
-    pub pads: Vec<PadRef>,
 }

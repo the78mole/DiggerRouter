@@ -1,20 +1,23 @@
-//! The stages that a run consists of and their shared state (`Run`).
+//! The stages that a run consists of and their shared state (`StageContext`).
 //!
 //! @relation(ARCH-012, scope=file)
 
-use super::job::{pad_ref, Job};
-use super::options::{CutZone, End, NetReport, Options, Progress, RouteResult};
+use super::control::Progress;
+use super::job::{pad_ref, NetJob};
+use super::obstacle_map::UnitOrigin;
+use super::options::Options;
+use super::result::{CutZone, EndReason, NetReport, RouteResult};
 use super::router::Router;
 use super::sweep::split_at_short_branches;
-use super::world::Origin;
 use super::EXIT_BASE;
-use crate::connectivity::{self, build_polygons, ModelError};
+use crate::connectivity::{self, build_polygons};
+use crate::error::ModelError;
 use crate::model::Board;
 use std::collections::BTreeSet;
 
 /// What `route_nets_with` specifies for a run.
 #[derive(Default)]
-pub(super) struct Plan {
+pub(super) struct AttemptPlan {
     /// Number of the run, from 1.
     pub(super) attempt: u32,
     /// Nets that get their turn before all others (RK-059).
@@ -36,14 +39,14 @@ pub(super) fn in_classes(board: &Board, classes: &[String], name: &str) -> bool 
 /// The state of a run that the stages share with each other (ARCH-012).
 ///
 /// @relation(ARCH-012, scope=function)
-pub(super) struct Run<'a> {
+pub(super) struct StageContext<'a> {
     pub(super) board: &'a Board,
     pub(super) options: &'a Options,
-    pub(super) plan: Plan,
+    pub(super) plan: AttemptPlan,
     pub(super) router: Router<'a>,
     /// The nets of the run: first the chosen ones, then those that the core
     /// had to reroute on its own.
-    pub(super) jobs: Vec<Job>,
+    pub(super) jobs: Vec<NetJob>,
     /// Per name of the input its net in `jobs` or its message right away.
     pub(super) slots: Vec<Result<usize, NetReport>>,
     /// Number of chosen nets in `jobs`.
@@ -51,11 +54,11 @@ pub(super) struct Run<'a> {
     /// Number of nets for the message about the state.
     pub(super) total: usize,
     /// Why the path search ended, as long as not everything is connected.
-    pub(super) end: Option<End>,
+    pub(super) end: Option<EndReason>,
     pub(super) progress: &'a mut dyn FnMut(&Progress),
 }
 
-impl Run<'_> {
+impl StageContext<'_> {
     /// Records after the preparation what the path search begins with: the
     /// state of every net and the number of nets. Only after all stages of
     /// the preparation, so that a new stage can still change something there.
@@ -93,7 +96,7 @@ pub(super) enum Phase {
 /// @relation(ARCH-012, ARCH-009, scope=function)
 pub(super) trait Stage {
     fn phase(&self) -> Phase;
-    fn run(&self, run: &mut Run) -> Result<(), ModelError>;
+    fn run(&self, ctx: &mut StageContext) -> Result<(), ModelError>;
 }
 
 /// The stages of the core in the order in which they run.
@@ -102,10 +105,10 @@ pub(super) trait Stage {
 pub(super) fn default_stages() -> Vec<Box<dyn Stage>> {
     vec![
         Box::new(Stubs),
-        Box::new(Passes),
+        Box::new(RoutePasses),
         Box::new(Optimize),
         Box::new(Tidy),
-        Box::new(Report),
+        Box::new(Conclude),
         Box::new(ZoneCheck),
     ]
 }
@@ -118,25 +121,25 @@ impl Stage for Stubs {
         Phase::Prepare
     }
 
-    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
-        let board = run.board;
-        let Run { router, jobs, .. } = run;
+    fn run(&self, ctx: &mut StageContext) -> Result<(), ModelError> {
+        let board = ctx.board;
+        let StageContext { router, jobs, .. } = ctx;
         router.stubs(jobs, board.rules.min_track_width);
         Ok(())
     }
 }
 
 /// Path search in passes (RK-050), with shoving and ripping up.
-struct Passes;
+struct RoutePasses;
 
-impl Stage for Passes {
+impl Stage for RoutePasses {
     fn phase(&self) -> Phase {
         Phase::Search
     }
 
-    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
-        let (board, options) = (run.board, run.options);
-        let Run {
+    fn run(&self, ctx: &mut StageContext) -> Result<(), ModelError> {
+        let (board, options) = (ctx.board, ctx.options);
+        let StageContext {
             plan,
             router,
             jobs,
@@ -144,26 +147,27 @@ impl Stage for Passes {
             end,
             progress,
             ..
-        } = run;
+        } = ctx;
         let mut stagnant = 0;
         while end.is_none() {
             // Ripped-up nets that were not chosen are rerouted by the core
             // itself (RTE-034). Likewise nets from whose zone the run has cut
             // off pads: the core tore the gap, so it closes it (RK-034).
-            let mut reopened: BTreeSet<u32> = router.dissolved.iter().copied().collect();
+            let mut reopened: BTreeSet<u32> = router.rip_up.dissolved.iter().copied().collect();
             reopened.extend(
                 router
-                    .planes
+                    .zones
+                    .islands
                     .iter()
-                    .zip(&router.plane_rules)
-                    .filter(|(plane, _)| !plane.cut.is_empty())
+                    .zip(&router.zones.rules)
+                    .filter(|(island, _)| !island.cut.is_empty())
                     .map(|(_, rule)| rule.0),
             );
             for net in reopened {
                 let name = &router.names[net as usize];
                 // Excluded nets stay as they are: the core only reports their
                 // pads that were cut off.
-                if !router.dissolved.contains(&net)
+                if !router.rip_up.dissolved.contains(&net)
                     && in_classes(board, &options.exclude_classes, name)
                 {
                     continue;
@@ -178,9 +182,9 @@ impl Stage for Passes {
                 let copper = connectivity::collect(&rest)?
                     .remove(name)
                     .unwrap_or_default();
-                jobs.push(Job {
+                jobs.push(NetJob {
                     name: name.clone(),
-                    params: router.net_params[net as usize],
+                    rules: router.rules_by_net[net as usize],
                     parts: router.try_parts_of(net)?,
                     copper,
                     base: Vec::new(),
@@ -195,7 +199,7 @@ impl Stage for Passes {
             }
             // In the last pass the core no longer rips up anything: what it
             // ripped up it could no longer reroute.
-            router.may_dissolve = router.result.passes + 1 < options.max_passes;
+            router.rip_up.allowed = router.result.passes + 1 < options.max_passes;
             router.refresh(jobs);
             for part in jobs.iter_mut().flat_map(|job| job.parts.iter_mut()) {
                 part.skip = false;
@@ -215,15 +219,15 @@ impl Stage for Passes {
                 })
                 .collect();
             if order.is_empty() {
-                *end = Some(End::Passes);
+                *end = Some(EndReason::Passes);
                 break;
             }
             if router.result.passes >= options.max_passes {
-                *end = Some(End::Passes);
+                *end = Some(EndReason::Passes);
                 break;
             }
             if router.result.passes > 0 && stagnant >= options.stagnation_passes.max(1) {
-                *end = Some(End::Stagnation);
+                *end = Some(EndReason::Stagnation);
                 break;
             }
             order.sort_by(|a, b| (a.0, &jobs[a.1].name).cmp(&(b.0, &jobs[b.1].name)));
@@ -271,16 +275,16 @@ impl Stage for Optimize {
         Phase::Post
     }
 
-    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
-        let options = run.options;
-        let Run {
+    fn run(&self, ctx: &mut StageContext) -> Result<(), ModelError> {
+        let options = ctx.options;
+        let StageContext {
             plan,
             router,
             jobs,
             total,
             progress,
             ..
-        } = run;
+        } = ctx;
         router.refresh(jobs);
         // Post-optimisation (RK-057): as long as it improves something.
         for _ in 0..options.optimize_passes {
@@ -324,8 +328,8 @@ impl Stage for Tidy {
         Phase::Post
     }
 
-    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
-        let Run { router, jobs, .. } = run;
+    fn run(&self, ctx: &mut StageContext) -> Result<(), ModelError> {
+        let StageContext { router, jobs, .. } = ctx;
         let guests = router.finish_shoving(jobs);
         router.drop_dead();
         router.sweep_guests(guests);
@@ -354,22 +358,22 @@ impl Stage for Tidy {
 }
 
 /// Check: the state of every net and the end of the run.
-struct Report;
+struct Conclude;
 
-impl Stage for Report {
+impl Stage for Conclude {
     fn phase(&self) -> Phase {
         Phase::Check
     }
 
-    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
-        let Run {
+    fn run(&self, ctx: &mut StageContext) -> Result<(), ModelError> {
+        let StageContext {
             router,
             jobs,
             slots,
             asked,
             end,
             ..
-        } = run;
+        } = ctx;
         router.result.nets = std::mem::take(slots)
             .into_iter()
             .map(|slot| match slot {
@@ -385,13 +389,14 @@ impl Stage for Report {
         // Named is whose copper of the board gave way. What the run itself
         // laid and ripped up again is only an intermediate state.
         router.result.dissolved = router
+            .rip_up
             .dissolved
             .iter()
             .filter(|&&net| {
-                router.world.units.iter().any(|unit| {
+                router.map.units.iter().any(|unit| {
                     unit.net == net
                         && unit.gone.is_some()
-                        && !matches!(unit.origin, Origin::New { .. })
+                        && !matches!(unit.origin, UnitOrigin::New { .. })
                 })
             })
             .map(|&net| router.names[net as usize].clone())
@@ -407,9 +412,9 @@ impl Stage for Report {
             .all(|net| net.complete || net.excluded)
         {
             router.result.active = None;
-            End::Complete
+            EndReason::Complete
         } else {
-            end.unwrap_or(End::Passes)
+            end.unwrap_or(EndReason::Passes)
         };
         Ok(())
     }
@@ -424,26 +429,27 @@ impl Stage for ZoneCheck {
         Phase::Check
     }
 
-    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
-        let board = run.board;
-        let router = &mut run.router;
+    fn run(&self, ctx: &mut StageContext) -> Result<(), ModelError> {
+        let board = ctx.board;
+        let router = &mut ctx.router;
         router.result.crossed_zones = crossed_zones(board, &router.result);
         router.result.cut_zones = router
-            .planes
+            .zones
+            .islands
             .iter()
-            .zip(&router.plane_rules)
-            .filter(|(plane, _)| !plane.cut.is_empty())
-            .filter_map(|(plane, rule)| {
+            .zip(&router.zones.rules)
+            .filter(|(island, _)| !island.cut.is_empty())
+            .filter_map(|(island, rule)| {
                 // Pads cut off that a track connects with the main part of
                 // the island by now are no longer a hint.
-                let joined = router.joined_to(rule.0, plane);
-                let pads: Vec<_> = plane
+                let joined = router.joined_to(rule.0, island);
+                let pads: Vec<_> = island
                     .cut
                     .iter()
                     .filter(|pad| !joined.contains(pad))
                     .map(|&pad| pad_ref(board, pad))
                     .collect();
-                let zone = &board.zones[plane.zone];
+                let zone = &board.zones[island.zone];
                 (!pads.is_empty()).then(|| CutZone {
                     net: zone.net.clone(),
                     zone: if zone.name.is_empty() {
@@ -451,7 +457,7 @@ impl Stage for ZoneCheck {
                     } else {
                         zone.name.clone()
                     },
-                    layer: board.layers[plane.layer].name.clone(),
+                    layer: board.layers[island.layer].name.clone(),
                     pads,
                 })
             })
@@ -461,7 +467,7 @@ impl Stage for ZoneCheck {
 }
 
 /// Number of completely connected nets that the run routes.
-fn completed(jobs: &[Job]) -> usize {
+fn completed(jobs: &[NetJob]) -> usize {
     jobs.iter()
         .filter(|job| !job.excluded && job.complete())
         .count()
