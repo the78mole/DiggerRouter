@@ -1,14 +1,15 @@
-//! Groups of connected copper of a net (`Component`) and their anchor points.
+//! Groups of connected copper of a net (`CopperGroup`) and their anchor points.
 //!
 //! @relation(RTE-002, RK-004, scope=file)
 
-use super::cost::Params;
+use super::net_rules::NetRules;
+use super::obstacle_map::ObstacleMap;
 use super::range_mask;
-use super::search::{arrives, direction, exit_dirs, Anchor, Area, ANY};
+use super::search::{arrives, direction, exit_dirs, Anchor, TargetZone, ANY};
 use super::setup::Layers;
-use super::world::World;
 use super::{ARC_ERROR_NM, NO_DIR};
-use crate::connectivity::{self, build_polygons, ModelError, NetCopper, Source};
+use crate::connectivity::{self, build_polygons, CopperSource, NetCopper};
+use crate::error::ModelError;
 use crate::geom::{flatten_arc, BBox, Polygon, Pt};
 use crate::model::Board;
 
@@ -17,7 +18,7 @@ const MAX_ANCHORS: usize = 96;
 
 /// Why a group found no connection.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Stuck {
+pub(super) enum ConnectFailure {
     /// The search has checked all paths.
     Blocked,
     /// The search has used up its budget. There may be a path.
@@ -28,14 +29,14 @@ pub(super) enum Stuck {
 
 /// Copper of a net that is already connected.
 #[derive(Clone)]
-pub(super) struct Component {
+pub(super) struct CopperGroup {
     pub(super) anchors: Vec<Anchor>,
     /// Endpoints as index into the pads of the board.
     pub(super) pads: Vec<usize>,
     /// Islands of copper zones that belong to the group.
-    pub(super) areas: Vec<Area>,
+    pub(super) areas: Vec<TargetZone>,
     /// From here the search last found no path.
-    pub(super) stuck: Option<Stuck>,
+    pub(super) stuck: Option<ConnectFailure>,
     /// Number of attempts without success (RK-073).
     ///
     /// @relation(RK-073, scope=function)
@@ -43,7 +44,7 @@ pub(super) struct Component {
     /// Do not try again in this pass.
     pub(super) skip: bool,
     /// The group is a single SMD pad: its dimensions.
-    pub(super) lone: Option<Lone>,
+    pub(super) lone: Option<LoneSmdPad>,
     /// Number of copper pieces of the group.
     pub(super) items: usize,
     /// At this state of the run shoving failed for the group: number of
@@ -53,13 +54,13 @@ pub(super) struct Component {
 
 /// An SMD pad that nothing is attached to yet.
 #[derive(Clone, Copy)]
-pub(super) struct Lone {
+pub(super) struct LoneSmdPad {
     /// The bounding rectangle of the pad.
     bbox: BBox,
     pub(super) layer: usize,
 }
 
-impl Lone {
+impl LoneSmdPad {
     pub(super) fn short(&self) -> i64 {
         (self.bbox.max.x - self.bbox.min.x).min(self.bbox.max.y - self.bbox.min.y)
     }
@@ -86,12 +87,12 @@ pub(super) fn components(
     board: &Board,
     copper: &NetCopper,
     layers: &Layers,
-    world: &World,
-    params: Params,
-) -> Result<Vec<Component>, ModelError> {
-    let mut by_group: std::collections::BTreeMap<usize, Component> = Default::default();
+    map: &ObstacleMap,
+    rules: NetRules,
+) -> Result<Vec<CopperGroup>, ModelError> {
+    let mut by_group: std::collections::BTreeMap<usize, CopperGroup> = Default::default();
     for (item, &group) in copper.items.iter().zip(&copper.group) {
-        let component = by_group.entry(group).or_insert_with(|| Component {
+        let component = by_group.entry(group).or_insert_with(|| CopperGroup {
             anchors: Vec::new(),
             pads: Vec::new(),
             areas: Vec::new(),
@@ -104,7 +105,7 @@ pub(super) fn components(
         });
         component.items += 1;
         match item.source {
-            Source::Pad(i) => {
+            CopperSource::Pad(i) => {
                 let pad = &board.pads[i];
                 // The anchor point has to lie in the copper. For pads whose
                 // copper lies next to their origin it is the centre of the
@@ -118,7 +119,7 @@ pub(super) fn components(
                             .flat_map(|p| p.outline.iter().copied()),
                     );
                     let smd = pad.drill.is_none();
-                    for (at, dirs) in pad_anchors(pad, shape, world, &params, layer) {
+                    for (at, dirs) in pad_anchors(pad, shape, map, &rules, layer) {
                         match component
                             .anchors
                             .iter_mut()
@@ -133,14 +134,14 @@ pub(super) fn components(
                         }
                     }
                     if let (true, Some(bbox)) = (smd, bbox) {
-                        component.lone = Some(Lone { bbox, layer });
+                        component.lone = Some(LoneSmdPad { bbox, layer });
                     }
                 }
                 if !pad.no_connect {
                     component.pads.push(i);
                 }
             }
-            Source::Track(i) => {
+            CopperSource::Track(i) => {
                 let track = &board.tracks[i];
                 let mask = 1 << layers.get(&track.layer, &track.id)?;
                 if track.mid.is_none() {
@@ -161,7 +162,7 @@ pub(super) fn components(
                     }
                 }
             }
-            Source::Via(i) => {
+            CopperSource::Via(i) => {
                 let via = &board.vias[i];
                 let a = layers.get(&via.layers.0, &via.id)?;
                 let b = layers.get(&via.layers.1, &via.id)?;
@@ -171,15 +172,15 @@ pub(super) fn components(
                     dirs: ANY,
                 });
             }
-            Source::Zone(_) => {
+            CopperSource::Zone(_) => {
                 if let Some((layer, polygon)) = item.island() {
-                    component.areas.push(Area {
+                    component.areas.push(TargetZone {
                         layer,
                         polygon: polygon.clone(),
                     });
                 }
             }
-            Source::Graphic(_) => {}
+            CopperSource::Graphic(_) => {}
         }
     }
     // Copper without an endpoint does not have to be connected. A zone
@@ -204,12 +205,12 @@ pub(super) fn components(
 /// only the zone connects (RK-036).
 ///
 /// @relation(RK-036, scope=function)
-pub(super) fn without_planes(
-    mut items: Vec<connectivity::Item>,
-    params: &Params,
-) -> Vec<connectivity::Item> {
-    if params.plane_loops {
-        items.retain(|item| !matches!(item.source, Source::Zone(_)));
+pub(super) fn without_zones(
+    mut items: Vec<connectivity::CopperItem>,
+    rules: &NetRules,
+) -> Vec<connectivity::CopperItem> {
+    if rules.zone_loops {
+        items.retain(|item| !matches!(item.source, CopperSource::Zone(_)));
     }
     items
 }
@@ -343,8 +344,8 @@ const ELONGATED: (i64, i64) = (3, 2);
 fn pad_anchors(
     pad: &crate::model::Pad,
     shape: &crate::model::LayerShape,
-    world: &World,
-    params: &Params,
+    map: &ObstacleMap,
+    rules: &NetRules,
     layer: usize,
 ) -> Vec<(Pt, u8)> {
     let Some(center) = pad_anchor(pad.position, &shape.polygons) else {
@@ -353,14 +354,14 @@ fn pad_anchors(
     // An anchor point has to lie in the copper, also with holes and notches.
     let shapes = build_polygons(&shape.polygons);
     let copper = |at: Pt| shapes.iter().any(|s| s.contains(at));
-    let free = |at: Pt| !world.track_blocked(params, layer, at, at);
+    let free = |at: Pt| !map.track_blocked(rules, layer, at, at);
     let mut anchors = Vec::new();
     if let (None, [polygon]) = (pad.drill, shape.polygons.as_slice()) {
         if let Some(b) = rect_like(&polygon.outline) {
             let (w, h) = (b.max.x - b.min.x, b.max.y - b.min.y);
             let (short, long) = (w.min(h), w.max(h));
             if short > 0 && long * ELONGATED.1 >= short * ELONGATED.0 {
-                let inset = (params.width(layer) / 2).min(short / 4);
+                let inset = (rules.width(layer) / 2).min(short / 4);
                 let (cx, cy) = ((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2);
                 let ends = if w > h {
                     [
@@ -384,7 +385,7 @@ fn pad_anchors(
                 short,
             } = slanted;
             if short > 0 && long * ELONGATED.1 >= short * ELONGATED.0 {
-                let inset = (params.width(layer) / 2).min(short / 4);
+                let inset = (rules.width(layer) / 2).min(short / 4);
                 let reach = (long / 2 - inset) as f64;
                 let end = |sign: f64| {
                     Pt::new(

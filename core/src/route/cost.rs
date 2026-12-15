@@ -1,24 +1,16 @@
-//! Constraints per net (`Params`) and costs of the search (`Tune`) with the
-//! terms they are made up of (`CostTerm`).
+//! Costs of the search (`SearchCosts`) with the terms they are made up of
+//! (`CostTerm`).
 //!
 //! @relation(RK-003, scope=file)
 
-use super::options::{Angles, Direction, Usage, ViaKind, ZoneCost, ZoneOptions};
-use super::world::Costly;
-use super::{DIRS, MAX_LAYERS};
+use super::obstacle_map::SurchargeZone;
+use super::options::{Direction, Usage, ZoneCost, ZoneOptions};
+use super::DIRS;
 use crate::model::Board;
-use crate::planes::Plane;
-
-/// A via type that the net class allows, with its dimensions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct ViaSpec {
-    pub(super) kind: ViaKind,
-    pub(super) diameter: i64,
-    pub(super) drill: i64,
-}
+use crate::zone_islands::ZoneIsland;
 
 /// Costs of the search, from the settings of the run.
-pub(super) struct Tune {
+pub(super) struct SearchCosts {
     /// Cost of a step of 1 nm per layer and direction, in ten-thousandths. 0
     /// blocks the layer for tracks.
     pub(super) rate: Vec<[u64; 8]>,
@@ -75,7 +67,7 @@ pub(super) trait CostTerm {
 
     /// Areas in which tracks of foreign nets cost more. This is how a term
     /// acts that depends on the place.
-    fn areas(&self) -> Vec<Costly> {
+    fn areas(&self) -> Vec<SurchargeZone> {
         Vec::new()
     }
 }
@@ -83,18 +75,18 @@ pub(super) trait CostTerm {
 /// Foreign copper zones with a surcharge (RK-033).
 ///
 /// @relation(RK-033, scope=function)
-pub(super) struct ForeignPlanes<'a> {
+pub(super) struct ForeignZones<'a> {
     pub(super) board: &'a Board,
-    pub(super) planes: &'a [Plane],
+    pub(super) islands: &'a [ZoneIsland],
     /// Net and clearance per island.
     pub(super) rules: &'a [(u32, i64)],
     pub(super) zones: &'a ZoneOptions,
 }
 
-impl ForeignPlanes<'_> {
+impl ForeignZones<'_> {
     /// What the settings specify for the zone.
-    pub(super) fn cost(&self, plane: &Plane) -> ZoneCost {
-        let zone = &self.board.zones[plane.zone];
+    pub(super) fn cost(&self, island: &ZoneIsland) -> ZoneCost {
+        let zone = &self.board.zones[island.zone];
         self.zones
             .areas
             .get(&zone.id)
@@ -104,15 +96,15 @@ impl ForeignPlanes<'_> {
     }
 }
 
-impl CostTerm for ForeignPlanes<'_> {
-    fn areas(&self) -> Vec<Costly> {
-        self.planes
+impl CostTerm for ForeignZones<'_> {
+    fn areas(&self) -> Vec<SurchargeZone> {
+        self.islands
             .iter()
             .zip(self.rules)
-            .filter_map(|(plane, &(net, _))| match self.cost(plane).extra() {
-                Some(extra) if extra > 0 => Some(Costly {
-                    polygon: plane.polygon.clone(),
-                    layer: plane.layer,
+            .filter_map(|(island, &(net, _))| match self.cost(island).extra() {
+                Some(extra) if extra > 0 => Some(SurchargeZone {
+                    polygon: island.polygon.clone(),
+                    layer: island.layer,
                     net,
                     extra,
                 }),
@@ -163,7 +155,7 @@ impl CostTerm for PreferredDirection<'_> {
     }
 }
 
-impl Tune {
+impl SearchCosts {
     /// The costs from the terms for layers and preferred direction.
     /// `relaxed`: the layers that are to be avoided are usable too.
     #[cfg(test)]
@@ -173,18 +165,22 @@ impl Tune {
         direction: &[Direction],
         via_costs: [u64; 3],
         relaxed: bool,
-    ) -> Tune {
+    ) -> SearchCosts {
         let terms: [&dyn CostTerm; 2] = [
             &LayerUsage { usage, relaxed },
             &PreferredDirection { direction },
         ];
-        Tune::from_terms(count, via_costs, &terms)
+        SearchCosts::from_terms(count, via_costs, &terms)
     }
 
     /// The costs from their terms (ARCH-012).
     ///
     /// @relation(ARCH-012, scope=function)
-    pub(super) fn from_terms(count: usize, via_costs: [u64; 3], terms: &[&dyn CostTerm]) -> Tune {
+    pub(super) fn from_terms(
+        count: usize,
+        via_costs: [u64; 3],
+        terms: &[&dyn CostTerm],
+    ) -> SearchCosts {
         let rate = (0..count)
             .map(|layer| {
                 let mut rates = [0; 8];
@@ -218,7 +214,7 @@ impl Tune {
             // Limited so that the sum of the costs never overflows.
             cost.min(MAX_VIA_COST)
         });
-        Tune {
+        SearchCosts {
             rate,
             via_cost: via_costs.into_iter().min().unwrap_or(0),
             via_costs,
@@ -232,57 +228,5 @@ impl Tune {
             .enumerate()
             .filter(|(_, rates)| rates.iter().any(|&rate| rate != 0))
             .fold(0, |mask, (layer, _)| mask | 1 << layer)
-    }
-}
-
-/// Constraints for the net that is being routed.
-#[derive(Clone, Copy)]
-pub(super) struct Params {
-    pub(super) net: u32,
-    pub(super) clearance: i64,
-    /// Width of the track per layer (RK-040).
-    ///
-    /// @relation(RK-040, scope=function)
-    pub(super) widths: [i64; MAX_LAYERS],
-    pub(super) via_diameter: i64,
-    pub(super) via_drill: i64,
-    /// The via types of the net in the order in which the core prefers them
-    /// at equal cost (RK-020). The first one is the through via with
-    /// `via_diameter` and `via_drill`.
-    ///
-    /// @relation(RK-020, scope=function)
-    pub(super) via_types: [Option<ViaSpec>; 3],
-    pub(super) angles: Angles,
-    /// The core pulls the tracks of the net tight (RK-056).
-    ///
-    /// @relation(RK-056, scope=function)
-    pub(super) tighten: bool,
-    /// Copper zones do not count as a connection for the net (RK-036).
-    ///
-    /// @relation(RK-036, scope=function)
-    pub(super) plane_loops: bool,
-}
-
-impl Params {
-    /// Width of the track on the layer (RK-040).
-    ///
-    /// @relation(RK-040, scope=function)
-    pub(super) fn width(&self, layer: usize) -> i64 {
-        self.widths[layer.min(MAX_LAYERS - 1)]
-    }
-
-    /// Half the width of the track on the layer, rounded up.
-    pub(super) fn half(&self, layer: usize) -> i64 {
-        let width = self.width(layer);
-        width / 2 + width % 2
-    }
-
-    /// The largest width on the layers of the mask.
-    pub(super) fn widest(&self, layers: u32) -> i64 {
-        (0..MAX_LAYERS)
-            .filter(|&l| layers & 1 << l != 0)
-            .map(|l| self.widths[l])
-            .max()
-            .unwrap_or(self.widths[0])
     }
 }

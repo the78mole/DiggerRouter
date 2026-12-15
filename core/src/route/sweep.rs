@@ -2,7 +2,7 @@
 //!
 //! @relation(RK-058, scope=file)
 
-use super::options::RouteResult;
+use super::result::RouteResult;
 use crate::connectivity;
 use crate::geom::{point_near_segment, Pt};
 use crate::model::Board;
@@ -67,7 +67,7 @@ pub(super) fn split_at_short_branches(result: &mut RouteResult) -> Vec<(String, 
 /// @relation(RK-025, RK-058, scope=function)
 pub(super) fn sweep_net(
     board: &Board,
-    copper: &[connectivity::Item],
+    copper: &[connectivity::CopperItem],
     net: &str,
     result: &mut RouteResult,
 ) -> Swept {

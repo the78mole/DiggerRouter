@@ -24,25 +24,35 @@
 //!
 //! Structure of the module:
 //!
-//! - `options`: settings and result of a run.
-//! - `oct`, `world`, `setup`: octagons, obstacles and reading in the board.
+//! - `options`, `result`, `control`: settings of a run, its result, and
+//!   cancellation and progress messages.
+//! - `oct`, `obstacle_map`, `setup`: octagons, obstacles and reading in the
+//!   board.
+//! - `net_rules`: constraints per net.
 //! - `cost`, `search`: costs and A* search.
 //! - `anchors`, `job`, `sweep`: groups and anchor points of a net, the net in
 //!   progress, tidying up.
-//! - `router`: the state of a run and its steps (connect, copper zones,
-//!   stubs, shove, rip up, post-optimise).
-//! - `run`, `stages`: a run with its fallback strategies and the stages it
-//!   consists of.
+//! - `router`: the router with its state and its steps (connect, copper
+//!   zones, stubs, shove, rip up, post-optimise).
+//! - `prepare`, `run`, `stages`: preparing a run from board and settings, a
+//!   run with its fallback strategies and the stages it consists of.
 //!
 //! @relation(RTE-001, RK-001, RK-005, RK-003, ARCH-012, scope=file)
 
 #![allow(clippy::needless_range_loop)]
 
 mod anchors;
+mod control;
 mod cost;
 mod job;
+mod net_rules;
+mod obstacle_map;
+#[cfg(test)]
+mod obstacle_map_tests;
 mod oct;
 mod options;
+mod prepare;
+mod result;
 mod router;
 mod run;
 mod search;
@@ -51,24 +61,24 @@ mod stages;
 mod sweep;
 #[cfg(test)]
 mod tests;
-mod world;
-#[cfg(test)]
-mod world_tests;
+
+pub use control::{Control, Progress};
 
 pub use options::{
-    Angles, Control, CutZone, Direction, End, LayerOption, Level, NetReport, NewTrack, NewVia,
-    ObstacleWord, OpenConnection, Options, PadRef, Progress, RouteResult, Usage, ViaKind,
-    ViaOptions, ZoneCost, ZoneOptions, MAX_ZONE_FACTOR,
+    Angles, Direction, InterventionLevel, LayerOption, ObstacleWord, Options, Usage, ViaOptions,
+    ZoneCost, ZoneOptions, MAX_ZONE_FACTOR,
 };
 
-use crate::connectivity::{self, ModelError};
+pub use result::{
+    CutZone, EndReason, NetReport, NewTrack, NewVia, OpenConnection, PadRef, RouteResult, ViaKind,
+};
+
+use crate::connectivity::{self, MAX_LAYERS};
+use crate::error::ModelError;
 use crate::model::Board;
-use run::{route_once, FALLBACKS};
-use setup::net_params;
-use stages::{default_stages, Plan};
-use std::collections::BTreeSet;
+use net_rules::net_table;
+use run::best_attempt;
 use std::sync::atomic::AtomicBool;
-use std::time::Instant;
 
 /// Allowance on every clearance so that rounding in KiCad violates nothing.
 const MARGIN: i64 = 1_000;
@@ -98,8 +108,6 @@ const EXIT_BASE: u64 = 4;
 
 const NO_NET: u32 = u32::MAX;
 
-/// At most this many copper layers the core knows (RK-092).
-const MAX_LAYERS: usize = 32;
 const NO_DIR: u8 = 8;
 
 /// The eight directions, ordered in a circle.
@@ -163,121 +171,22 @@ pub fn route_nets_with(
     options: &Options,
     control: Control,
 ) -> Result<RouteResult, ModelError> {
-    let start = Instant::now();
-    // The time limit applies to all runs together.
-    let rest = |ms: Option<u64>| ms.map(|ms| ms.saturating_sub(start.elapsed().as_millis() as u64));
-    // Open connections: among the chosen nets and in total. The chosen ones
-    // come first in the message.
-    let open = |result: &RouteResult| -> (usize, usize) {
-        let count = |nets: &[NetReport]| -> usize {
-            nets.iter()
-                .filter(|net| !net.excluded)
-                .map(|net| net.open.len())
-                .sum()
-        };
-        let asked = names.len().min(result.nets.len());
-        (count(&result.nets[..asked]), count(&result.nets))
-    };
-    let better = |new: &RouteResult, old: &RouteResult| {
-        let (new, old) = (open(new), open(old));
-        new.1 < old.1 || (new.0 < old.0 && new.1 <= old.1)
-    };
-    let over = |result: &RouteResult| matches!(result.end, End::Cancelled | End::TimeLimit);
-    let Control { cancel, progress } = control;
-    let mut attempt = 0;
-    // Nets that stayed open in one of the runs. They accumulate across the
-    // runs: otherwise a repetition would fall back to the order that has
-    // already failed.
-    let mut failed: BTreeSet<String> = BTreeSet::new();
-    // Nets for which a run has relaid copper.
-    let mut routed: BTreeSet<String> = BTreeSet::new();
-    let mut best: Option<RouteResult> = None;
-    // The runs in turn: the level set (with "rip up" first "shove"), then the
-    // fallback strategies.
-    let gentle = (options.level == Level::Dissolve).then_some(Level::Shove);
-    let regular = gentle
-        .into_iter()
-        .chain([options.level])
-        .map(|level| (level, None));
-    let fallbacks = FALLBACKS
-        .iter()
-        .take(options.fallback_runs as usize)
-        .map(|&fallback| (options.level, Some(fallback)));
-    for (level, fallback) in regular.chain(fallbacks) {
-        let mut run = Options {
-            level,
-            time_limit_ms: rest(options.time_limit_ms),
-            ..options.clone()
-        };
-        let first = match fallback {
-            None => BTreeSet::new(),
-            Some(fallback) => {
-                // A strategy that changes nothing about this run would yield
-                // the same result once more. The order changes only if the
-                // core also routes nets that did not stay open.
-                let reorders = routed.iter().any(|name| !failed.contains(name));
-                if !fallback.apply(&mut run, reorders) {
-                    continue;
-                }
-                failed.clone()
-            }
-        };
-        attempt += 1;
-        let result = route_once(
-            board,
-            names,
-            &run,
-            Plan { attempt, first },
-            Control {
-                cancel,
-                progress: &mut *progress,
-            },
-            &default_stages(),
-        )?;
-        routed.extend(
-            result
-                .nets
-                .iter()
-                .filter(|net| net.tracks + net.vias > 0)
-                .map(|net| net.name.clone()),
-        );
-        failed.extend(
-            result
-                .nets
-                .iter()
-                .filter(|net| !net.complete && !net.excluded)
-                .map(|net| net.name.clone()),
-        );
-        let stopped = over(&result).then_some(result.end);
-        best = Some(match best {
-            Some(old) if !better(&result, &old) => old,
-            _ => result,
-        });
-        let best = best.as_mut().expect("just set");
-        best.attempts = attempt;
-        if let Some(end) = stopped {
-            // The cancellation applies to the whole run, even if an earlier
-            // result stays. Its nets are all routed to the end.
-            if best.end != End::Complete && best.end != end {
-                best.end = end;
-                best.active = None;
-            }
-            break;
-        }
-        if best.end == End::Complete {
-            break;
-        }
-    }
-    let mut best = best.expect("at least one run");
-    // What violated the clearances already before routing (RK-074).
-    let nets = net_params(board);
+    let mut best = best_attempt(board, names, options, control)?;
+    best.existing_violations = existing_violations(board)?;
+    Ok(best)
+}
+
+/// What violated the clearances already before routing (RK-074).
+///
+/// @relation(RK-074, scope=function)
+fn existing_violations(board: &Board) -> Result<Vec<crate::violations::Violation>, ModelError> {
+    let nets = net_table(board);
     let copper = connectivity::collect(board)?;
-    best.existing_violations = crate::violations::existing(board, &copper, |net| {
+    Ok(crate::violations::existing(board, &copper, |net| {
         nets.ids
             .get(net)
-            .map_or(0, |&id| nets.params[id as usize].clearance)
-    });
-    Ok(best)
+            .map_or(0, |&id| nets.rules[id as usize].clearance)
+    }))
 }
 
 /// The height of the vias of a net for the track length (RTE-031) as KiCad

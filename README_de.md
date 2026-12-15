@@ -119,12 +119,12 @@ echo '{"schema": 1, "command": "route", "board": {...}, "nets": ["GND"]}' | digg
 | [`core/src/connectivity.rs`](core/src/connectivity.rs) | Welches Kupfer eines Netzes zusammenhängt, nach den Regeln des Ratsnests von KiCad |
 | [`core/src/status.rs`](core/src/status.rs) | Routing-Stand je Netz |
 | [`core/src/route/`](core/src/route/mod.rs) | Wegsuche ohne Raster für neue Leiterbahnen und Vias. Der Aufbau des Moduls steht am Anfang von `mod.rs` |
-| [`core/src/planes.rs`](core/src/planes.rs) | Sagt voraus, ob neues Kupfer Pads von ihrer Kupferfläche abtrennt |
+| [`core/src/zone_islands.rs`](core/src/zone_islands.rs) | Sagt voraus, ob neues Kupfer Pads von ihrer Kupferfläche abtrennt |
 | [`core/src/geom.rs`](core/src/geom.rs) | Geometrie |
 
 Ein Lauf des Kommandos `route` besteht aus Stufen in vier Abschnitten:
 Vorbereitung, Wegsuche, Nachbearbeitung und Prüfung. Jede Stufe arbeitet nur
-auf dem gemeinsamen Stand des Laufs (`Run`). Eine neue Stufe, zum Beispiel
+auf dem gemeinsamen Stand des Laufs (`StageContext`). Eine neue Stufe, zum Beispiel
 Mäander für den Längenabgleich oder die Prüfung einer Schutzbeschaltung,
 bekommt ihren Abschnitt (`Phase`) und kommt in die Liste `default_stages`.
 Die anderen Stufen bleiben, wie sie sind. Die Kosten der Wegsuche setzen sich

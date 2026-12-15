@@ -5,9 +5,9 @@
 use super::Router;
 use crate::geom::Pt;
 use crate::route::cost::MAX_VIA_COST;
-use crate::route::job::Job;
-use crate::route::options::Level;
-use crate::route::world::{rip_cost, Ghost};
+use crate::route::job::NetJob;
+use crate::route::obstacle_map::{rip_cost, ShoveSearch};
+use crate::route::options::InterventionLevel;
 
 impl Router<'_> {
     /// Level "rip up" (RTE-032): if the group finds no path even with
@@ -18,27 +18,28 @@ impl Router<'_> {
     /// is finished rather stays in place.
     ///
     /// @relation(RTE-031, RTE-032, RTE-034, RK-052, RK-053, scope=function)
-    pub(in crate::route) fn dissolve(&mut self, job: &mut Job, source: usize) -> bool {
-        if self.level != Level::Dissolve
-            || !self.may_dissolve
-            || self.ceiling.is_some()
-            || self.txn.is_some()
-            || self.depth > 0
+    pub(in crate::route) fn dissolve(&mut self, job: &mut NetJob, source: usize) -> bool {
+        if self.level != InterventionLevel::Dissolve
+            || !self.rip_up.allowed
+            || self.search.ceiling.is_some()
+            || self.shove.txn.is_some()
+            || self.shove.depth > 0
         {
             return false;
         }
-        let ghost = Ghost {
-            floor: self.world.units.len(),
-            locked: self.shove_locked,
+        let ghost = ShoveSearch {
+            floor: self.map.units.len(),
+            locked: self.shove.locked,
             cost: rip_cost(self.result.passes),
             dear: self
-                .priority_rip_cost
+                .rip_up
+                .priority_cost
                 .saturating_mul(self.result.passes.max(1) as u64)
                 .min(MAX_VIA_COST),
         };
         // A net with a length constraint stays in place (RTE-031): rerouted
         // it would have another length, and nobody checks that here.
-        let spared = self.world.busy.len();
+        let spared = self.map.give_way.busy.len();
         let limited: Vec<u32> = self
             .board
             .nets
@@ -47,8 +48,8 @@ impl Router<'_> {
             .filter_map(|net| self.names.iter().position(|name| name == &net.name))
             .map(|net| net as u32)
             .collect();
-        self.world.busy.extend(limited);
-        self.world.busy.push(job.params.net);
+        self.map.give_way.busy.extend(limited);
+        self.map.give_way.busy.push(job.rules.net);
         let mut found = self.ghost_path(job, source, ghost);
         // If the path hit a net with priority, the core searches one that
         // leaves these nets in place (RK-042): the first search without a via
@@ -56,23 +57,24 @@ impl Router<'_> {
         let dear = |router: &Router, hit: &[u32]| {
             hit.iter().any(|&unit| {
                 router
-                    .world
+                    .map
+                    .give_way
                     .priority
-                    .contains(&router.world.units[unit as usize].net)
+                    .contains(&router.map.units[unit as usize].net)
             })
         };
         if ghost.dear > ghost.cost && found.as_ref().is_some_and(|(_, _, hit)| dear(self, hit)) {
-            let mark = self.world.busy.len();
-            let spared: Vec<u32> = self.world.priority.iter().copied().collect();
-            self.world.busy.extend(spared);
+            let mark = self.map.give_way.busy.len();
+            let spared: Vec<u32> = self.map.give_way.priority.iter().copied().collect();
+            self.map.give_way.busy.extend(spared);
             // The detour counts only as long as it does not cost more than
             // the path through the net with priority including its surcharge.
             let total = |router: &Router, path: &[(Pt, usize)], hit: &[u32]| {
                 let rip = hit
                     .iter()
                     .map(|&unit| {
-                        let net = router.world.units[unit as usize].net;
-                        if router.world.priority.contains(&net) {
+                        let net = router.map.units[unit as usize].net;
+                        if router.map.give_way.priority.contains(&net) {
                             ghost.dear
                         } else {
                             ghost.cost
@@ -80,7 +82,7 @@ impl Router<'_> {
                     })
                     .fold(0, u64::saturating_add);
                 router
-                    .price(job.params, path)
+                    .price(job.rules, path)
                     .map(|price| price.saturating_add(rip))
             };
             if let Some(second) = self.ghost_path(job, source, ghost) {
@@ -92,26 +94,26 @@ impl Router<'_> {
                     found = Some(second);
                 }
             }
-            self.world.busy.truncate(mark);
+            self.map.give_way.busy.truncate(mark);
         }
-        self.world.busy.truncate(spared);
+        self.map.give_way.busy.truncate(spared);
         let Some((path, reached, hit)) = found else {
             return false;
         };
         let (kill, nets) = self.in_the_way(&hit);
         self.take_out(&kill, &nets);
         self.commit(job, source, &path, reached);
-        let own = job.params.net;
+        let own = job.rules.net;
         for net in nets {
-            self.moved.insert(net);
-            self.touched.insert(net);
-            self.dissolved.insert(net);
-            let count = self.ripped.entry((own, net)).or_insert(0);
+            self.shove.moved.insert(net);
+            self.shove.touched.insert(net);
+            self.rip_up.dissolved.insert(net);
+            let count = self.rip_up.ripped.entry((own, net)).or_insert(0);
             *count += 1;
             // If two nets rip each other up repeatedly, the other one may no
             // longer rip up this one (RK-053).
-            if *count >= 2 && self.ripped.contains_key(&(net, own)) {
-                self.world.banned.insert((net, own));
+            if *count >= 2 && self.rip_up.ripped.contains_key(&(net, own)) {
+                self.map.give_way.banned.insert((net, own));
             }
         }
         true

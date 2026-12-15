@@ -8,9 +8,10 @@
 //!
 //! @relation(RK-016, RK-023, scope=file)
 
-use super::cost::Params;
-use super::setup::{build_world, net_params, Layers};
-use super::world::World;
+use super::net_rules::net_table;
+use super::net_rules::NetRules;
+use super::obstacle_map::ObstacleMap;
+use super::setup::{build_obstacle_map, Layers};
 use super::MARGIN;
 use crate::geom::Pt;
 use crate::model::Board;
@@ -48,24 +49,24 @@ fn board(extra: Value) -> Board {
 }
 
 /// The obstacles of the board and the parameters of net A.
-fn world(board: &Board) -> (World, Params) {
-    let nets = net_params(board);
-    let world = build_world(board, &nets, &Layers::of(board)).expect("obstacles of the board");
-    let params = nets.params[nets.ids["A"] as usize];
-    (world, params)
+fn obstacle_map(board: &Board) -> (ObstacleMap, NetRules) {
+    let nets = net_table(board);
+    let map = build_obstacle_map(board, &nets, &Layers::of(board)).expect("obstacles of the board");
+    let rules = nets.rules[nets.ids["A"] as usize];
+    (map, rules)
 }
 
 /// Does a via of A from the first to the second layer fit at this place?
-fn via_fits(world: &World, p: &Params, at: Pt) -> bool {
-    world.via_choice(p, &[1, 1, 1], at, 0, 1).is_some()
+fn via_fits(map: &ObstacleMap, p: &NetRules, at: Pt) -> bool {
+    map.via_choice(p, &[1, 1, 1], at, 0, 1).is_some()
 }
 
 /// Does a vertical track of A at `x` fit on the layer?
-fn track_fits(world: &World, p: &Params, layer: usize, x: i64) -> bool {
+fn track_fits(map: &ObstacleMap, p: &NetRules, layer: usize, x: i64) -> bool {
     let (a, b) = (Pt::new(x, -MM / 2), Pt::new(x, MM / 2));
     // Both checks of the core have to agree.
-    let blocked = world.track_blocked(p, layer, a, b);
-    assert_eq!(blocked, world.segment_blocked(p, layer, a, b), "x = {x}");
+    let blocked = map.track_blocked(p, layer, a, b);
+    assert_eq!(blocked, map.segment_blocked(p, layer, a, b), "x = {x}");
     !blocked
 }
 
@@ -88,14 +89,14 @@ fn first_fit(fits: impl Fn(i64) -> bool) -> i64 {
 
 /// Distance of the centre of a via of A from the obstacle at `x = 0`.
 fn via_distance(board: &Board) -> i64 {
-    let (world, p) = world(board);
-    first_fit(|x| via_fits(&world, &p, Pt::new(x, 0)))
+    let (map, p) = obstacle_map(board);
+    first_fit(|x| via_fits(&map, &p, Pt::new(x, 0)))
 }
 
 /// Distance of the centre line of a track of A from the obstacle at `x = 0`.
 fn track_distance(board: &Board, layer: usize) -> i64 {
-    let (world, p) = world(board);
-    first_fit(|x| track_fits(&world, &p, layer, x))
+    let (map, p) = obstacle_map(board);
+    first_fit(|x| track_fits(&map, &p, layer, x))
 }
 
 fn track(net: &str, layer: &str, width: i64) -> Value {
@@ -120,15 +121,15 @@ fn foreign_track_keeps_track_and_via_at_the_clearance_of_the_class() {
     assert_eq!(track_distance(&b, 0), copper + HALF);
     assert_eq!(via_distance(&b), copper + VIA_HALF);
     // On the other layer it is in the way of no track.
-    let (world, p) = world(&b);
-    assert!(track_fits(&world, &p, 1, 0));
+    let (map, p) = obstacle_map(&b);
+    assert!(track_fits(&map, &p, 1, 0));
 }
 
 #[test]
 fn track_on_the_second_layer_blocks_only_there_and_every_via() {
     let b = board(json!({"tracks": [track("B", "B.Cu", 300_001)]}));
-    let (world, p) = world(&b);
-    assert!(track_fits(&world, &p, 0, 0));
+    let (map, p) = obstacle_map(&b);
+    assert!(track_fits(&map, &p, 0, 0));
     assert_eq!(track_distance(&b, 1), 150_001 + CLEARANCE + MARGIN + HALF);
     assert_eq!(via_distance(&b), 150_001 + CLEARANCE + MARGIN + VIA_HALF);
 }
@@ -136,9 +137,9 @@ fn track_on_the_second_layer_blocks_only_there_and_every_via() {
 #[test]
 fn copper_of_the_own_net_is_no_obstacle() {
     let b = board(json!({"tracks": [track("A", "F.Cu", 300_001)]}));
-    let (world, p) = world(&b);
-    assert!(track_fits(&world, &p, 0, 0));
-    assert!(via_fits(&world, &p, Pt::new(0, 0)));
+    let (map, p) = obstacle_map(&b);
+    assert!(track_fits(&map, &p, 0, 0));
+    assert!(via_fits(&map, &p, Pt::new(0, 0)));
 }
 
 /// The larger clearance of two net classes applies.
@@ -175,11 +176,11 @@ fn via_over_part_of_the_layers_blocks_only_there() {
         "layers": [{"name": "F.Cu"}, {"name": "In1.Cu"}, {"name": "In2.Cu"}, {"name": "B.Cu"}],
         "vias": [via],
     }));
-    let (world, p) = world(&b);
-    let free: Vec<bool> = (0..4).map(|l| track_fits(&world, &p, l, 0)).collect();
+    let (map, p) = obstacle_map(&b);
+    let free: Vec<bool> = (0..4).map(|l| track_fits(&map, &p, l, 0)).collect();
     assert_eq!(free, [true, false, false, true]);
     // A through via hits it on the inner layers.
-    assert!(!via_fits(&world, &p, Pt::new(0, 0)));
+    assert!(!via_fits(&map, &p, Pt::new(0, 0)));
 }
 
 /// RK-023: from a hole of the own net the new drill keeps the hole to hole
@@ -195,8 +196,8 @@ fn hole_of_the_own_net_keeps_the_new_drill_away() {
         via_distance(&b),
         200_001 + HOLE_TO_HOLE + MARGIN + DRILL_HALF
     );
-    let (world, p) = world(&b);
-    assert!(track_fits(&world, &p, 0, 0));
+    let (map, p) = obstacle_map(&b);
+    assert!(track_fits(&map, &p, 0, 0));
     // The same for the hole of a pad. It is oblong: the larger size counts
     // in every direction.
     let pad = json!({"id": "p1", "net": "A", "position": [0, 0], "drill": [600_000, 900_000],
@@ -243,11 +244,11 @@ fn via_stays_out_of_a_small_pad_of_the_own_net() {
     let b = board(json!({"pads": [smd("A", 500_000)]}));
     // The via touches the pad from outside at most.
     assert_eq!(via_distance(&b), 500_000 + VIA_HALF);
-    let (mut world, p) = world(&b);
-    assert!(track_fits(&world, &p, 0, 0));
+    let (mut map, p) = obstacle_map(&b);
+    assert!(track_fits(&map, &p, 0, 0));
     // With the option "via in pad" it may go inside.
-    world.via_in_pad = true;
-    assert!(via_fits(&world, &p, Pt::new(0, 0)));
+    map.via_in_pad = true;
+    assert!(via_fits(&map, &p, Pt::new(0, 0)));
 }
 
 /// RK-016: a pad from three times the via diameter counts as a thermal pad,
@@ -257,15 +258,15 @@ fn via_stays_out_of_a_small_pad_of_the_own_net() {
 #[test]
 fn via_fits_into_a_large_pad_of_the_own_net() {
     let large = (3 * VIA + 1) / 2;
-    let (w, p) = world(&board(json!({"pads": [smd("A", large)]})));
+    let (w, p) = obstacle_map(&board(json!({"pads": [smd("A", large)]})));
     assert!(via_fits(&w, &p, Pt::new(0, 0)));
-    let (w, p) = world(&board(json!({"pads": [smd("A", large - 1)]})));
+    let (w, p) = obstacle_map(&board(json!({"pads": [smd("A", large - 1)]})));
     assert!(!via_fits(&w, &p, Pt::new(0, 0)));
     // Long but narrow is not large.
     let narrow = json!({"id": "p1", "net": "A", "position": [0, 0],
         "shapes": [{"layer": "F.Cu", "polygons": [{"outline": [
             [-3 * MM, -400_000], [3 * MM, -400_000], [3 * MM, 400_000], [-3 * MM, 400_000]]}]}]});
-    let (w, p) = world(&board(json!({"pads": [narrow]})));
+    let (w, p) = obstacle_map(&board(json!({"pads": [narrow]})));
     assert!(!via_fits(&w, &p, Pt::new(0, 0)));
 }
 
@@ -285,8 +286,8 @@ fn foreign_pad_keeps_its_own_clearance() {
     assert_eq!(track_distance(&b, 0), copper + HALF);
     assert_eq!(via_distance(&b), copper + VIA_HALF);
     // On the layer without copper of the pad there is room.
-    let (world, p) = world(&b);
-    assert!(track_fits(&world, &p, 1, 0));
+    let (map, p) = obstacle_map(&b);
+    assert!(track_fits(&map, &p, 1, 0));
 }
 
 /// Lines and areas on copper, for example text.
@@ -295,7 +296,7 @@ fn graphic_on_copper_is_an_obstacle_on_its_layer() {
     let line = json!({"id": "g1", "layer": "B.Cu",
                       "strokes": [{"points": [[0, -3 * MM], [0, 3 * MM]], "width": 150_001}]});
     let b = board(json!({"graphics": [line]}));
-    let (w, p) = world(&b);
+    let (w, p) = obstacle_map(&b);
     assert!(track_fits(&w, &p, 0, 0));
     assert_eq!(track_distance(&b, 1), 75_001 + CLEARANCE + MARGIN + HALF);
     assert_eq!(via_distance(&b), 75_001 + CLEARANCE + MARGIN + VIA_HALF);
@@ -312,7 +313,7 @@ fn single_point_is_found_from_the_neighbouring_cell() {
     let dot = json!({"id": "g1", "layer": "F.Cu",
                      "strokes": [{"points": [[900_000, 500_000]], "width": 100_001}]});
     let b = board(json!({"graphics": [dot]}));
-    let (w, p) = world(&b);
+    let (w, p) = obstacle_map(&b);
     let reach = 50_001 + CLEARANCE + MARGIN + VIA_HALF;
     assert!(900_000 + reach > MM, "the place lies in the next cell");
     assert!(!via_fits(&w, &p, Pt::new(900_000 + reach - 1, 500_000)));
@@ -332,7 +333,7 @@ fn keepout_bans_what_it_names_on_its_copper_layers() {
         )
     };
     let fits = |b: &Board| {
-        let (w, p) = world(b);
+        let (w, p) = obstacle_map(b);
         (
             track_fits(&w, &p, 0, 0),
             track_fits(&w, &p, 1, 0),
@@ -367,7 +368,7 @@ fn keepout_bans_what_it_names_on_its_copper_layers() {
     // Outside there is room, even close to the edge: the area blocks the
     // centre of the track and of the via only up to half their width.
     let b = keepout(json!(["F.Cu"]), true, true);
-    let (w, p) = world(&b);
+    let (w, p) = obstacle_map(&b);
     assert!(!track_fits(&w, &p, 0, 2 * MM + HALF));
     assert!(track_fits(&w, &p, 0, 2 * MM + HALF + MARGIN));
     assert!(!via_fits(&w, &p, Pt::new(2 * MM + VIA_HALF, 0)));
@@ -397,7 +398,7 @@ fn missing_values_of_a_class_come_from_default() {
         .expect("class"),
     );
     b.nets[0].class = Some("Empty".into());
-    let (_, p) = world(&b);
+    let (_, p) = obstacle_map(&b);
     assert_eq!(
         (p.clearance, p.via_diameter, p.via_drill),
         (CLEARANCE, VIA, DRILL)
@@ -405,12 +406,12 @@ fn missing_values_of_a_class_come_from_default() {
     assert_eq!((p.width(0), p.width(1)), (WIDTH, WIDTH));
     // A width per layer takes precedence over the width of the class (RK-040).
     b.classes[1].layer_widths.insert("B.Cu".into(), 400_000);
-    let (_, p) = world(&b);
+    let (_, p) = obstacle_map(&b);
     assert_eq!((p.width(0), p.width(1)), (WIDTH, 400_000));
     // The minimum sizes of the board go beyond the class.
     b.rules.min_track_width = 450_000;
     b.rules.min_via_diameter = 700_000;
-    let (_, p) = world(&b);
+    let (_, p) = obstacle_map(&b);
     assert_eq!(
         (p.width(0), p.width(1), p.via_diameter),
         (450_000, 450_000, 700_000)
@@ -431,14 +432,14 @@ fn cheapest_via_type_is_checked_with_its_own_size() {
         b
     };
     let distance = |b: &Board, costs: [u64; 3]| {
-        let (world, p) = world(b);
-        first_fit(|x| world.via_choice(&p, &costs, Pt::new(x, 0), 0, 1).is_some())
+        let (map, p) = obstacle_map(b);
+        first_fit(|x| map.via_choice(&p, &costs, Pt::new(x, 0), 0, 1).is_some())
     };
     let b = micro_board(json!({"tracks": [track("B", "F.Cu", 300_001)]}));
     let copper = 150_001 + CLEARANCE + MARGIN;
     // The microvia fits closer. Where it fits, there is a via.
     assert_eq!(distance(&b, [1, 1, 1]), copper + 150_001);
-    let (w, p) = world(&b);
+    let (w, p) = obstacle_map(&b);
     let kind = |x: i64, costs: [u64; 3]| {
         w.via_choice(&p, &costs, Pt::new(x, 0), 0, 1)
             .map(|(spec, _, cost)| (spec.diameter, spec.drill, cost))
@@ -480,7 +481,7 @@ fn via_types_need_layers_and_sizes() {
         b.rules.allow_microvias = true;
         b.classes[0].microvia_diameter = Some(micro.0);
         b.classes[0].microvia_drill = Some(micro.1);
-        let (_, p) = world(&b);
+        let (_, p) = obstacle_map(&b);
         p.via_types
             .map(|spec| spec.map(|spec| (spec.diameter, spec.drill)))
     };

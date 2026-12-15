@@ -16,7 +16,7 @@
 //!
 //! @relation(RK-074, scope=file)
 
-use crate::connectivity::{Item, Source};
+use crate::connectivity::{CopperItem, CopperSource};
 use crate::model::Board;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -51,9 +51,9 @@ pub struct Violation {
     pub clearance: i64,
 }
 
-fn reference(board: &Board, net: &str, item: &Item) -> Option<CopperRef> {
+fn reference(board: &Board, net: &str, item: &CopperItem) -> Option<CopperRef> {
     let (kind, id) = match item.source {
-        Source::Pad(i) => {
+        CopperSource::Pad(i) => {
             let pad = &board.pads[i];
             let id = if pad.component.is_empty() || pad.number.is_empty() {
                 pad.id.clone()
@@ -62,10 +62,10 @@ fn reference(board: &Board, net: &str, item: &Item) -> Option<CopperRef> {
             };
             ("pad", id)
         }
-        Source::Track(i) => ("track", board.tracks[i].id.clone()),
-        Source::Via(i) => ("via", board.vias[i].id.clone()),
-        Source::Graphic(i) => ("graphic", board.graphics[i].id.clone()),
-        Source::Zone(_) => return None,
+        CopperSource::Track(i) => ("track", board.tracks[i].id.clone()),
+        CopperSource::Via(i) => ("via", board.vias[i].id.clone()),
+        CopperSource::Graphic(i) => ("graphic", board.graphics[i].id.clone()),
+        CopperSource::Zone(_) => return None,
     };
     Some(CopperRef {
         kind,
@@ -100,19 +100,19 @@ fn pair_name(net: &str) -> Option<String> {
 /// copper in the board.
 pub fn existing(
     board: &Board,
-    copper: &BTreeMap<String, Vec<Item>>,
+    copper: &BTreeMap<String, Vec<CopperItem>>,
     clearance: impl Fn(&str) -> i64,
 ) -> Vec<Violation> {
     // All copper with a net, sorted by the left edge: a piece is compared
     // only with those that begin before its right edge. Per piece: net,
     // clearance of the net class, own clearance.
-    let mut items: Vec<(&str, i64, &Item, Option<i64>)> = Vec::new();
+    let mut items: Vec<(&str, i64, &CopperItem, Option<i64>)> = Vec::new();
     for (net, list) in copper {
         let class = clearance(net);
         for item in list {
             let own = match item.source {
-                Source::Zone(_) => continue,
-                Source::Pad(i) => board.pads[i].clearance,
+                CopperSource::Zone(_) => continue,
+                CopperSource::Pad(i) => board.pads[i].clearance,
                 _ => None,
             };
             items.push((net.as_str(), class, item, own));
@@ -137,7 +137,8 @@ pub fn existing(
     // Tracks and vias: what the router of a pair lays side by side, also past
     // the pad of the other net. Between two pads the ordinary clearance
     // applies.
-    let routed = |item: &Item| matches!(item.source, Source::Track(_) | Source::Via(_));
+    let routed =
+        |item: &CopperItem| matches!(item.source, CopperSource::Track(_) | CopperSource::Via(_));
     let widest = items
         .iter()
         .map(|item| item.1.max(item.3.unwrap_or(0)))

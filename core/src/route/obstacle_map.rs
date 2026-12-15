@@ -1,12 +1,12 @@
-//! The obstacles of the board in the search grid (`World`) and the pieces
-//! that can give way when shoving and ripping up (`Unit`, `Ghost`).
+//! The obstacles of the board in the search grid (`ObstacleMap`) and the pieces
+//! that can give way when shoving and ripping up (`CopperUnit`, `ShoveSearch`).
 //!
 //! @relation(RK-001, RK-005, scope=file)
 
-use super::cost::{Params, ViaSpec};
+use super::net_rules::{NetRules, ViaSpec};
 use super::oct::{coords, octilinear, Oct};
-use super::options::ViaKind;
 use super::range_mask;
+use super::result::ViaKind;
 use super::{MARGIN, NO_NET};
 use crate::geom::{BBox, Polygon, Pt};
 use std::collections::{BTreeSet, HashMap};
@@ -16,7 +16,7 @@ use std::hash::{BuildHasherDefault, Hasher};
 const CELL: i64 = 1_000_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
+pub(super) enum ObstacleKind {
     Copper,
     /// Copper of an SMD pad: the own net places no via here (RK-016).
     ///
@@ -36,13 +36,13 @@ pub(super) enum Kind {
     /// applies to foreign nets and without clearance, like a keepout area.
     ///
     /// @relation(RK-033, scope=function)
-    Plane,
+    ZoneObstacle,
 }
 
 /// Island of a foreign copper zone in which tracks cost more (RK-033).
 ///
 /// @relation(RK-033, scope=function)
-pub(super) struct Costly {
+pub(super) struct SurchargeZone {
     pub(super) polygon: Polygon,
     pub(super) layer: usize,
     pub(super) net: u32,
@@ -61,7 +61,7 @@ pub(super) struct Obstacle {
     /// Clearance of the pad or of its component of its own (RK-074), 0
     /// without.
     pub(super) own: i64,
-    pub(super) kind: Kind,
+    pub(super) kind: ObstacleKind,
 }
 
 #[derive(Default)]
@@ -89,7 +89,7 @@ impl Hasher for Fx {
 
 pub(super) type FxMap<K, V> = HashMap<K, V, BuildHasherDefault<Fx>>;
 
-pub(super) struct World {
+pub(super) struct ObstacleMap {
     pub(super) obstacles: Vec<Obstacle>,
     pub(super) grid: FxMap<(i64, i64), Vec<u32>>,
     /// Largest distance by which an obstacle is ever enlarged.
@@ -111,17 +111,27 @@ pub(super) struct World {
     /// Zones with a surcharge for foreign tracks (RK-033).
     ///
     /// @relation(RK-033, scope=function)
-    pub(super) costly: Vec<Costly>,
+    pub(super) costly: Vec<SurchargeZone>,
     /// Per obstacle the piece of copper it belongs to, or `NO_UNIT`.
     pub(super) unit_of: Vec<u32>,
     /// The piece that new obstacles belong to.
     pub(super) current: u32,
     /// Tracks and vias that can be taken out as a whole.
-    pub(super) units: Vec<Unit>,
+    pub(super) units: Vec<CopperUnit>,
+    /// Which copper may give way to the search (RK-054).
+    ///
+    /// @relation(RK-054, scope=function)
+    pub(super) give_way: GiveWayRules,
+}
+
+/// Which copper may give way when shoving and ripping up: obstacles the
+/// search may pass through at a price.
+#[derive(Default)]
+pub(super) struct GiveWayRules {
     /// The search passes through movable copper (RK-054).
     ///
     /// @relation(RK-054, scope=function)
-    pub(super) ghost: Option<Ghost>,
+    pub(super) ghost: Option<ShoveSearch>,
     /// Nets that shoving is working on right now: their copper stays.
     pub(super) busy: Vec<u32>,
     /// Pairs (net, foreign net): the first may no longer rip up the copper of
@@ -164,7 +174,7 @@ pub(super) fn rip_cost(pass: u32) -> u64 {
 
 /// Where a piece of copper comes from.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Origin {
+pub(super) enum UnitOrigin {
     /// Track of the board, as index.
     Track(usize),
     /// Via of the board, as index.
@@ -177,9 +187,9 @@ pub(super) enum Origin {
 }
 
 /// A track or a via of the board or a connection that the core has laid.
-pub(super) struct Unit {
+pub(super) struct CopperUnit {
     pub(super) net: u32,
-    pub(super) origin: Origin,
+    pub(super) origin: UnitOrigin,
     /// Its obstacles, from and to.
     obstacles: (usize, usize),
     /// The user has locked it (RTE-035).
@@ -198,7 +208,7 @@ pub(super) struct Unit {
 
 /// The search when shoving.
 #[derive(Clone, Copy)]
-pub(super) struct Ghost {
+pub(super) struct ShoveSearch {
     /// Pieces from this number on stay: they have only just been created.
     pub(super) floor: usize,
     /// Locked copper counts as movable too.
@@ -211,10 +221,10 @@ pub(super) struct Ghost {
     pub(super) dear: u64,
 }
 
-impl World {
+impl ObstacleMap {
     /// Can the piece be shoved aside for a connection with `p`?
-    fn soft(&self, unit: u32, p: &Params) -> bool {
-        let Some(ghost) = self.ghost else {
+    fn soft(&self, unit: u32, p: &NetRules) -> bool {
+        let Some(ghost) = self.give_way.ghost else {
             return false;
         };
         if unit == NO_UNIT || unit as usize >= ghost.floor {
@@ -225,18 +235,18 @@ impl World {
             && unit.net != NO_NET
             && !unit.fixed
             && (!unit.locked || ghost.locked)
-            && !self.busy.contains(&unit.net)
-            && !self.banned.contains(&(p.net, unit.net))
+            && !self.give_way.busy.contains(&unit.net)
+            && !self.give_way.banned.contains(&(p.net, unit.net))
     }
 
     /// Begins a piece: what is added up to `end_unit` belongs to it.
-    pub(super) fn begin_unit(&mut self, net: u32, origin: Origin) -> usize {
-        self.units.push(Unit {
+    pub(super) fn begin_unit(&mut self, net: u32, origin: UnitOrigin) -> usize {
+        self.units.push(CopperUnit {
             net,
             origin,
             obstacles: (self.obstacles.len(), self.obstacles.len()),
             locked: false,
-            fixed: self.held.contains(&net),
+            fixed: self.give_way.held.contains(&net),
             gone: None,
             pieces: Vec::new(),
         });
@@ -275,7 +285,7 @@ impl World {
     /// (without a layer) a via at `a` would displace.
     pub(super) fn soft_hits(
         &self,
-        p: &Params,
+        p: &NetRules,
         layer: Option<usize>,
         via_layers: u32,
         a: Pt,
@@ -367,14 +377,14 @@ impl World {
         self.obstacles.truncate(len);
         self.unit_of.truncate(len);
         while self.units.last().is_some_and(|unit| {
-            matches!(unit.origin, Origin::New { .. }) && unit.obstacles.0 >= len
+            matches!(unit.origin, UnitOrigin::New { .. }) && unit.obstacles.0 >= len
         }) {
             self.units.pop();
         }
         self.quiet.retain(|&id| (id as usize) < len);
     }
 
-    fn clearance_to(&self, obstacle: &Obstacle, p: &Params) -> i64 {
+    fn clearance_to(&self, obstacle: &Obstacle, p: &NetRules) -> i64 {
         let other = if obstacle.net == NO_NET {
             0
         } else {
@@ -391,30 +401,39 @@ impl World {
     }
 
     /// Distance that the centre line of a track has to keep from the obstacle.
-    pub(super) fn track_reach(&self, obstacle: &Obstacle, p: &Params, layer: usize) -> Option<i64> {
+    pub(super) fn track_reach(
+        &self,
+        obstacle: &Obstacle,
+        p: &NetRules,
+        layer: usize,
+    ) -> Option<i64> {
         let half = p.half(layer);
         match obstacle.kind {
-            Kind::Copper | Kind::SmdPad => {
+            ObstacleKind::Copper | ObstacleKind::SmdPad => {
                 (obstacle.net != p.net).then(|| self.clearance_to(obstacle, p) + half)
             }
-            Kind::Edge => Some(self.edge_clearance + MARGIN + half),
-            Kind::Hole => (obstacle.net != p.net).then(|| self.hole_clearance + MARGIN + half),
-            Kind::Keepout { tracks, .. } => tracks.then_some(MARGIN + half),
-            Kind::Plane => (obstacle.net != p.net).then_some(MARGIN + half),
+            ObstacleKind::Edge => Some(self.edge_clearance + MARGIN + half),
+            ObstacleKind::Hole => {
+                (obstacle.net != p.net).then(|| self.hole_clearance + MARGIN + half)
+            }
+            ObstacleKind::Keepout { tracks, .. } => tracks.then_some(MARGIN + half),
+            ObstacleKind::ZoneObstacle => (obstacle.net != p.net).then_some(MARGIN + half),
         }
     }
 
     /// Distance that the centre of a via has to keep from the obstacle.
     ///
     /// @relation(RK-023, scope=function)
-    pub(super) fn via_reach(&self, obstacle: &Obstacle, p: &Params) -> Option<i64> {
+    pub(super) fn via_reach(&self, obstacle: &Obstacle, p: &NetRules) -> Option<i64> {
         let half = p.via_diameter / 2 + p.via_diameter % 2;
         match obstacle.kind {
-            Kind::Copper => (obstacle.net != p.net).then(|| self.clearance_to(obstacle, p) + half),
-            Kind::SmdPad if obstacle.net == p.net => (!self.via_in_pad).then_some(half),
-            Kind::SmdPad => Some(self.clearance_to(obstacle, p) + half),
-            Kind::Edge => Some(self.edge_clearance + MARGIN + half),
-            Kind::Hole => {
+            ObstacleKind::Copper => {
+                (obstacle.net != p.net).then(|| self.clearance_to(obstacle, p) + half)
+            }
+            ObstacleKind::SmdPad if obstacle.net == p.net => (!self.via_in_pad).then_some(half),
+            ObstacleKind::SmdPad => Some(self.clearance_to(obstacle, p) + half),
+            ObstacleKind::Edge => Some(self.edge_clearance + MARGIN + half),
+            ObstacleKind::Hole => {
                 // Hole to hole applies in the own net too (RK-023).
                 let holes = self.hole_to_hole + MARGIN + p.via_drill / 2 + p.via_drill % 2;
                 Some(if obstacle.net == p.net {
@@ -423,8 +442,8 @@ impl World {
                     holes.max(self.hole_clearance + MARGIN + half)
                 })
             }
-            Kind::Keepout { vias, .. } => vias.then_some(MARGIN + half),
-            Kind::Plane => (obstacle.net != p.net).then_some(MARGIN + half),
+            ObstacleKind::Keepout { vias, .. } => vias.then_some(MARGIN + half),
+            ObstacleKind::ZoneObstacle => (obstacle.net != p.net).then_some(MARGIN + half),
         }
     }
 
@@ -438,7 +457,7 @@ impl World {
 
     /// The islands of foreign copper zones with a surcharge, from the point
     /// of view of the net.
-    pub(super) fn foreign_zones(&self, net: u32) -> impl Iterator<Item = &Costly> + '_ {
+    pub(super) fn foreign_zones(&self, net: u32) -> impl Iterator<Item = &SurchargeZone> + '_ {
         self.costly.iter().filter(move |zone| zone.net != net)
     }
 
@@ -447,7 +466,7 @@ impl World {
     /// not count.
     fn any_obstacle(
         &self,
-        p: &Params,
+        p: &NetRules,
         bbox: BBox,
         layers: u32,
         mut hits: impl FnMut(&Obstacle) -> bool,
@@ -459,7 +478,7 @@ impl World {
                 if obstacle.layers & layers == 0 {
                     continue;
                 }
-                if self.ghost.is_some() && self.soft(self.unit_of[id as usize], p) {
+                if self.give_way.ghost.is_some() && self.soft(self.unit_of[id as usize], p) {
                     continue;
                 }
                 if hits(obstacle) {
@@ -470,7 +489,7 @@ impl World {
         false
     }
 
-    pub(super) fn track_blocked(&self, p: &Params, layer: usize, a: Pt, b: Pt) -> bool {
+    pub(super) fn track_blocked(&self, p: &NetRules, layer: usize, a: Pt, b: Pt) -> bool {
         let n = (b.x - a.x).abs().max((b.y - a.y).abs());
         let (dx, dy) = ((b.x - a.x).signum(), (b.y - a.y).signum());
         let rate = [dx, dy, dx + dy, dx - dy];
@@ -490,7 +509,7 @@ impl World {
     /// @relation(RK-033, scope=function)
     pub(super) fn zone_extra(
         &self,
-        costly: &[&Costly],
+        costly: &[&SurchargeZone],
         half: i64,
         layer: usize,
         a: Pt,
@@ -526,7 +545,7 @@ impl World {
     }
 
     /// Like `track_blocked`, for a segment at any angle.
-    pub(super) fn segment_blocked(&self, p: &Params, layer: usize, a: Pt, b: Pt) -> bool {
+    pub(super) fn segment_blocked(&self, p: &NetRules, layer: usize, a: Pt, b: Pt) -> bool {
         let bbox = BBox::of_points([a, b]).expect("two points");
         self.any_obstacle(p, bbox, 1u32 << layer, |obstacle| {
             self.track_reach(obstacle, p, layer)
@@ -541,7 +560,7 @@ impl World {
     /// @relation(RK-020, RK-022, scope=function)
     pub(super) fn via_choice(
         &self,
-        p: &Params,
+        p: &NetRules,
         costs: &[u64; 3],
         at: Pt,
         from: usize,
@@ -563,7 +582,7 @@ impl World {
             if best.is_some_and(|(_, _, known)| known <= cost) {
                 continue;
             }
-            let sized = Params {
+            let sized = NetRules {
                 via_diameter: spec.diameter,
                 via_drill: spec.drill,
                 ..*p
@@ -578,7 +597,7 @@ impl World {
     /// The layers that the via of a layer change occupies.
     pub(super) fn via_span(
         &self,
-        p: &Params,
+        p: &NetRules,
         costs: &[u64; 3],
         at: Pt,
         from: usize,
@@ -591,7 +610,7 @@ impl World {
     }
 
     /// A via occupies the layers of `layers`, a through via all.
-    fn via_blocked(&self, p: &Params, at: Pt, layers: u32) -> bool {
+    fn via_blocked(&self, p: &NetRules, at: Pt, layers: u32) -> bool {
         let c = coords(at);
         self.any_obstacle(p, BBox { min: at, max: at }, layers, |obstacle| {
             self.via_reach(obstacle, p)

@@ -2,13 +2,16 @@
 //!
 //! @relation(ARCH-012, RK-058, scope=file)
 
-use super::cost::{CostTerm, LayerUsage, PreferredDirection, Tune, MAX_RATE};
-use super::options::{Control, Direction, NewTrack, NewVia, Options, RouteResult, Usage, ViaKind};
+use super::control::Control;
+use super::cost::{CostTerm, LayerUsage, PreferredDirection, SearchCosts, MAX_RATE};
+use super::obstacle_map::{rip_cost, RIP_COST};
+use super::options::{Direction, Options, Usage};
+use super::result::{NewTrack, NewVia, RouteResult, ViaKind};
 use super::run::{route_once, Fallback, FALLBACKS};
-use super::stages::{default_stages, Phase, Plan, Run, Stage};
+use super::stages::{default_stages, AttemptPlan, Phase, Stage, StageContext};
 use super::sweep::{split_at_short_branches, sweep_net};
-use super::world::{rip_cost, RIP_COST};
-use crate::connectivity::{self, ModelError};
+use crate::connectivity;
+use crate::error::ModelError;
 use crate::geom::Pt;
 use crate::model::Board;
 use std::collections::BTreeSet;
@@ -105,7 +108,7 @@ fn run_stages(board: &Board, stages: &[Box<dyn Stage>]) -> RouteResult {
         cancel: &cancel,
         progress: &mut |_| {},
     };
-    let plan = Plan {
+    let plan = AttemptPlan {
         attempt: 1,
         first: BTreeSet::new(),
     };
@@ -122,7 +125,7 @@ impl Stage for CountCheck {
         Phase::Check
     }
 
-    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
+    fn run(&self, run: &mut StageContext) -> Result<(), ModelError> {
         let tracks = run.router.result.tracks.len();
         run.router.result.crossed_zones = vec![format!("{tracks} tracks checked")];
         Ok(())
@@ -137,7 +140,7 @@ impl Stage for ExcludeAll {
         Phase::Prepare
     }
 
-    fn run(&self, run: &mut Run) -> Result<(), ModelError> {
+    fn run(&self, run: &mut StageContext) -> Result<(), ModelError> {
         for job in &mut run.jobs {
             job.excluded = true;
             job.parts.truncate(1);
@@ -216,7 +219,7 @@ fn search_cost_takes_further_terms() {
     let usage = [Usage::Normal, Usage::Normal];
     let direction = [Direction::Horizontal, Direction::None];
     let costs = [1_000, 2_000, 3_000];
-    let plain = Tune::new(2, &usage, &direction, costs, false);
+    let plain = SearchCosts::new(2, &usage, &direction, costs, false);
     let terms: [&dyn CostTerm; 3] = [
         &LayerUsage {
             usage: &usage,
@@ -227,7 +230,7 @@ fn search_cost_takes_further_terms() {
         },
         &DearTop,
     ];
-    let dear = Tune::from_terms(2, costs, &terms);
+    let dear = SearchCosts::from_terms(2, costs, &terms);
     for k in 0..8 {
         assert_eq!(dear.rate[0][k], plain.rate[0][k] * 3);
         assert_eq!(dear.rate[1][k], plain.rate[1][k]);
@@ -247,11 +250,11 @@ fn search_cost_takes_further_terms() {
         }
     }
     let tiny: [&dyn CostTerm; 3] = [&Factor(1), &Factor(1), &Factor(1)];
-    let tiny = Tune::from_terms(2, costs, &tiny);
+    let tiny = SearchCosts::from_terms(2, costs, &tiny);
     assert_eq!(tiny.rate[0][0], 10_000);
     assert_eq!(tiny.rate[0][1], 14_142);
     let huge: [&dyn CostTerm; 2] = [&Factor(u64::MAX), &Factor(u64::MAX)];
-    let huge = Tune::from_terms(2, costs, &huge);
+    let huge = SearchCosts::from_terms(2, costs, &huge);
     assert_eq!(huge.rate[0], [MAX_RATE; 8]);
     // A blocked direction does not block the whole layer.
     assert_eq!(tiny.rate[1][0], 0);

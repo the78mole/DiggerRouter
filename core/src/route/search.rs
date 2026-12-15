@@ -2,10 +2,12 @@
 //!
 //! @relation(RK-001, RK-003, scope=file)
 
-use super::cost::{Params, Tune};
+use super::cost::SearchCosts;
+
+use super::net_rules::NetRules;
+use super::obstacle_map::{FxMap, ObstacleMap, SurchargeZone};
 use super::oct::{coords, polygon_oct};
 use super::options::Angles;
-use super::world::{Costly, FxMap, World};
 use super::{BEND_45, BEND_90, DIRS, MARGIN, MAX_LAYERS, NO_DIR};
 use crate::geom::{BBox, Polygon, Pt};
 use std::cmp::Reverse;
@@ -86,12 +88,12 @@ pub(super) enum Outcome {
 ///
 /// @relation(RK-032, scope=function)
 #[derive(Clone)]
-pub(super) struct Area {
+pub(super) struct TargetZone {
     pub(super) layer: usize,
     pub(super) polygon: Polygon,
 }
 
-impl Area {
+impl TargetZone {
     /// Does the end of a track with radius `r` lie completely in the copper?
     pub(super) fn holds(&self, p: Pt, r: i64) -> bool {
         self.polygon.bbox().contains(p)
@@ -101,15 +103,15 @@ impl Area {
 }
 
 pub(super) struct Search<'a> {
-    world: &'a World,
-    tune: &'a Tune,
-    params: Params,
+    map: &'a ObstacleMap,
+    costs: &'a SearchCosts,
+    rules: NetRules,
     /// Zones in which the search may end.
-    areas: Vec<&'a Area>,
+    areas: Vec<&'a TargetZone>,
     /// Foreign zones in which the track costs more (RK-033).
     ///
     /// @relation(RK-033, scope=function)
-    costly: Vec<&'a Costly>,
+    costly: Vec<&'a SurchargeZone>,
     /// Lines per direction: x, y, x + y, x - y. Sorted by `at`.
     lines: [Vec<Line>; 4],
     window: BBox,
@@ -153,26 +155,26 @@ impl<'a> Search<'a> {
     /// @relation(RK-010, scope=function)
     #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
-        world: &'a World,
-        tune: &'a Tune,
-        params: Params,
+        map: &'a ObstacleMap,
+        costs: &'a SearchCosts,
+        rules: NetRules,
         sources: &[Anchor],
         goals: &[Anchor],
-        areas: Vec<&'a Area>,
+        areas: Vec<&'a TargetZone>,
         window: BBox,
         allow_via: bool,
         local: i64,
     ) -> Search<'a> {
         let mut lines: [Vec<Line>; 4] = Default::default();
-        for (id, obstacle) in world.obstacles.iter().enumerate() {
-            if world.quiet.contains(&(id as u32)) || obstacle.layers == 0 {
+        for (id, obstacle) in map.obstacles.iter().enumerate() {
+            if map.quiet.contains(&(id as u32)) || obstacle.layers == 0 {
                 continue;
             }
             // With vias the lines on which a via just about has room count
             // too. Otherwise the search would find no place in tight
             // situations.
             let via = if allow_via {
-                world.via_reach(obstacle, &params)
+                map.via_reach(obstacle, &rules)
             } else {
                 None
             };
@@ -180,7 +182,7 @@ impl<'a> Search<'a> {
             // their own (RK-040).
             let mut reaches: Vec<i64> = (0..MAX_LAYERS)
                 .filter(|&l| obstacle.layers & 1 << l != 0)
-                .filter_map(|l| world.track_reach(obstacle, &params, l))
+                .filter_map(|l| map.track_reach(obstacle, &rules, l))
                 .chain(via)
                 .collect();
             reaches.sort_unstable();
@@ -205,12 +207,12 @@ impl<'a> Search<'a> {
         }
         // Lines lead around a zone with a surcharge so that the search also
         // knows the way around the outside.
-        let costly: Vec<&Costly> = world
-            .foreign_zones(params.net)
+        let costly: Vec<&SurchargeZone> = map
+            .foreign_zones(rules.net)
             .filter(|zone| zone.polygon.bbox().intersects(&window))
             .collect();
         for zone in &costly {
-            let half = params.half(zone.layer);
+            let half = rules.half(zone.layer);
             if let Some(oct) = polygon_oct(&zone.polygon.outline()) {
                 let oct = oct.inflated(MARGIN + half);
                 let active = oct.bbox().expanded(local);
@@ -229,7 +231,7 @@ impl<'a> Search<'a> {
                 .find(|&k| anchor.dirs != ANY && anchor.dirs == exit_dirs(k))
                 .map(|k| {
                     let (dx, dy) = DIRS[k as usize];
-                    let t = 2 * params.widest(anchor.layers);
+                    let t = 2 * rules.widest(anchor.layers);
                     Pt::new(anchor.at.x + dx * t, anchor.at.y + dy * t)
                 });
             for at in std::iter::once(anchor.at).chain(turn) {
@@ -260,9 +262,9 @@ impl<'a> Search<'a> {
                 .push((source.layers, source.dirs));
         }
         Search {
-            tune,
-            world,
-            params,
+            costs,
+            map,
+            rules,
             lines,
             window,
             areas,
@@ -278,19 +280,19 @@ impl<'a> Search<'a> {
     /// When shoving: what it costs that the segment (or without a layer the
     /// via) displaces foreign copper.
     fn ghost_cost(&self, layer: Option<usize>, via_layers: u32, a: Pt, b: Pt) -> u64 {
-        if self.world.ghost.is_none() {
+        if self.map.give_way.ghost.is_none() {
             return 0;
         }
         let mut hits = Vec::new();
-        self.world
-            .soft_hits(&self.params, layer, via_layers, a, b, &mut hits);
-        let Some(ghost) = self.world.ghost else {
+        self.map
+            .soft_hits(&self.rules, layer, via_layers, a, b, &mut hits);
+        let Some(ghost) = self.map.give_way.ghost else {
             return 0;
         };
         hits.iter()
             .map(|&unit| {
-                let net = self.world.units[unit as usize].net;
-                if self.world.priority.contains(&net) {
+                let net = self.map.units[unit as usize].net;
+                if self.map.give_way.priority.contains(&net) {
                     ghost.dear
                 } else {
                     ghost.cost
@@ -301,7 +303,7 @@ impl<'a> Search<'a> {
 
     fn heuristic(&self, p: Pt, layer: usize) -> u64 {
         let bit = 1u32 << layer;
-        let via = self.tune.via_cost;
+        let via = self.costs.via_cost;
         let points = self
             .goal_list
             .iter()
@@ -318,7 +320,7 @@ impl<'a> Search<'a> {
     /// The first step before `t` after which the path from `p` in direction
     /// `(dx, dy)` lies completely in a zone of the net.
     fn entry(&self, p: Pt, layer: usize, dx: i64, dy: i64, t: i64) -> Option<i64> {
-        let r = self.params.width(layer) / 2;
+        let r = self.rules.width(layer) / 2;
         let inset = r + 2 * MARGIN;
         self.areas
             .iter()
@@ -346,7 +348,7 @@ impl<'a> Search<'a> {
                 return true;
             }
         }
-        let r = self.params.width(layer) / 2;
+        let r = self.rules.width(layer) / 2;
         self.areas.iter().any(|a| a.layer == layer && a.holds(p, r))
     }
 
@@ -411,8 +413,8 @@ impl<'a> Search<'a> {
             return known;
         }
         let step = self
-            .world
-            .via_choice(&self.params, &self.tune.via_costs, p, from, to)
+            .map
+            .via_choice(&self.rules, &self.costs.via_costs, p, from, to)
             .map(|(spec, layers, cost)| ViaStep {
                 cost,
                 layers,
@@ -435,10 +437,10 @@ impl<'a> Search<'a> {
             }
             let drill = self
                 .via_step(a, la, lb)
-                .map_or(self.params.via_drill, |via| via.drill);
+                .map_or(self.rules.via_drill, |via| via.drill);
             for &(at, other) in &vias {
                 let reach =
-                    (self.world.hole_to_hole + MARGIN + (drill + 1) / 2 + (other + 1) / 2) as i128;
+                    (self.map.hole_to_hole + MARGIN + (drill + 1) / 2 + (other + 1) / 2) as i128;
                 let (dx, dy) = ((at.x - a.x) as i128, (at.y - a.y) as i128);
                 if dx * dx + dy * dy < reach * reach {
                     return false;
@@ -461,7 +463,7 @@ impl<'a> Search<'a> {
         budget: usize,
         stop: &dyn Fn() -> bool,
     ) -> Outcome {
-        let layer_count = self.world.layer_count;
+        let layer_count = self.map.layer_count;
         let mut nodes: FxMap<Key, Node> = FxMap::default();
         let mut heap: BinaryHeap<Reverse<(u64, u64, Key)>> = BinaryHeap::new();
         for source in sources {
@@ -536,7 +538,7 @@ impl<'a> Search<'a> {
             // Two vias of the same path keep the hole-to-hole clearance
             // (RK-023): the search does not know the earlier one as an
             // obstacle yet, therefore every node remembers the last via.
-            let hole_gap = self.world.hole_to_hole + MARGIN;
+            let hole_gap = self.map.hole_to_hole + MARGIN;
             let near_own_via = |drill: i64| {
                 last_via.is_some_and(|(x, y, other)| {
                     let reach = (hole_gap + (drill + 1) / 2 + (other + 1) / 2) as i128;
@@ -585,8 +587,8 @@ impl<'a> Search<'a> {
                 if leave & 1 << k == 0 {
                     continue;
                 }
-                let per = self.tune.rate[layer][k];
-                if per == 0 || (k % 2 == 1 && self.params.angles == Angles::Right) {
+                let per = self.costs.rate[layer][k];
+                if per == 0 || (k % 2 == 1 && self.rules.angles == Angles::Right) {
                     continue;
                 }
                 let bend = if dir == NO_DIR {
@@ -615,18 +617,15 @@ impl<'a> Search<'a> {
                 let length = |steps: i64| {
                     let plain = steps as u64 * per / 10_000;
                     let to = Pt::new(p.x + dx * steps, p.y + dy * steps);
-                    let half = self.params.half(layer);
+                    let half = self.rules.half(layer);
                     plain
-                        + self
-                            .world
-                            .zone_extra(&self.costly, half, layer, p, to, plain)
+                        + self.map.zone_extra(&self.costly, half, layer, p, to, plain)
                         + self.ghost_cost(Some(layer), 0, p, to)
                 };
                 // On the way into a zone of the net: there the path may end.
                 if let Some(s) = self.entry(p, layer, dx, dy, t) {
                     let e = Pt::new(p.x + dx * s, p.y + dy * s);
-                    if self.window.contains(e)
-                        && !self.world.track_blocked(&self.params, layer, p, e)
+                    if self.window.contains(e) && !self.map.track_blocked(&self.rules, layer, p, e)
                     {
                         relax(
                             self,
@@ -637,7 +636,7 @@ impl<'a> Search<'a> {
                         );
                     }
                 }
-                if !self.window.contains(q) || self.world.track_blocked(&self.params, layer, p, q) {
+                if !self.window.contains(q) || self.map.track_blocked(&self.rules, layer, p, q) {
                     continue;
                 }
                 relax(
@@ -648,7 +647,7 @@ impl<'a> Search<'a> {
                     cost + length(t) + bend,
                 );
             }
-            let free = leave == ANY || self.world.via_in_pad;
+            let free = leave == ANY || self.map.via_in_pad;
             if allow_via && layer_count > 1 && free && !by_via {
                 for other in 0..layer_count {
                     if other == layer {

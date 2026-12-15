@@ -2,22 +2,21 @@
 //!
 //! @relation(RK-059, RTE-030, scope=file)
 
-use super::anchors::{components, without_planes};
-use super::cost::{CostTerm, ForeignPlanes, LayerUsage, Params, PreferredDirection, Tune};
-use super::job::Job;
-use super::oct::area_octs_with_holes;
-use super::options::{
-    Control, Direction, NetReport, Options, RouteResult, Usage, DEFAULT_FALLBACK_RUNS,
-};
+use super::control::Control;
+use super::cost::ForeignZones;
+use super::net_rules::net_table;
+use super::options::{Direction, InterventionLevel, Options, DEFAULT_FALLBACK_RUNS};
+use super::prepare::{self, LayerSettings};
+use super::result::{EndReason, NetReport, RouteResult};
+use super::router::state::{IslandTracker, RipUpState, SearchSettings, ShoveState, StopSignal};
 use super::router::Router;
-use super::setup::{build_world, net_params, Layers};
-use super::stages::{in_classes, Phase, Plan, Run, Stage};
-use super::world::{Kind, Obstacle};
-use super::NO_NET;
-use crate::connectivity::{self, ModelError};
+use super::setup::{build_obstacle_map, Layers};
+use super::stages::{default_stages, AttemptPlan, Phase, Stage, StageContext};
+use crate::connectivity;
+use crate::error::ModelError;
 use crate::model::Board;
-use crate::planes;
-use std::collections::{BTreeMap, BTreeSet};
+use crate::zone_islands;
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 /// A fallback strategy (RK-059): what a repeated run does differently from
@@ -72,7 +71,7 @@ pub(super) fn route_once<'a>(
     board: &'a Board,
     names: &[String],
     options: &'a Options,
-    plan: Plan,
+    plan: AttemptPlan,
     control: Control<'a>,
     stages: &[Box<dyn Stage>],
 ) -> Result<RouteResult, ModelError> {
@@ -82,236 +81,48 @@ pub(super) fn route_once<'a>(
     let deadline = options
         .time_limit_ms
         .map(|ms| Instant::now() + Duration::from_millis(ms));
-    let nets = net_params(board);
-    let mut world = build_world(board, &nets, &layers)?;
-    world.via_in_pad = options.vias.in_pad;
-    let mut usage = vec![Usage::Normal; board.layers.len()];
-    let mut direction = vec![Direction::None; board.layers.len()];
-    for layer in &options.layers {
-        let i = layers.get(&layer.name, "options.layers")?;
-        usage[i] = layer.usage;
-        direction[i] = layer.direction;
-    }
-    let count = board.layers.len();
-    // Types that the board does not allow do not count towards the lower
-    // bound of the search: they cost as much as the through via.
-    let dearer = options.vias.cost.saturating_add(options.vias.cost / 2);
-    let kind_cost = |allowed: bool, cost: Option<u64>| {
-        if allowed {
-            cost.unwrap_or(dearer)
-        } else {
-            options.vias.cost
-        }
-    };
-    let via_costs = [
-        options.vias.cost,
-        kind_cost(board.rules.allow_blind_buried_vias, options.vias.blind_cost),
-        kind_cost(board.rules.allow_microvias, options.vias.micro_cost),
-    ];
-    let class_of = |name: &str| {
-        board
-            .nets
-            .iter()
-            .find(|net| net.name == name)
-            .and_then(|net| net.class.as_deref())
-            .unwrap_or("Default")
-    };
-    let listed = |classes: &[String], name: &str| in_classes(board, classes, name);
+    let nets = net_table(board);
+    let mut map = build_obstacle_map(board, &nets, &layers)?;
+    map.via_in_pad = options.vias.in_pad;
+    let layer_settings = LayerSettings::read(board, &layers, options)?;
     let mut copper = connectivity::collect(board)?;
-    let planes = planes::planes(board, &copper);
-    let plane_rules: Vec<(u32, i64)> = planes
-        .iter()
-        .map(|plane| {
-            let zone = &board.zones[plane.zone];
-            let id = nets.ids.get(&zone.net).copied();
-            let class = id.map_or(0, |id| nets.params[id as usize].clearance);
-            let clearance = zone.clearance.unwrap_or(0).max(class);
-            (
-                id.unwrap_or(NO_NET),
-                clearance.max(board.rules.min_clearance),
-            )
-        })
-        .collect();
-    // The terms of the cost (ARCH-012): layers, preferred direction and
-    // foreign copper zones with a surcharge (RK-033).
-    let foreign = ForeignPlanes {
+    let islands = zone_islands::islands(board, &copper);
+    let island_rules = prepare::island_rules(board, &nets, &islands);
+    let foreign = ForeignZones {
         board,
-        planes: &planes,
-        rules: &plane_rules,
+        islands: &islands,
+        rules: &island_rules,
         zones: &options.zones,
     };
-    let layer_usage = |relaxed| LayerUsage {
-        usage: &usage,
-        relaxed,
-    };
-    let preferred = PreferredDirection {
-        direction: &direction,
-    };
-    let tune = {
-        let terms: [&dyn CostTerm; 3] = [&layer_usage(false), &preferred, &foreign];
-        for term in terms {
-            world.costly.extend(term.areas());
-        }
-        Tune::from_terms(count, via_costs, &terms)
-    };
-    let relaxed = usage.contains(&Usage::Avoid).then(|| {
-        let terms: [&dyn CostTerm; 3] = [&layer_usage(true), &preferred, &foreign];
-        Tune::from_terms(count, via_costs, &terms)
-    });
-    // Foreign zones that the user has declared an obstacle (RK-033).
-    let mut octs = Vec::new();
-    for (plane, &(net, _)) in planes.iter().zip(&plane_rules) {
-        if foreign.cost(plane).extra().is_none() {
-            octs.clear();
-            // What the fill leaves out stays free.
-            let polygon = &plane.polygon;
-            area_octs_with_holes(&polygon.outline(), polygon.hole_edges(), &mut octs);
-            for &oct in &octs {
-                world.add(Obstacle {
-                    oct,
-                    layers: 1 << plane.layer,
-                    net,
-                    own: 0,
-                    kind: Kind::Plane,
-                });
-            }
-        }
-    }
-    // Name and constraints per net, also for nets that only have to give way.
-    let mut net_names = vec![String::new(); nets.params.len()];
-    for (name, &id) in &nets.ids {
-        net_names[id as usize] = name.clone();
-    }
-    let params_of = |name: &str, id: u32| Params {
-        angles: options
-            .net_angles
-            .get(name)
-            .or_else(|| options.class_angles.get(class_of(name)))
-            .copied()
-            .unwrap_or(options.angles),
-        tighten: !listed(&options.loose_classes, name),
-        plane_loops: listed(&options.loop_classes, name),
-        ..nets.params[id as usize]
-    };
-    let net_params: Vec<Params> = net_names
-        .iter()
-        .enumerate()
-        .map(|(id, name)| params_of(name, id as u32))
-        .collect();
-    world.priority = net_names
-        .iter()
-        .enumerate()
-        .filter(|(_, name)| !name.is_empty() && listed(&options.priority_classes, name))
-        .map(|(id, _)| id as u32)
-        .collect();
-    world.held = net_names
-        .iter()
-        .enumerate()
-        .filter(|(_, name)| {
-            board
-                .nets
-                .iter()
-                .any(|net| &net.name == *name && net.spec.fixed)
-        })
-        .map(|(id, _)| id as u32)
-        .collect();
-    // What stays in place when shoving (RK-055): protected and excluded net
-    // classes, pairs and nets without a valid via.
-    for unit in &mut world.units {
-        let Some(name) = net_names.get(unit.net as usize) else {
-            continue;
-        };
-        let params = &net_params[unit.net as usize];
-        let pair = board.nets.iter().any(|net| {
-            (&net.name == name && net.spec.pair.is_some()) || net.spec.pair.as_ref() == Some(name)
-        });
-        let held = board
-            .nets
-            .iter()
-            .any(|net| &net.name == name && net.spec.fixed);
-        unit.fixed |= pair
-            || held
-            || listed(&options.fixed_classes, name)
-            || listed(&options.exclude_classes, name)
-            || params.via_drill >= params.via_diameter;
-    }
-    let plane_count = planes.len();
+    let (costs, relaxed) =
+        prepare::search_costs(board, options, &layer_settings, &foreign, &mut map);
+    prepare::add_zone_obstacles(&mut map, &foreign);
+    let net_names = prepare::net_names(&nets);
+    let rules_by_net = prepare::rules_by_net(board, options, &nets, &net_names);
+    prepare::set_give_way(&mut map, board, options, &net_names, &rules_by_net);
     let router = Router {
         board,
-        world,
+        map,
         result: RouteResult::default(),
-        cancel: control.cancel,
-        deadline,
-        planes,
-        plane_rules,
-        tune,
-        relaxed,
-        vias: options.vias.allowed,
-        ceiling: None,
+        stop: StopSignal {
+            cancel: control.cancel,
+            deadline,
+        },
+        search: SearchSettings {
+            costs,
+            relaxed,
+            vias: options.vias.allowed,
+            ceiling: None,
+        },
         level: options.level,
-        shove_depth: options.shove_depth,
-        shove_locked: options.shove_locked,
-        depth: 0,
-        txn: None,
-        taken: Vec::new(),
-        moved: BTreeSet::new(),
-        touched: BTreeSet::new(),
-        cut_seen: vec![BTreeSet::new(); plane_count],
-        cut_nets: BTreeSet::new(),
-        dissolved: BTreeSet::new(),
-        ripped: BTreeMap::new(),
-        may_dissolve: false,
-        priority_rip_cost: options.priority_rip_cost,
+        shove: ShoveState::new(options.shove_depth, options.shove_locked),
+        rip_up: RipUpState::new(options.priority_rip_cost),
+        zones: IslandTracker::new(islands, island_rules),
         names: net_names,
-        net_params,
+        rules_by_net,
     };
-    // Per name of the input a net to route or its message right away.
-    let mut jobs: Vec<Job> = Vec::new();
-    let mut slots: Vec<Result<usize, NetReport>> = Vec::new();
-    for name in names {
-        let slot = match (copper.remove(name), nets.ids.get(name)) {
-            (Some(items), Some(&id)) if !board.layers.is_empty() => {
-                let params = router.net_params[id as usize];
-                if params.via_drill >= params.via_diameter {
-                    return Err(ModelError::InvalidVia {
-                        net: name.clone(),
-                        diameter: params.via_diameter,
-                        drill: params.via_drill,
-                    });
-                }
-                let net = connectivity::group(without_planes(items, &params));
-                jobs.push(Job {
-                    name: name.clone(),
-                    params,
-                    parts: components(board, &net, &layers, &router.world, params)?,
-                    copper: net.items,
-                    base: Vec::new(),
-                    laid: Vec::new(),
-                    shoved: false,
-                    tracks: 0,
-                    vias: 0,
-                    priority: listed(&options.priority_classes, name),
-                    excluded: listed(&options.exclude_classes, name),
-                });
-                Ok(jobs.len() - 1)
-            }
-            _ => Err(NetReport {
-                name: name.clone(),
-                // A net without copper has nothing to connect. A name that
-                // the board does not know, by contrast, is not routed.
-                found: nets.ids.contains_key(name),
-                complete: nets.ids.contains_key(name),
-                search_limit: false,
-                tracks: 0,
-                vias: 0,
-                open: Vec::new(),
-                excluded: false,
-            }),
-        };
-        slots.push(slot);
-    }
-
-    let mut run = Run {
+    let (jobs, slots) = prepare::jobs(&router, options, names, &nets, &layers, &mut copper)?;
+    let mut ctx = StageContext {
         board,
         options,
         plan,
@@ -323,16 +134,149 @@ pub(super) fn route_once<'a>(
         end: None,
         progress: control.progress,
     };
-    // Ordered by sections, within a section in the order of the list.
+    run_stages(&mut ctx, stages)?;
+    Ok(ctx.router.result)
+}
+
+/// Runs the stages ordered by sections, within a section in the order of the
+/// list.
+fn run_stages(ctx: &mut StageContext, stages: &[Box<dyn Stage>]) -> Result<(), ModelError> {
     let mut order: Vec<&dyn Stage> = stages.iter().map(|stage| stage.as_ref()).collect();
     order.sort_by_key(|stage| stage.phase());
     let mut prepared = false;
     for stage in order {
         if !prepared && stage.phase() > Phase::Prepare {
-            run.snapshot();
+            ctx.snapshot();
             prepared = true;
         }
-        stage.run(&mut run)?;
+        stage.run(ctx)?;
     }
-    Ok(run.router.result)
+    Ok(())
+}
+
+/// Open connections of a result: among the chosen nets and in total. The
+/// chosen ones come first in the message.
+fn open_connections(names: &[String], result: &RouteResult) -> (usize, usize) {
+    let count = |nets: &[NetReport]| -> usize {
+        nets.iter()
+            .filter(|net| !net.excluded)
+            .map(|net| net.open.len())
+            .sum()
+    };
+    let asked = names.len().min(result.nets.len());
+    (count(&result.nets[..asked]), count(&result.nets))
+}
+
+/// Is the new result the better one: less open in total, or less among the
+/// chosen nets and not more in total.
+fn better(names: &[String], new: &RouteResult, old: &RouteResult) -> bool {
+    let (new, old) = (open_connections(names, new), open_connections(names, old));
+    new.1 < old.1 || (new.0 < old.0 && new.1 <= old.1)
+}
+
+/// Did the user or the time limit end the run?
+fn stopped_early(result: &RouteResult) -> bool {
+    matches!(result.end, EndReason::Cancelled | EndReason::TimeLimit)
+}
+
+/// Routes in several runs and returns the best result: first with the level
+/// set (with "rip up" first "shove", RK-071), then with the fallback
+/// strategies (RK-059).
+///
+/// @relation(RK-059, RK-071, scope=function)
+pub(super) fn best_attempt(
+    board: &Board,
+    names: &[String],
+    options: &Options,
+    control: Control,
+) -> Result<RouteResult, ModelError> {
+    let start = Instant::now();
+    // The time limit applies to all runs together.
+    let rest = |ms: Option<u64>| ms.map(|ms| ms.saturating_sub(start.elapsed().as_millis() as u64));
+    let Control { cancel, progress } = control;
+    let mut attempt = 0;
+    // Nets that stayed open in one of the runs. They accumulate across the
+    // runs: otherwise a repetition would fall back to the order that has
+    // already failed.
+    let mut failed: BTreeSet<String> = BTreeSet::new();
+    // Nets for which a run has relaid copper.
+    let mut routed: BTreeSet<String> = BTreeSet::new();
+    let mut best: Option<RouteResult> = None;
+    // The runs in turn: the level set (with "rip up" first "shove"), then the
+    // fallback strategies.
+    let gentle = (options.level == InterventionLevel::Dissolve).then_some(InterventionLevel::Shove);
+    let regular = gentle
+        .into_iter()
+        .chain([options.level])
+        .map(|level| (level, None));
+    let fallbacks = FALLBACKS
+        .iter()
+        .take(options.fallback_runs as usize)
+        .map(|&fallback| (options.level, Some(fallback)));
+    for (level, fallback) in regular.chain(fallbacks) {
+        let mut run = Options {
+            level,
+            time_limit_ms: rest(options.time_limit_ms),
+            ..options.clone()
+        };
+        let first = match fallback {
+            None => BTreeSet::new(),
+            Some(fallback) => {
+                // A strategy that changes nothing about this run would yield
+                // the same result once more. The order changes only if the
+                // core also routes nets that did not stay open.
+                let reorders = routed.iter().any(|name| !failed.contains(name));
+                if !fallback.apply(&mut run, reorders) {
+                    continue;
+                }
+                failed.clone()
+            }
+        };
+        attempt += 1;
+        let result = route_once(
+            board,
+            names,
+            &run,
+            AttemptPlan { attempt, first },
+            Control {
+                cancel,
+                progress: &mut *progress,
+            },
+            &default_stages(),
+        )?;
+        routed.extend(
+            result
+                .nets
+                .iter()
+                .filter(|net| net.tracks + net.vias > 0)
+                .map(|net| net.name.clone()),
+        );
+        failed.extend(
+            result
+                .nets
+                .iter()
+                .filter(|net| !net.complete && !net.excluded)
+                .map(|net| net.name.clone()),
+        );
+        let stopped = stopped_early(&result).then_some(result.end);
+        best = Some(match best {
+            Some(old) if !better(names, &result, &old) => old,
+            _ => result,
+        });
+        let best = best.as_mut().expect("just set");
+        best.attempts = attempt;
+        if let Some(end) = stopped {
+            // The cancellation applies to the whole run, even if an earlier
+            // result stays. Its nets are all routed to the end.
+            if best.end != EndReason::Complete && best.end != end {
+                best.end = end;
+                best.active = None;
+            }
+            break;
+        }
+        if best.end == EndReason::Complete {
+            break;
+        }
+    }
+    Ok(best.expect("at least one run"))
 }

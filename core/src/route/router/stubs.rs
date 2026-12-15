@@ -5,8 +5,8 @@
 use super::Router;
 use crate::geom::Pt;
 use crate::route::anchors::NECK_STEP;
-use crate::route::cost::Params;
-use crate::route::job::Job;
+use crate::route::job::NetJob;
+use crate::route::net_rules::NetRules;
 use crate::route::options::Angles;
 use crate::route::search::{octile, Anchor, ANY};
 use crate::route::{DIRS, MARGIN, MAX_LAYERS};
@@ -24,7 +24,7 @@ impl Router<'_> {
     /// of the net names.
     ///
     /// @relation(RK-011, RK-015, scope=function)
-    pub(in crate::route) fn stubs(&mut self, jobs: &mut [Job], min_width: i64) {
+    pub(in crate::route) fn stubs(&mut self, jobs: &mut [NetJob], min_width: i64) {
         let mut order: Vec<usize> = (0..jobs.len()).collect();
         order.sort_by(|&a, &b| jobs[a].name.cmp(&jobs[b].name));
         for j in order {
@@ -41,13 +41,13 @@ impl Router<'_> {
                 };
                 // No stub lies on a blocked layer, nor on one that is to be
                 // avoided: copper gets there only if a connection needs it.
-                if self.tune.open() & 1 << lone.layer == 0 {
+                if self.search.costs.open() & 1 << lone.layer == 0 {
                     continue;
                 }
-                let wide = job.params;
+                let wide = job.rules;
                 let full = wide.width(lone.layer);
                 let neck = Some(lone.short().max(min_width)).filter(|&w| w < full);
-                let narrow = Params {
+                let narrow = NetRules {
                     widths: [neck.unwrap_or(full); MAX_LAYERS],
                     ..wide
                 };
@@ -86,14 +86,14 @@ impl Router<'_> {
                                     .map(|n| first + n * NECK_STEP)
                                     .take_while(|&t| {
                                         t <= first + NECK_MAX
-                                            && !self.world.track_blocked(&narrow, layer, a, at(t))
+                                            && !self.map.track_blocked(&narrow, layer, a, at(t))
                                     })
                                     .map(at)
-                                    .find(|&q| !self.world.track_blocked(&wide, layer, q, q))
+                                    .find(|&q| !self.map.track_blocked(&wide, layer, q, q))
                             }
                             None => {
                                 let q = at(out + wide.clearance + full);
-                                (!self.world.track_blocked(&wide, layer, a, q)).then_some(q)
+                                (!self.map.track_blocked(&wide, layer, a, q)).then_some(q)
                             }
                         };
                         if let Some(q) = end {
@@ -119,7 +119,7 @@ impl Router<'_> {
                     continue;
                 };
                 let path = [(a, layer), (q, layer)];
-                self.mark_planes(narrow, &path);
+                self.mark_islands(narrow, &path);
                 let (_, tracks, _, _) = self.lay(&job.name, narrow, &path);
                 job.tracks += tracks;
                 let part = &mut job.parts[i];
