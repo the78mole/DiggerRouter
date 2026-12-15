@@ -1,5 +1,5 @@
-//! Die Hindernisse der Platine im Suchgitter (`World`) und die Stücke, die
-//! beim Schieben und Auflösen weichen können (`Unit`, `Ghost`).
+//! The obstacles of the board in the search grid (`World`) and the pieces
+//! that can give way when shoving and ripping up (`Unit`, `Ghost`).
 //!
 //! @relation(RK-001, RK-005, scope=file)
 
@@ -12,53 +12,54 @@ use crate::geom::{BBox, Polygon, Pt};
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{BuildHasherDefault, Hasher};
 
-/// Kantenlänge der Zellen des Suchgitters für Hindernisse.
+/// Edge length of the cells of the search grid for obstacles.
 const CELL: i64 = 1_000_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
     Copper,
-    /// Kupfer eines SMD-Pads: Das eigene Netz setzt hier kein Via (RK-016).
+    /// Copper of an SMD pad: the own net places no via here (RK-016).
     ///
     /// @relation(RK-016, scope=function)
     SmdPad,
     Edge,
     Hole,
-    /// Sperrfläche (RK-030), für Leiterbahnen, Vias oder beides. Sie gilt
-    /// für jedes Netz und ohne Abstand: Nichts darf in sie hineinragen.
+    /// Keepout area (RK-030), for tracks, vias or both. It applies to every
+    /// net and without clearance: nothing may reach into it.
     ///
     /// @relation(RK-030, scope=function)
     Keepout {
         tracks: bool,
         vias: bool,
     },
-    /// Kupferfläche, die der Nutzer zum Hindernis erklärt hat (RK-033). Sie
-    /// gilt für fremde Netze und ohne Abstand, wie eine Sperrfläche.
+    /// Copper zone that the user has declared an obstacle (RK-033). It
+    /// applies to foreign nets and without clearance, like a keepout area.
     ///
     /// @relation(RK-033, scope=function)
     Plane,
 }
 
-/// Insel einer fremden Kupferfläche, in der Leiterbahnen mehr kosten (RK-033).
+/// Island of a foreign copper zone in which tracks cost more (RK-033).
 ///
 /// @relation(RK-033, scope=function)
 pub(super) struct Costly {
     pub(super) polygon: Polygon,
     pub(super) layer: usize,
     pub(super) net: u32,
-    /// Aufschlag auf die Länge in Hundertsteln.
+    /// Surcharge on the length in hundredths.
     pub(super) extra: u64,
 }
 
-/// In diesen Abständen prüft die Suche, ob eine Strecke in einer Fläche liegt.
+/// At these intervals the search checks whether a segment lies in a zone.
 const ZONE_SAMPLE: i64 = 250_000;
 
 pub(super) struct Obstacle {
     pub(super) oct: Oct,
-    /// Lagen als Bitmaske.
+    /// Layers as a bit mask.
     pub(super) layers: u32,
     pub(super) net: u32,
-    /// Eigener Abstand des Pads oder seines Bauteils (RK-074), 0 ohne.
+    /// Clearance of the pad or of its component of its own (RK-074), 0
+    /// without.
     pub(super) own: i64,
     pub(super) kind: Kind,
 }
@@ -91,9 +92,9 @@ pub(super) type FxMap<K, V> = HashMap<K, V, BuildHasherDefault<Fx>>;
 pub(super) struct World {
     pub(super) obstacles: Vec<Obstacle>,
     pub(super) grid: FxMap<(i64, i64), Vec<u32>>,
-    /// Größter Abstand, um den ein Hindernis je vergrößert wird.
+    /// Largest distance by which an obstacle is ever enlarged.
     pub(super) reach: i64,
-    /// Abstand der Netzklasse je Netz.
+    /// Clearance of the net class per net.
     pub(super) clearance: Vec<i64>,
     pub(super) min_clearance: i64,
     pub(super) edge_clearance: i64,
@@ -101,119 +102,117 @@ pub(super) struct World {
     pub(super) hole_to_hole: i64,
     pub(super) layer_count: usize,
     pub(super) bounds: Option<BBox>,
-    /// Vias dürfen in SMD-Pads des eigenen Netzes sitzen (RK-016).
+    /// Vias may sit in SMD pads of the own net (RK-016).
     ///
     /// @relation(RK-016, scope=function)
     pub(super) via_in_pad: bool,
-    /// Hindernisse, die der Suche keine Linien geben.
+    /// Obstacles that give the search no lines.
     pub(super) quiet: std::collections::BTreeSet<u32>,
-    /// Flächen mit Aufschlag für fremde Leiterbahnen (RK-033).
+    /// Zones with a surcharge for foreign tracks (RK-033).
     ///
     /// @relation(RK-033, scope=function)
     pub(super) costly: Vec<Costly>,
-    /// Je Hindernis das Stück Kupfer, zu dem es gehört, oder `NO_UNIT`.
+    /// Per obstacle the piece of copper it belongs to, or `NO_UNIT`.
     pub(super) unit_of: Vec<u32>,
-    /// Das Stück, zu dem neue Hindernisse gehören.
+    /// The piece that new obstacles belong to.
     pub(super) current: u32,
-    /// Leiterbahnen und Vias, die sich als Ganzes herausnehmen lassen.
+    /// Tracks and vias that can be taken out as a whole.
     pub(super) units: Vec<Unit>,
-    /// Die Suche geht durch verschiebbares Kupfer hindurch (RK-054).
+    /// The search passes through movable copper (RK-054).
     ///
     /// @relation(RK-054, scope=function)
     pub(super) ghost: Option<Ghost>,
-    /// Netze, an denen das Schieben gerade arbeitet: Ihr Kupfer bleibt.
+    /// Nets that shoving is working on right now: their copper stays.
     pub(super) busy: Vec<u32>,
-    /// Paare (Netz, fremdes Netz): Das erste darf das Kupfer des zweiten
-    /// nicht mehr auflösen (RK-053).
+    /// Pairs (net, foreign net): the first may no longer rip up the copper of
+    /// the second (RK-053).
     ///
     /// @relation(RK-053, scope=function)
     pub(super) banned: BTreeSet<(u32, u32)>,
-    /// Netze mit Vorrang: Ihr Kupfer aufzulösen kostet mehr (RK-042).
+    /// Nets with priority: ripping up their copper costs more (RK-042).
     ///
     /// @relation(RK-042, scope=function)
     pub(super) priority: BTreeSet<u32>,
-    /// Netze, die beim Schieben liegen bleiben (RTE-031): auch mit dem,
-    /// was der Lauf für sie neu verlegt.
+    /// Nets that stay in place when shoving (RTE-031): also with what the run
+    /// relays for them.
     pub(super) held: BTreeSet<u32>,
 }
 
-/// Kein Stück: Das Hindernis lässt sich nicht herausnehmen.
+/// No piece: the obstacle cannot be taken out.
 pub(super) const NO_UNIT: u32 = u32::MAX;
 
-/// Was ein Stück fremdes Kupfer kostet, durch das die Suche beim Schieben
-/// geht: so viel wie dieser Umweg.
+/// What a piece of foreign copper costs that the search passes through when
+/// shoving: as much as this detour.
 pub(super) const SHOVE_COST: u64 = 3_000_000;
 
-/// Was es im ersten Durchgang kostet, ein Stück Kupfer eines anderen Netzes
-/// aufzulösen, als Länge einer Leiterbahn. Jeder Durchgang legt so viel
-/// darauf (RK-052).
+/// What it costs in the first pass to rip up a piece of copper of another
+/// net, as the length of a track. Every pass adds this much (RK-052).
 ///
 /// @relation(RK-052, scope=function)
 pub(super) const RIP_COST: u64 = 2_000_000;
 
-/// Vorgabe für das Auflösen eines Stücks eines Netzes mit Vorrang (RK-042):
-/// das Fünfzigfache, also erst, wenn der Umweg sehr lang würde.
+/// Default for ripping up a piece of a net with priority (RK-042): fifty
+/// times as much, that is only when the detour would get very long.
 ///
 /// @relation(RK-042, scope=function)
 pub(super) const PRIORITY_RIP_COST: u64 = 50 * RIP_COST;
 
-/// Die Kosten für das Auflösen eines Stücks im genannten Durchgang.
+/// The cost of ripping up a piece in the named pass.
 pub(super) fn rip_cost(pass: u32) -> u64 {
     RIP_COST * pass.max(1) as u64
 }
 
-/// Woher ein Stück Kupfer stammt.
+/// Where a piece of copper comes from.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Origin {
-    /// Leiterbahn der Platine, als Index.
+    /// Track of the board, as index.
     Track(usize),
-    /// Via der Platine, als Index.
+    /// Via of the board, as index.
     Via(usize),
-    /// Vom Kern gelegt: seine Leiterbahnen und Vias im Ergebnis, von und bis.
+    /// Laid by the core: its tracks and vias in the result, from and to.
     New {
         tracks: (usize, usize),
         vias: (usize, usize),
     },
 }
 
-/// Eine Leiterbahn oder ein Via der Platine oder eine Verbindung, die der
-/// Kern gelegt hat.
+/// A track or a via of the board or a connection that the core has laid.
 pub(super) struct Unit {
     pub(super) net: u32,
     pub(super) origin: Origin,
-    /// Seine Hindernisse, von und bis.
+    /// Its obstacles, from and to.
     obstacles: (usize, usize),
-    /// Der Nutzer hat es gesperrt (RTE-035).
+    /// The user has locked it (RTE-035).
     ///
     /// @relation(RTE-035, scope=function)
     pub(super) locked: bool,
-    /// Es darf nicht verschoben werden (RK-055).
+    /// It must not be moved (RK-055).
     ///
     /// @relation(RK-055, scope=function)
     pub(super) fixed: bool,
-    /// Herausgenommen: die Lagen seiner Hindernisse zum Zurücklegen.
+    /// Taken out: the layers of its obstacles for putting it back.
     pub(super) gone: Option<Vec<u32>>,
-    /// Stücke, die sich Kupferflächen von ihm gemerkt haben.
+    /// Pieces that copper zones have recorded of it.
     pub(super) pieces: Vec<(Pt, Pt)>,
 }
 
-/// Die Suche beim Schieben.
+/// The search when shoving.
 #[derive(Clone, Copy)]
 pub(super) struct Ghost {
-    /// Stücke ab dieser Nummer bleiben: Sie sind eben erst entstanden.
+    /// Pieces from this number on stay: they have only just been created.
     pub(super) floor: usize,
-    /// Auch gesperrtes Kupfer gilt als verschiebbar.
+    /// Locked copper counts as movable too.
     pub(super) locked: bool,
-    /// Was es kostet, ein Stück zu verdrängen, als Länge einer Leiterbahn.
+    /// What it costs to displace a piece, as the length of a track.
     pub(super) cost: u64,
-    /// Dasselbe für ein Stück eines Netzes mit Vorrang (RK-042).
+    /// The same for a piece of a net with priority (RK-042).
     ///
     /// @relation(RK-042, scope=function)
     pub(super) dear: u64,
 }
 
 impl World {
-    /// Lässt sich das Stück für eine Verbindung mit `p` beiseite schieben?
+    /// Can the piece be shoved aside for a connection with `p`?
     fn soft(&self, unit: u32, p: &Params) -> bool {
         let Some(ghost) = self.ghost else {
             return false;
@@ -230,7 +229,7 @@ impl World {
             && !self.banned.contains(&(p.net, unit.net))
     }
 
-    /// Beginnt ein Stück: Was bis `end_unit` dazukommt, gehört zu ihm.
+    /// Begins a piece: what is added up to `end_unit` belongs to it.
     pub(super) fn begin_unit(&mut self, net: u32, origin: Origin) -> usize {
         self.units.push(Unit {
             net,
@@ -252,7 +251,7 @@ impl World {
         self.current = NO_UNIT;
     }
 
-    /// Nimmt ein Stück heraus: Seine Hindernisse liegen auf keiner Lage mehr.
+    /// Takes out a piece: its obstacles no longer lie on any layer.
     pub(super) fn take(&mut self, unit: usize) {
         let (from, to) = self.units[unit].obstacles;
         let layers = self.obstacles[from..to]
@@ -262,7 +261,7 @@ impl World {
         self.units[unit].gone = Some(layers);
     }
 
-    /// Legt ein herausgenommenes Stück zurück.
+    /// Puts back a piece that was taken out.
     pub(super) fn put_back(&mut self, unit: usize) {
         let (from, to) = self.units[unit].obstacles;
         if let Some(layers) = self.units[unit].gone.take() {
@@ -272,8 +271,8 @@ impl World {
         }
     }
 
-    /// Die verschiebbaren Stücke, die eine Leiterbahn von `a` nach `b` auf
-    /// der Lage oder (ohne Lage) ein Via bei `a` verdrängte.
+    /// The movable pieces that a track from `a` to `b` on the layer or
+    /// (without a layer) a via at `a` would displace.
     pub(super) fn soft_hits(
         &self,
         p: &Params,
@@ -288,7 +287,7 @@ impl World {
         let rate = [dx, dy, dx + dy, dx - dy];
         let c = coords(a);
         let straight = octilinear(a, b);
-        let bbox = BBox::of_points([a, b]).expect("zwei Punkte");
+        let bbox = BBox::of_points([a, b]).expect("two points");
         for cell in self.cells(bbox) {
             for &id in cell {
                 let unit = self.unit_of[id as usize];
@@ -308,7 +307,7 @@ impl World {
                                 }
                             })
                     }
-                    // Ein Via trifft nur, was auf seinen Lagen liegt.
+                    // A via hits only what lies on its layers.
                     None => {
                         obstacle.layers & via_layers != 0
                             && self
@@ -333,7 +332,7 @@ impl World {
         });
         for cy in bbox.min.y.div_euclid(CELL)..=bbox.max.y.div_euclid(CELL) {
             for cx in bbox.min.x.div_euclid(CELL)..=bbox.max.x.div_euclid(CELL) {
-                // Zellen, die das Achteck nur mit ihrer Hülle streifen, bleiben leer.
+                // Cells that the octagon only grazes with its hull stay empty.
                 let (x0, y0) = (cx * CELL, cy * CELL);
                 let (x1, y1) = (x0 + CELL, y0 + CELL);
                 if x1 + y1 < wide.lo[2]
@@ -350,15 +349,15 @@ impl World {
         self.unit_of.push(self.current);
     }
 
-    /// Wie `add`, aber ohne eigene Linien für die Suche. Eine schräge
-    /// Leiterbahn zerfällt in viele kurze Stücke. Bildete jedes davon Linien,
-    /// wüchse die Suche um ein Vielfaches, ohne bessere Wege zu finden.
+    /// Like `add`, but without lines of its own for the search. A slanted
+    /// track falls into many short pieces. If each of them formed lines, the
+    /// search would grow many times over without finding better paths.
     pub(super) fn add_quiet(&mut self, obstacle: Obstacle) {
         self.quiet.insert(self.obstacles.len() as u32);
         self.add(obstacle);
     }
 
-    /// Nimmt alle Hindernisse ab der Nummer `len` wieder heraus.
+    /// Takes out again all obstacles from the number `len` on.
     pub(super) fn truncate(&mut self, len: usize) {
         for ids in self.grid.values_mut() {
             while ids.last().is_some_and(|&id| id as usize >= len) {
@@ -381,8 +380,9 @@ impl World {
         } else {
             self.clearance[obstacle.net as usize]
         };
-        // Der eigene Abstand eines Pads gilt in KiCad statt dem der
-        // Netzklassen. Der größte der drei ist für beide Fälle genug.
+        // In KiCad the clearance of a pad of its own applies instead of that
+        // of the net classes. The largest of the three is enough for both
+        // cases.
         p.clearance
             .max(other)
             .max(obstacle.own)
@@ -390,7 +390,7 @@ impl World {
             + MARGIN
     }
 
-    /// Abstand, den die Mittellinie einer Leiterbahn vom Hindernis halten muss.
+    /// Distance that the centre line of a track has to keep from the obstacle.
     pub(super) fn track_reach(&self, obstacle: &Obstacle, p: &Params, layer: usize) -> Option<i64> {
         let half = p.half(layer);
         match obstacle.kind {
@@ -404,7 +404,7 @@ impl World {
         }
     }
 
-    /// Abstand, den die Mitte eines Vias vom Hindernis halten muss.
+    /// Distance that the centre of a via has to keep from the obstacle.
     ///
     /// @relation(RK-023, scope=function)
     pub(super) fn via_reach(&self, obstacle: &Obstacle, p: &Params) -> Option<i64> {
@@ -415,7 +415,7 @@ impl World {
             Kind::SmdPad => Some(self.clearance_to(obstacle, p) + half),
             Kind::Edge => Some(self.edge_clearance + MARGIN + half),
             Kind::Hole => {
-                // Bohrung zu Bohrung gilt auch im eigenen Netz (RK-023).
+                // Hole to hole applies in the own net too (RK-023).
                 let holes = self.hole_to_hole + MARGIN + p.via_drill / 2 + p.via_drill % 2;
                 Some(if obstacle.net == p.net {
                     holes
@@ -436,13 +436,15 @@ impl World {
         })
     }
 
-    /// Die Inseln fremder Kupferflächen mit Aufschlag, aus Sicht des Netzes.
+    /// The islands of foreign copper zones with a surcharge, from the point
+    /// of view of the net.
     pub(super) fn foreign_zones(&self, net: u32) -> impl Iterator<Item = &Costly> + '_ {
         self.costly.iter().filter(move |zone| zone.net != net)
     }
 
-    /// Trifft `hits` eines der Hindernisse im Rechteck `bbox` auf den Lagen
-    /// `layers`? Kupfer, das dem Netz gerade weicht, zählt nicht.
+    /// Does `hits` hit one of the obstacles in the rectangle `bbox` on the
+    /// layers `layers`? Copper that is giving way to the net right now does
+    /// not count.
     fn any_obstacle(
         &self,
         p: &Params,
@@ -453,7 +455,7 @@ impl World {
         for cell in self.cells(bbox) {
             for &id in cell {
                 let obstacle = &self.obstacles[id as usize];
-                // Herausgenommenes Kupfer liegt auf keiner Lage mehr.
+                // Copper taken out no longer lies on any layer.
                 if obstacle.layers & layers == 0 {
                     continue;
                 }
@@ -473,17 +475,17 @@ impl World {
         let (dx, dy) = ((b.x - a.x).signum(), (b.y - a.y).signum());
         let rate = [dx, dy, dx + dy, dx - dy];
         let c = coords(a);
-        let bbox = BBox::of_points([a, b]).expect("zwei Punkte");
+        let bbox = BBox::of_points([a, b]).expect("two points");
         self.any_obstacle(p, bbox, 1u32 << layer, |obstacle| {
             self.track_reach(obstacle, p, layer)
                 .is_some_and(|d| obstacle.oct.inflated(d).hit_by(c, rate, n))
         })
     }
 
-    /// Aufschlag für die Strecke von `a` nach `b` in fremden Kupferflächen,
-    /// in Hundertsteln ihrer Länge mal `steps` (RK-033). Die Strecke wird
-    /// dazu in Abständen abgetastet. Streift nur der Rand der Leiterbahn mit
-    /// der halben Breite `half` die Fläche, zählt das wie ein Stück in ihr.
+    /// Surcharge for the segment from `a` to `b` in foreign copper zones, in
+    /// hundredths of its length times `steps` (RK-033). For it the segment is
+    /// sampled at intervals. If only the edge of the track with the half
+    /// width `half` grazes the zone, that counts like a piece in it.
     ///
     /// @relation(RK-033, scope=function)
     pub(super) fn zone_extra(
@@ -498,7 +500,7 @@ impl World {
         if costly.is_empty() {
             return 0;
         }
-        let bbox = BBox::of_points([a, b]).expect("zwei Punkte").expanded(half);
+        let bbox = BBox::of_points([a, b]).expect("two points").expanded(half);
         let n = ((b.x - a.x).abs().max((b.y - a.y).abs()) / ZONE_SAMPLE + 1) as i128;
         let mut sum = 0u128;
         for zone in costly {
@@ -507,7 +509,7 @@ impl World {
             }
             let hits = (0..n)
                 .filter(|&i| {
-                    // Mitte des i-ten von n gleichen Stücken.
+                    // Centre of the i-th of n equal pieces.
                     let at = |from: i64, to: i64| {
                         (from as i128 + (to - from) as i128 * (2 * i + 1) / (2 * n)) as i64
                     };
@@ -523,18 +525,18 @@ impl World {
         (sum / 100) as u64
     }
 
-    /// Wie `track_blocked`, für eine Strecke in beliebigem Winkel.
+    /// Like `track_blocked`, for a segment at any angle.
     pub(super) fn segment_blocked(&self, p: &Params, layer: usize, a: Pt, b: Pt) -> bool {
-        let bbox = BBox::of_points([a, b]).expect("zwei Punkte");
+        let bbox = BBox::of_points([a, b]).expect("two points");
         self.any_obstacle(p, bbox, 1u32 << layer, |obstacle| {
             self.track_reach(obstacle, p, layer)
                 .is_some_and(|d| obstacle.oct.inflated(d).crossed_by(a, b))
         })
     }
 
-    /// Das günstigste Via des Netzes, das an dieser Stelle von der einen
-    /// Lage auf die andere führt (RK-020, RK-022): der Typ, die Lagen, die
-    /// er belegt, und seine Kosten. `None`, wenn keines passt.
+    /// The cheapest via of the net that leads from one layer to the other at
+    /// this place (RK-020, RK-022): the type, the layers it occupies, and its
+    /// cost. `None` if none fits.
     ///
     /// @relation(RK-020, RK-022, scope=function)
     pub(super) fn via_choice(
@@ -550,14 +552,14 @@ impl World {
         for spec in p.via_types.iter().flatten() {
             let layers = match spec.kind {
                 ViaKind::Through => range_mask(0, self.layer_count.max(1) - 1),
-                // Über alle Lagen ist es ein durchgehendes Via.
+                // Across all layers it is a through via.
                 ViaKind::Blind if lo == 0 && hi + 1 >= self.layer_count => continue,
                 ViaKind::Blind => range_mask(lo, hi),
                 ViaKind::Micro if hi - lo == 1 => range_mask(lo, hi),
                 ViaKind::Micro => continue,
             };
             let cost = costs[spec.kind as usize];
-            // Bei gleichen Kosten bleibt es beim früheren Typ.
+            // At equal cost the earlier type stays.
             if best.is_some_and(|(_, _, known)| known <= cost) {
                 continue;
             }
@@ -573,7 +575,7 @@ impl World {
         best
     }
 
-    /// Die Lagen, die das Via eines Lagenwechsels belegt.
+    /// The layers that the via of a layer change occupies.
     pub(super) fn via_span(
         &self,
         p: &Params,
@@ -588,7 +590,7 @@ impl World {
         )
     }
 
-    /// Ein Via belegt die Lagen von `layers`, ein durchgehendes alle.
+    /// A via occupies the layers of `layers`, a through via all.
     fn via_blocked(&self, p: &Params, at: Pt, layers: u32) -> bool {
         let c = coords(at);
         self.any_obstacle(p, BBox { min: at, max: at }, layers, |obstacle| {

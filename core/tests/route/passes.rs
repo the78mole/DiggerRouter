@@ -1,4 +1,4 @@
-//! Mehrere Netze, Durchgänge und Abbruch.
+//! Several nets, passes and cancellation.
 
 use super::common::{
     assert_clear, board, connected_after, crossed_headers, pad, rect, route, route_with,
@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 /// @relation(RK-051, scope=function)
 #[test]
 fn short_connections_come_first() {
-    // RK-051: Die Reihenfolge legt der Kern fest, nicht die Eingabe.
+    // RK-051: the core determines the order, not the input.
     let (result, events) = route_with(&three_nets(), &["A", "B", "C"], json!({}), None);
     let order: Vec<&str> = events.iter().map(|e| e["net"].as_str().unwrap()).collect();
     assert_eq!(order, ["B", "C", "A"]);
@@ -18,7 +18,7 @@ fn short_connections_come_first() {
     assert_eq!(events[0]["count"], 3);
     assert_eq!(events[2]["complete"], 2);
     assert_eq!(events[2]["total"], 3);
-    // Die Meldungen je Netz stehen in der Reihenfolge der Eingabe.
+    // The messages per net are in the order of the input.
     let names: Vec<&str> = result["nets"]
         .as_array()
         .unwrap()
@@ -34,8 +34,8 @@ fn short_connections_come_first() {
 /// @relation(RK-051, scope=function)
 #[test]
 fn few_exits_come_before_short_connections() {
-    // RK-051: Das Pad von A ist von fremden Leiterbahnen umstellt, nur
-    // nach rechts ist ein Austritt frei. B ist etwas kürzer und liegt frei.
+    // RK-051: the pad of A is surrounded by foreign tracks, only to the right
+    // an exit is free. B is somewhat shorter and lies free.
     let mut b = board(
         &["F.Cu"],
         vec![
@@ -59,16 +59,16 @@ fn few_exits_come_before_short_connections() {
     assert_eq!(order, ["A", "B"]);
     assert_eq!(result["end"], "complete");
     assert_clear(&b, &result);
-    // Ohne die Leiterbahnen entscheidet die Länge: B zuerst.
+    // Without the tracks the length decides: B first.
     b["tracks"] = json!([]);
     let (_, events) = route_with(&b, &["A", "B"], json!({}), None);
     let order: Vec<&str> = events.iter().map(|e| e["net"].as_str().unwrap()).collect();
     assert_eq!(order, ["B", "A"]);
 }
 
-/// Eine Lage, ringsum eine fremde Leiterbahn. B liegt quer zwischen den
-/// Pads von A und reicht bis an den Zaun: Liegt B gerade, kommt A nicht
-/// vorbei. Mit `room` ist unter A Platz für einen Umweg von B.
+/// One layer, a foreign track all around. B lies across between the pads of A
+/// and reaches up to the fence: if B lies straight, A does not get past. With
+/// `room` there is room below A for a detour of B.
 fn crossing_nets(room: bool) -> Value {
     let low = if room { -4 * MM } else { -MM };
     let mut b = board(
@@ -96,9 +96,9 @@ fn crossing_nets(room: bool) -> Value {
 /// @relation(RK-059, scope=function)
 #[test]
 fn open_net_comes_first_in_a_repeated_run() {
-    // RK-059: Der erste Lauf legt das kürzere B gerade, A bleibt offen und
-    // ein weiterer Durchgang hilft nicht. Der Kern wiederholt das Routing
-    // mit A zuerst, B weicht um das Pad von A aus.
+    // RK-059: the first run lays the shorter B straight, A stays open and a
+    // further pass does not help. The core repeats the routing with A first,
+    // B gives way around the pad of A.
     let b = crossing_nets(true);
     let (result, events) = route_with(&b, &["A", "B"], json!({}), None);
     assert_eq!(result["end"], "complete");
@@ -113,7 +113,7 @@ fn open_net_comes_first_in_a_repeated_run() {
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
     assert_eq!(connected_after(&b, &result, "B"), (2, 2));
 
-    // Ohne Wiederholung bleibt es beim ersten Lauf.
+    // Without a repetition the first run stays.
     let (result, _) = route_with(&b, &["A", "B"], json!({"fallback_runs": 0}), None);
     assert_eq!(result["end"], "stagnation");
     assert_eq!(result["attempts"], 1);
@@ -124,8 +124,8 @@ fn open_net_comes_first_in_a_repeated_run() {
 /// @relation(RK-059, scope=function)
 #[test]
 fn best_run_is_kept() {
-    // RK-059: Ohne Platz für den Umweg lässt jede Reihenfolge ein Netz
-    // offen. Keine Wiederholung ist besser, das erste Ergebnis bleibt.
+    // RK-059: without room for the detour every order leaves one net open. No
+    // repetition is better, the first result stays.
     let b = crossing_nets(false);
     let (result, events) = route_with(&b, &["A", "B"], json!({}), None);
     assert_ne!(result["end"], "complete");
@@ -147,8 +147,8 @@ fn best_run_is_kept() {
 /// @relation(RK-059, scope=function)
 #[test]
 fn strategy_that_changes_nothing_is_skipped() {
-    // RK-059: Eine Lage, A hat keinen Weg, B ist schon verbunden. Die
-    // Reihenfolge kann sich nicht ändern, Vorzugsrichtungen gibt es nicht.
+    // RK-059: one layer, A has no path, B is already connected. The order
+    // cannot change, there are no preferred directions.
     let mut b = board(
         &["F.Cu"],
         vec![
@@ -167,10 +167,10 @@ fn strategy_that_changes_nothing_is_skipped() {
     );
     b["outline"] = json!([{"points": [[-5 * MM, -7 * MM], [15 * MM, -7 * MM], [15 * MM, 7 * MM],
                                       [-5 * MM, 7 * MM], [-5 * MM, -7 * MM]], "width": 0}]);
-    // Mit halben Via-Kosten wäre der Lauf ein anderer: eine Wiederholung.
+    // With half the via cost the run would be a different one: a repetition.
     let (result, _) = route_with(&b, &["A", "B"], json!({}), None);
     assert_eq!(result["attempts"], 2);
-    // Kosten die Vias schon nichts, ändert keine Strategie etwas.
+    // If the vias already cost nothing, no strategy changes anything.
     let free = json!({"vias": {"cost": 0, "blind_cost": 0, "micro_cost": 0}});
     let (result, _) = route_with(&b, &["A", "B"], free, None);
     assert_eq!(result["attempts"], 1);
@@ -182,8 +182,8 @@ fn strategy_that_changes_nothing_is_skipped() {
 /// @relation(RK-059, RTE-041, scope=function)
 #[test]
 fn cancel_in_a_repeated_run_keeps_the_best_result() {
-    // Abbruch im zweiten Lauf: Es bleibt das Ergebnis des ersten, und der
-    // Lauf endet als abgebrochen.
+    // Cancellation in the second run: the result of the first stays, and the
+    // run ends as cancelled.
     use digger_core::protocol::{respond, Request};
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -209,8 +209,8 @@ fn cancel_in_a_repeated_run_keeps_the_best_result() {
 /// @relation(RK-074, scope=function)
 #[test]
 fn violations_of_the_board_are_reported_and_not_increased() {
-    // RK-074: Die Leiterbahn von B läuft 0,1 mm neben dem Pad R1.1 von A,
-    // verlangt sind 0,2 mm. Zwei Leiterbahnen von B und C kreuzen sich.
+    // RK-074: the track of B runs 0.1 mm next to the pad R1.1 of A, 0.2 mm
+    // are required. Two tracks of B and C cross.
     let mut b = board(
         &["F.Cu", "B.Cu"],
         vec![
@@ -221,10 +221,10 @@ fn violations_of_the_board_are_reported_and_not_increased() {
             track("t1", "B", "F.Cu", (-3 * MM, 725_000), (3 * MM, 725_000)),
             track("t2", "B", "B.Cu", (20 * MM, -2 * MM), (20 * MM, 2 * MM)),
             track("t3", "C", "B.Cu", (18 * MM, 0), (22 * MM, 0)),
-            // Auf verschiedenen Lagen übereinander: kein Verstoß.
+            // On different layers above each other: no violation.
             track("t4", "C", "F.Cu", (20 * MM, 5 * MM), (22 * MM, 5 * MM)),
             track("t5", "B", "B.Cu", (20 * MM, 5 * MM), (22 * MM, 5 * MM)),
-            // Genau im verlangten Abstand: kein Verstoß.
+            // Exactly at the required clearance: no violation.
             track("t6", "C", "F.Cu", (20 * MM, 8 * MM), (22 * MM, 8 * MM)),
             track(
                 "t7",
@@ -253,8 +253,8 @@ fn violations_of_the_board_are_reported_and_not_increased() {
              "layer": "B.Cu", "clearance": CLEARANCE},
         ])
     );
-    // Der Platinenrand läuft 0,2 mm neben der Leiterbahn t7 und weit weg
-    // von allem anderen, verlangt sind 0,3 mm.
+    // The board edge runs 0.2 mm next to the track t7 and far away from
+    // everything else, 0.3 mm are required.
     let mut edged = b.clone();
     let y = 8 * MM + 450_000 + WIDTH / 2 + 200_000;
     edged["outline"] = json!([{"points": [[-30 * MM, y], [30 * MM, y]], "width": 0}]);
@@ -265,8 +265,9 @@ fn violations_of_the_board_are_reported_and_not_increased() {
         json!({"kind": "edge", "a": {"kind": "track", "id": "t7", "net": "B"}, "b": null,
                "layer": "F.Cu", "clearance": EDGE})
     );
-    // Das Netz am Pad mit dem Verstoß wird trotzdem verbunden, und das neue
-    // Kupfer hält den Abstand zu allem ein: Es kommt kein Verstoß dazu.
+    // The net at the pad with the violation is connected nevertheless, and
+    // the new copper keeps the clearance to everything: no violation is
+    // added.
     assert_eq!(result["nets"][0]["complete"], true);
     assert_clear(&b, &result);
     let mut after = b.clone();
@@ -280,16 +281,16 @@ fn violations_of_the_board_are_reported_and_not_increased() {
     }
     let again = route(&after, &["A"]);
     assert_eq!(again["existing_violations"], result["existing_violations"]);
-    // Mit einem eigenen Abstand des Pads von 0,05 mm ist die Leiterbahn
-    // von B weit genug weg: Wie in KiCad geht der eigene Abstand vor denen
-    // der Netzklassen.
+    // With a clearance of the pad of its own of 0.05 mm the track of B is far
+    // enough away: as in KiCad the own clearance takes precedence over those
+    // of the net classes.
     let mut own = b.clone();
     own["pads"][0]["clearance"] = json!(50_000);
     let found = route(&own, &["A"])["existing_violations"].clone();
     assert_eq!(found.as_array().unwrap().len(), 1);
     assert_eq!(found[0]["a"]["id"], "t2");
-    // Zwei Pads im Abstand von 0,1 mm: Nennt nur eines einen eigenen
-    // Abstand, gilt dieser, nennen beide einen, der größere.
+    // Two pads at a distance of 0.1 mm: if only one names a clearance of its
+    // own, that one applies, if both name one, the larger.
     let near = |first: Value, second: Value| {
         let mut b = board(
             &["F.Cu"],
@@ -310,11 +311,11 @@ fn violations_of_the_board_are_reported_and_not_increased() {
     assert_eq!(near(json!(100_000), Value::Null), 0);
     assert_eq!(near(json!(100_000), json!(100_000)), 0);
     assert_eq!(near(json!(100_000), json!(150_000)), 1);
-    // Wie in KiCad darf bis zu 0,5 µm fehlen.
+    // As in KiCad up to 0.5 µm may be missing.
     assert_eq!(near(json!(100_400), Value::Null), 0);
     assert_eq!(near(json!(100_600), Value::Null), 1);
-    // Die Leiterbahnen eines differentiellen Paars dürfen einander und dem
-    // Pad des anderen Netzes näher sein, die Pads einander nicht.
+    // The tracks of a differential pair may be closer to each other and to
+    // the pad of the other net, the pads not to each other.
     let mut pair = board(
         &["F.Cu"],
         vec![
@@ -328,7 +329,7 @@ fn violations_of_the_board_are_reported_and_not_increased() {
     );
     pair["nets"] = json!([{"name": "D+", "class": "Default", "spec": {"pair": "D-"}},
                           {"name": "D-", "class": "Default", "spec": {"pair": "D+"}}]);
-    // Ohne die Angabe am Netz zählt der Name: D+ und D- sind ein Paar.
+    // Without the value at the net the name counts: D+ and D- are a pair.
     let mut named = pair.clone();
     named["nets"] = json!([{"name": "D+", "class": "Default"}, {"name": "D-", "class": "Default"}]);
     assert_eq!(
@@ -348,8 +349,8 @@ fn violations_of_the_board_are_reported_and_not_increased() {
         })
         .collect();
     assert_eq!(kinds, [("pad", "pad")]);
-    // Kreuzen sich die Leiterbahnen des Paars, ist das ein Kurzschluss:
-    // Er wird gemeldet, verlangt ist dort kein Abstand.
+    // If the tracks of the pair cross, that is a short circuit: it is
+    // reported, no clearance is required there.
     let mut shorted = pair.clone();
     shorted["tracks"].as_array_mut().unwrap().push(track(
         "x",
@@ -366,8 +367,8 @@ fn violations_of_the_board_are_reported_and_not_increased() {
                "b": {"kind": "track", "id": "x", "net": "D-"},
                "layer": "F.Cu", "clearance": 0})
     );
-    // Ein Via ist ein einzelner Punkt mit Radius: Auch sein Abstand zu
-    // Leiterbahn, Pad und anderem Via wird geprüft.
+    // A via is a single point with a radius: its clearance to track, pad and
+    // other via is checked too.
     let mut vias = board(
         &["F.Cu", "B.Cu"],
         vec![pad("R1.1", "A", 0, 3 * MM, "B.Cu")],
@@ -403,8 +404,8 @@ fn violations_of_the_board_are_reported_and_not_increased() {
     assert_eq!(found.as_array().unwrap().len(), 3);
     assert_eq!(found[2]["a"]["id"], "v4");
     assert_eq!(found[2]["b"]["id"], "v3");
-    // Verlangt ein Pad keinen Abstand, bleibt Kupfer, das es überlappt,
-    // ein Kurzschluss und wird gemeldet.
+    // If a pad requires no clearance, copper that overlaps it stays a short
+    // circuit and is reported.
     let mut zero = board(
         &["F.Cu"],
         vec![
@@ -420,8 +421,8 @@ fn violations_of_the_board_are_reported_and_not_increased() {
     zero["pads"][1]["position"] = json!([1_100_000, 0]);
     zero["pads"][1]["shapes"][0]["polygons"] = json!([rect(1_100_000, 0, MM, MM)]);
     assert_eq!(route(&zero, &[])["existing_violations"], json!([]));
-    // Neues Kupfer hält auch den eigenen Abstand eines fremden Pads ein,
-    // wenn er größer ist als der der Netzklassen.
+    // New copper also keeps the clearance of a foreign pad of its own if it
+    // is larger than that of the net classes.
     let mut wide = board(
         &["F.Cu"],
         vec![
@@ -442,7 +443,7 @@ fn violations_of_the_board_are_reported_and_not_increased() {
         );
     }
     assert_eq!(route(&wide, &["A"])["existing_violations"], json!([]));
-    // Eine Platine ohne Verstoß meldet keinen.
+    // A board without a violation reports none.
     let clean = board(&["F.Cu"], vec![pad("R1.1", "A", 0, 0, "F.Cu")], vec![]);
     assert_eq!(route(&clean, &["A"])["existing_violations"], json!([]));
 }
@@ -450,7 +451,7 @@ fn violations_of_the_board_are_reported_and_not_increased() {
 /// @relation(RK-075, scope=function)
 #[test]
 fn input_order_does_not_change_the_result() {
-    // RK-075: KiCad darf die Netze in anderer Reihenfolge liefern.
+    // RK-075: KiCad may deliver the nets in another order.
     let b = board(&["F.Cu", "B.Cu"], crossed_headers(), vec![]);
     let forward = route(&b, &["A", "B"]);
     let backward = route(&b, &["B", "A"]);
@@ -458,8 +459,8 @@ fn input_order_does_not_change_the_result() {
     assert_eq!(forward["vias"], backward["vias"]);
 }
 
-/// Ein Netz ohne Weg (Leiterbahn quer über die einlagige Platine) und eines
-/// mit Weg.
+/// A net without a path (track across the single-layer board) and one with a
+/// path.
 fn blocked_and_free() -> Value {
     walled(
         &["F.Cu"],
@@ -475,7 +476,7 @@ fn blocked_and_free() -> Value {
 /// @relation(RK-050, RK-073, scope=function)
 #[test]
 fn open_connections_are_tried_again_a_limited_number_of_times() {
-    // RK-050, RK-073: drei Versuche, dann gibt der Kern die Verbindung auf.
+    // RK-050, RK-073: three attempts, then the core gives up the connection.
     let (result, events) = route_with(
         &blocked_and_free(),
         &["A", "P"],
@@ -497,7 +498,7 @@ fn open_connections_are_tried_again_a_limited_number_of_times() {
 /// @relation(RK-070, scope=function)
 #[test]
 fn passes_without_improvement_end_the_run() {
-    // RK-070: Der zweite Durchgang bringt nichts, ein dritter beginnt nicht.
+    // RK-070: the second pass yields nothing, a third does not begin.
     let (result, _) = route_with(
         &blocked_and_free(),
         &["A", "P"],
@@ -535,20 +536,20 @@ fn time_limit_ends_the_run_with_what_is_laid() {
     assert!(events.is_empty());
     assert_eq!(result["tracks"].as_array().unwrap().len(), 0);
     assert_eq!(result["nets"][0]["complete"], false);
-    // Nicht versucht ist kein Beweis, dass es keinen Weg gibt.
+    // Not tried is no proof that there is no path.
     assert_eq!(result["nets"][0]["search_limit"], true);
 }
 
 /// @relation(RTE-041, RTE-042, scope=function)
 #[test]
 fn cancel_keeps_what_is_laid_so_far() {
-    // RTE-041: Abbruch, sobald der Kern das zweite Netz beginnt. Was bis
-    // dahin verlegt ist, bleibt.
+    // RTE-041: cancellation as soon as the core begins the second net. What
+    // is laid up to then stays.
     let b = three_nets();
     let (result, events) = route_with(&b, &["A", "B", "C"], json!({}), Some(2));
     assert_eq!(result["end"], "cancelled");
     assert_eq!(events.len(), 2);
-    // Das Netz, an dem der Kern gerade arbeitete (RTE-042).
+    // The net the core was working on (RTE-042).
     assert_eq!(result["active"], "C");
     assert_eq!(result["nets"][1]["complete"], true);
     assert_eq!(result["nets"][0]["complete"], false);

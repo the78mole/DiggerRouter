@@ -1,4 +1,4 @@
-//! Stummel vor den Pads, bevor das Routen beginnt.
+//! Stubs in front of the pads before routing begins.
 //!
 //! @relation(RK-011, RK-015, scope=file)
 
@@ -11,17 +11,17 @@ use crate::route::options::Angles;
 use crate::route::search::{octile, Anchor, ANY};
 use crate::route::{DIRS, MARGIN, MAX_LAYERS};
 
-/// Länger wird ein Stummel mit Verjüngung nicht.
+/// A stub with taper does not get longer than this.
 const NECK_MAX: i64 = 5_000_000;
 
 impl Router<'_> {
-    /// Legt Stummel an einzelne SMD-Pads, bevor das Routen beginnt.
+    /// Lays stubs at single SMD pads before routing begins.
     ///
-    /// Ist die Leiterbahn breiter als das Pad, führt ein Stummel in der
-    /// Breite des Pads so weit heraus, bis die volle Breite Platz hat
-    /// (RK-011). Lässt die Umgebung nur einen einzigen Austritt zu, belegt
-    /// ihn ein Stummel, bevor eine andere Leiterbahn ihn versperrt (RK-015).
-    /// Die Stummel entstehen in der Reihenfolge der Netznamen.
+    /// If the track is wider than the pad, a stub in the width of the pad
+    /// leads out so far that the full width has room (RK-011). If the
+    /// surroundings allow only a single exit, a stub occupies it before
+    /// another track blocks it (RK-015). The stubs are created in the order
+    /// of the net names.
     ///
     /// @relation(RK-011, RK-015, scope=function)
     pub(in crate::route) fn stubs(&mut self, jobs: &mut [Job], min_width: i64) {
@@ -39,9 +39,8 @@ impl Router<'_> {
                 let Some(lone) = job.parts[i].lone else {
                     continue;
                 };
-                // Auf einer gesperrten Lage liegt kein Stummel, und auf einer,
-                // die zu meiden ist, auch nicht: Dort kommt Kupfer nur hin,
-                // wenn eine Verbindung es braucht.
+                // No stub lies on a blocked layer, nor on one that is to be
+                // avoided: copper gets there only if a connection needs it.
                 if self.tune.open() & 1 << lone.layer == 0 {
                     continue;
                 }
@@ -60,8 +59,8 @@ impl Router<'_> {
                     .flat_map(|(_, part)| part.anchors.iter().map(|a| a.at))
                     .collect();
                 let layer = lone.layer;
-                // Mögliche Stummel: Länge mit Luftlinie zum Rest des Netzes,
-                // Anfang und Ende.
+                // Possible stubs: length with straight line to the rest of
+                // the net, start and end.
                 let mut exits: Vec<(u64, Pt, Pt)> = Vec::new();
                 let fixed = job.parts[i].anchors.iter().all(|a| a.dirs != ANY);
                 for anchor in &job.parts[i].anchors {
@@ -72,7 +71,8 @@ impl Router<'_> {
                         if anchor.dirs & 1 << k == 0 {
                             continue;
                         }
-                        // Mit "nur 90°" läuft auch der Stummel nicht schräg.
+                        // With "only 90°" the stub does not run diagonally
+                        // either.
                         if wide.angles == Angles::Right && k % 2 == 1 {
                             continue;
                         }
@@ -107,9 +107,9 @@ impl Router<'_> {
                         .iter()
                         .min_by_key(|&&(score, a, q)| (score, a.x, a.y, q.x, q.y)),
                     None if exits.len() == 1 => exits.first(),
-                    // An einem länglichen Pad zählt die Seite, nicht die
-                    // Richtung: Ist nur eine schmale Seite frei, geht der
-                    // Stummel dort gerade heraus, sonst schräg.
+                    // At an elongated pad the side counts, not the direction:
+                    // if only one narrow side is free, the stub goes straight
+                    // out there, otherwise diagonally.
                     None if fixed && exits.iter().all(|e| e.1 == exits[0].1) => exits
                         .iter()
                         .min_by_key(|&&(_, a, q)| (octile(a, q), q.x, q.y)),

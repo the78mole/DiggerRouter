@@ -1,4 +1,4 @@
-//! Einstellungen des Laufs: Lagen, Vias und Netzklassen.
+//! Settings of the run: layers, vias and net classes.
 
 use super::common::{
     assert_clear, board, connected_after, pad, route, route_with, three_nets, tht, track, MM,
@@ -18,7 +18,7 @@ fn layers_of(result: &Value) -> Vec<&str> {
     layers
 }
 
-/// Zwei durchkontaktierte Pads, 20 mm auseinander, auf zwei Lagen.
+/// Two plated through-hole pads, 20 mm apart, on two layers.
 fn two_layers() -> Value {
     board(
         &["F.Cu", "B.Cu"],
@@ -56,8 +56,8 @@ fn pad_on_an_excluded_layer_stays_open() {
 /// @relation(RK-016, scope=function)
 #[test]
 fn via_in_the_pad_is_a_setting() {
-    // RK-016: Mit der Erlaubnis sitzt das Via im Pad, und die Leiterbahn
-    // läuft auf der anderen Lage.
+    // RK-016: with the permission the via sits in the pad, and the track runs
+    // on the other layer.
     let b = board(
         &["F.Cu", "B.Cu"],
         vec![pad("R1.1", "A", 0, 0, "F.Cu"), tht("J1.1", "A", 10 * MM, 0)],
@@ -81,7 +81,7 @@ fn avoided_layer_is_used_only_when_nothing_else_works() {
     let (result, _) = route_with(&two_layers(), &["A"], options.clone(), None);
     assert_eq!(layers_of(&result), ["F.Cu"]);
 
-    // Eine fremde Leiterbahn quer über die Platine versperrt die obere Lage.
+    // A foreign track across the board blocks the top layer.
     let mut b = two_layers();
     b["outline"] = json!([{"points": [
         [-5 * MM, -5 * MM], [25 * MM, -5 * MM], [25 * MM, 5 * MM], [-5 * MM, 5 * MM],
@@ -114,7 +114,7 @@ fn preferred_layer_takes_the_tracks() {
 /// @relation(RTE-023, scope=function)
 #[test]
 fn track_follows_the_direction_of_its_layer() {
-    // RTE-023: Die Verbindung läuft waagrecht, also auf der Lage dafür.
+    // RTE-023: the connection runs horizontally, so on the layer for that.
     for (horizontal, vertical) in [("F.Cu", "B.Cu"), ("B.Cu", "F.Cu")] {
         let options = json!({"layers": [
             {"name": horizontal, "direction": "horizontal"},
@@ -156,8 +156,8 @@ fn vias_can_be_forbidden() {
 /// @relation(RK-022, scope=function)
 #[test]
 fn via_cost_decides_between_via_and_detour() {
-    // RK-022: Um die fremde Leiterbahn herum sind es gut 26 mm, unten durch
-    // 10 mm und zwei Vias.
+    // RK-022: around the foreign track it is a good 26 mm, underneath 10 mm
+    // and two vias.
     let b = board(
         &["F.Cu", "B.Cu"],
         vec![
@@ -179,7 +179,7 @@ fn via_cost_decides_between_via_and_detour() {
     assert_eq!(dear["nets"][0]["complete"], true);
     assert_eq!(dear["vias"].as_array().unwrap().len(), 0);
     assert_clear(&b, &dear);
-    // Auch der größte Wert der Schnittstelle bringt die Rechnung nicht durcheinander.
+    // The largest value of the interface does not upset the computation either.
     let (most, _) = route_with(&b, &["A"], json!({"vias": {"cost": u64::MAX}}), None);
     assert_eq!(most["nets"][0]["complete"], true);
     assert_eq!(most["vias"].as_array().unwrap().len(), 0);
@@ -205,7 +205,7 @@ fn excluded_class_is_left_alone() {
     assert_eq!(result["nets"][1]["complete"], false);
     assert_eq!(result["nets"][1]["excluded"], true);
     assert_eq!(result["nets"][1]["tracks"], 0);
-    // Was der Lauf routen sollte, ist verbunden.
+    // What the run was to route is connected.
     assert_eq!(result["end"], "complete");
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["total"], 1);
@@ -222,7 +222,8 @@ fn class_with_priority_comes_first() {
     assert_eq!(order, ["A", "B", "C"]);
 }
 
-/// Namen der Kupferlagen einer Platine mit `count` Lagen, wie KiCad sie nennt.
+/// Names of the copper layers of a board with `count` layers as KiCad names
+/// them.
 fn copper_layers(count: usize) -> Vec<String> {
     let inner = (1..count - 1).map(|i| format!("In{i}.Cu"));
     std::iter::once("F.Cu".to_string())
@@ -234,8 +235,8 @@ fn copper_layers(count: usize) -> Vec<String> {
 /// @relation(RK-092, scope=function)
 #[test]
 fn board_with_32_copper_layers_is_routed() {
-    // RK-092: KiCad kennt höchstens 32 Kupferlagen. Ein Pad liegt oben, eins
-    // unten, eins auf der letzten Innenlage hinter einer Leiterbahn von B.
+    // RK-092: KiCad knows at most 32 copper layers. One pad lies on top, one
+    // at the bottom, one on the last inner layer behind a track of B.
     let names = copper_layers(32);
     let layers: Vec<&str> = names.iter().map(String::as_str).collect();
     let b = board(
@@ -257,17 +258,17 @@ fn board_with_32_copper_layers_is_routed() {
     assert_eq!(result["nets"][0]["complete"], true, "{result}");
     assert_eq!(connected_after(&b, &result, "A"), (3, 3));
     assert_clear(&b, &result);
-    // Ein Via reicht von der ersten bis zur letzten Lage.
+    // A via reaches from the first to the last layer.
     for via in result["vias"].as_array().unwrap() {
         assert_eq!(via["layers"], json!(["F.Cu", "B.Cu"]));
     }
     assert!(!result["vias"].as_array().unwrap().is_empty());
 
-    // Die Einstellungen je Lage gelten auch für die letzte.
+    // The settings per layer apply to the last one too.
     let options = json!({"layers": [{"name": "B.Cu", "usage": "exclude"},
                                      {"name": "In30.Cu", "direction": "vertical"}]});
     let (result, _) = route_with(&b, &["A"], options, None);
-    // Das Pad auf der gesperrten Lage bleibt offen, die anderen sind verbunden.
+    // The pad on the blocked layer stays open, the others are connected.
     assert_eq!(result["nets"][0]["complete"], false);
     assert_eq!(connected_after(&b, &result, "A"), (2, 3));
     assert!(!result["tracks"].as_array().unwrap().is_empty());

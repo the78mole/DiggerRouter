@@ -1,4 +1,5 @@
-"""Kennzahlen und Schwellen der Gütemessung auf den Referenzplatinen.
+"""Key figures and thresholds of the quality measurement on the reference
+boards.
 
 @relation(UR-009, UR-015, UR-016, scope=file)
 """
@@ -72,15 +73,15 @@ def test_new_message_counts_even_if_an_old_one_of_its_kind_is_gone():
 
 def test_script_only_touches_the_board_it_measures(tmp_path):
     pcb = tmp_path / "kopie" / "a.kicad_pcb"
-    assert "gibt es nicht" in mq.wrong_board("a.kicad_pcb", pcb)
+    assert "does not exist" in mq.wrong_board("a.kicad_pcb", pcb)
     pcb.parent.mkdir()
     pcb.write_text("")
     assert mq.wrong_board("a.kicad_pcb", pcb) == ""
-    assert "Nichts geändert" in mq.wrong_board("b.kicad_pcb", pcb)
+    assert "Nothing changed" in mq.wrong_board("b.kicad_pcb", pcb)
     demo = tmp_path / "demos" / "a.kicad_pcb"
     demo.parent.mkdir()
     demo.write_text("")
-    assert "Kopie" in mq.wrong_board("a.kicad_pcb", demo)
+    assert "copy" in mq.wrong_board("a.kicad_pcb", demo)
 
 
 def test_thresholds_of_the_reference_boards():

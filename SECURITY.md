@@ -1,33 +1,34 @@
-# Sicherheit
+# Security
 
-## Unterstützte Versionen
+**English** | [Deutsch](SECURITY_de.md)
 
-Sicherheitskorrekturen gibt es für die jeweils neueste Version. Der
-Plugin-Manager von KiCad bietet sie von selbst an.
+## Supported versions
 
-## Eine Sicherheitslücke melden
+Security fixes are provided for the latest version. The plugin manager of
+KiCad offers it by itself.
 
-Bitte melde Sicherheitslücken nicht als öffentliches Issue. Nutze die private
-Meldung von GitHub: im Repository unter **Security** den Knopf
+## Reporting a vulnerability
+
+Please do not report security vulnerabilities as a public issue. Use the
+private reporting of GitHub: in the repository under **Security**, the button
 [**Report a vulnerability**](https://github.com/the78mole/DiggerRouter/security/advisories/new).
 
-Hilfreich sind die Version von DiggerRouter und KiCad, das Betriebssystem und
-eine Beschreibung, wie sich das Problem auslösen lässt, am besten mit einer
-Beispielplatine.
+Helpful are the version of DiggerRouter and KiCad, the operating system and a
+description of how the problem can be triggered, ideally with an example
+board.
 
-DiggerRouter ist ein Freizeitprojekt. Eine Antwort kommt so schnell wie
-möglich, eine feste Frist gibt es nicht.
+DiggerRouter is a spare-time project. You will get an answer as quickly as
+possible, there is no fixed deadline.
 
-## Was dazugehört
+## What is in scope
 
-DiggerRouter läuft lokal neben KiCad und öffnet keine Netzwerkverbindungen.
-Relevant sind vor allem:
+DiggerRouter runs locally next to KiCad and opens no network connections.
+Relevant above all are:
 
-- eine präparierte Platine oder Anfrage, die den Routing-Kern `digger-core`
-  oder das Plugin zu mehr bringt als zu einem Absturz, etwa zum Ausführen von
-  fremdem Code oder zum Schreiben außerhalb der Platine,
-- Probleme im Paket für den Plugin-Manager oder in dessen Veröffentlichung
-  (PCM-Repository, Releases, Workflow).
+- a crafted board or request that makes the routing core `digger-core` or
+  the plugin do more than crash, for example execute foreign code or write
+  outside the board,
+- problems in the package for the plugin manager or in its publication (PCM
+  repository, releases, workflow).
 
-Fehler in KiCad selbst oder in `kicad-python` gehören zu den jeweiligen
-Projekten.
+Bugs in KiCad itself or in `kicad-python` belong to the respective projects.

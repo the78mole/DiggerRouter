@@ -1,39 +1,38 @@
-//! Wegsuche für neue Leiterbahnen und Vias, Stufe "kein Eingriff" (RTE-001).
+//! Path search for new tracks and vias, level "no intervention" (RTE-001).
 //!
-//! Der Kern ergänzt die fehlenden Verbindungen eines Netzes und lässt alles
-//! Vorhandene stehen. Er arbeitet ohne Raster (RK-001):
+//! The core adds the missing connections of a net and leaves everything
+//! existing in place. It works without a grid (RK-001):
 //!
-//! - Jedes fremde Kupfer, jede Bohrung und der Platinenrand wird durch ein
-//!   umschließendes Achteck beschrieben, dessen Seiten waagerecht, senkrecht
-//!   oder unter 45° liegen. Um den nötigen Abstand vergrößert ergibt das die
-//!   Fläche, in der die Mittellinie einer neuen Leiterbahn nicht liegen darf.
-//!   Das Achteck umschließt den Kreis mit diesem Abstand, die Rechnung liegt
-//!   deshalb immer auf der sicheren Seite (RK-005).
-//! - Die Seiten dieser Achtecke und die Geraden durch die Anschlusspunkte
-//!   bilden die Linien, auf denen eine Leiterbahn laufen kann. Ihre
-//!   Schnittpunkte sind die Knoten der Suche. Eine Leiterbahn kann so genau
-//!   im kleinsten Abstand an einem Hindernis entlanglaufen.
-//! - A* sucht darauf den Weg mit den geringsten Kosten aus Länge, Knicken
-//!   und Vias (RK-003).
+//! - Every foreign copper, every drill hole and the board edge is described
+//!   by a bounding octagon whose sides lie horizontally, vertically or at
+//!   45°. Enlarged by the required clearance this yields the area in which
+//!   the centre line of a new track must not lie. The octagon encloses the
+//!   circle with this clearance, the computation is therefore always on the
+//!   safe side (RK-005).
+//! - The sides of these octagons and the straight lines through the anchor
+//!   points form the lines on which a track can run. Their intersections are
+//!   the nodes of the search. A track can thus run along an obstacle exactly
+//!   at the smallest clearance.
+//! - On it A* searches the path with the lowest cost from length, bends and
+//!   vias (RK-003).
 //!
-//! Alle Rechnungen sind ganzzahlig in Nanometern.
+//! All computations are integer in nanometres.
 //!
-//! Ein Lauf besteht aus Stufen (`Stage`) in den Abschnitten Vorbereitung,
-//! Wegsuche, Nachbearbeitung und Prüfung (ARCH-012). Die Kosten der Suche
-//! setzen sich aus Anteilen zusammen (`CostTerm`).
+//! A run consists of stages (`Stage`) in the sections preparation, path
+//! search, post-processing and check (ARCH-012). The costs of the search are
+//! made up of terms (`CostTerm`).
 //!
-//! Aufbau des Moduls:
+//! Structure of the module:
 //!
-//! - `options`: Einstellungen und Ergebnis eines Laufs.
-//! - `oct`, `world`, `setup`: Achtecke, Hindernisse und das Einlesen der
-//!   Platine.
-//! - `cost`, `search`: Kosten und A*-Suche.
-//! - `anchors`, `job`, `sweep`: Gruppen und Anschlusspunkte eines Netzes,
-//!   das Netz in Arbeit, Aufräumen.
-//! - `router`: der Stand eines Laufs und seine Schritte (verbinden,
-//!   Kupferflächen, Stummel, schieben, auflösen, nachoptimieren).
-//! - `run`, `stages`: ein Lauf mit seinen Ausweichstrategien und die Stufen,
-//!   aus denen er besteht.
+//! - `options`: settings and result of a run.
+//! - `oct`, `world`, `setup`: octagons, obstacles and reading in the board.
+//! - `cost`, `search`: costs and A* search.
+//! - `anchors`, `job`, `sweep`: groups and anchor points of a net, the net in
+//!   progress, tidying up.
+//! - `router`: the state of a run and its steps (connect, copper zones,
+//!   stubs, shove, rip up, post-optimise).
+//! - `run`, `stages`: a run with its fallback strategies and the stages it
+//!   consists of.
 //!
 //! @relation(RTE-001, RK-001, RK-005, RK-003, ARCH-012, scope=file)
 
@@ -69,40 +68,39 @@ use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
-/// Zuschlag auf jeden Abstand, damit Rundungen in KiCad nichts verletzen.
+/// Allowance on every clearance so that rounding in KiCad violates nothing.
 const MARGIN: i64 = 1_000;
 
-/// Größte Abweichung zwischen einem Bogen und seinen Sehnen.
+/// Largest deviation between an arc and its chords.
 const ARC_ERROR_NM: f64 = 1_000.0;
 
-/// Kosten in Nanometern Leiterbahnlänge.
+/// Cost in nanometres of track length.
 const BEND_45: u64 = 150_000;
 const BEND_90: u64 = 600_000;
 const VIA_COST: u64 = 5_000_000;
 
-/// So oft versucht der Kern dieselbe Verbindung höchstens (RK-073). Jeder
-/// weitere Versuch sucht gründlicher: mit doppeltem Budget und mit Linien,
-/// die doppelt so weit um ihr Hindernis herum gelten.
+/// At most this often the core tries the same connection (RK-073). Every
+/// further attempt searches more thoroughly: with twice the budget and with
+/// lines that apply twice as far around their obstacle.
 ///
 /// @relation(RK-073, scope=function)
 const MAX_TRIES: u32 = 3;
 
-/// Gewicht der Länge einer Verbindung in der Reihenfolge, zu dem die Zahl
-/// der freien Austritte kommt (RK-051): Ein Netz mit einem Austritt kommt
-/// vor einem freien Netz, das weniger als halb so lang ist. Gemessen auf
-/// einer dichten Platine: Zählen die Austritte allein vor der Länge,
-/// bleibt deutlich mehr offen.
+/// Weight of the length of a connection in the order, to which the number of
+/// free exits is added (RK-051): a net with one exit comes before a free net
+/// that is less than half as long. Measured on a dense board: if the exits
+/// alone count before the length, clearly more stays open.
 ///
 /// @relation(RK-051, scope=function)
 const EXIT_BASE: u64 = 4;
 
 const NO_NET: u32 = u32::MAX;
 
-/// So viele Kupferlagen kennt der Kern höchstens (RK-092).
+/// At most this many copper layers the core knows (RK-092).
 const MAX_LAYERS: usize = 32;
 const NO_DIR: u8 = 8;
 
-/// Die acht Richtungen, im Kreis geordnet.
+/// The eight directions, ordered in a circle.
 const DIRS: [(i64, i64); 8] = [
     (1, 0),
     (1, 1),
@@ -114,14 +112,14 @@ const DIRS: [(i64, i64); 8] = [
     (1, -1),
 ];
 
-/// Bitmaske der Lagen von `a` bis `b`, beide eingeschlossen.
+/// Bit mask of the layers from `a` to `b`, both included.
 fn range_mask(a: usize, b: usize) -> u32 {
     let (lo, hi) = (a.min(b), a.max(b));
     (lo..=hi).fold(0, |mask, l| mask | 1 << l)
 }
 
-/// Routet die genannten Netze mit den Vorgaben für die Einstellungen und
-/// ohne Abbruch. Siehe `route_nets_with`.
+/// Routes the named nets with the defaults for the settings and without
+/// cancellation. See `route_nets_with`.
 pub fn route_nets(board: &Board, names: &[String]) -> Result<RouteResult, ModelError> {
     let cancel = AtomicBool::new(false);
     route_nets_with(
@@ -135,31 +133,26 @@ pub fn route_nets(board: &Board, names: &[String]) -> Result<RouteResult, ModelE
     )
 }
 
-/// Routet die genannten Netze. Vorhandenes Kupfer bleibt unverändert
-/// (RTE-001) und wird mitbenutzt (RTE-002).
+/// Routes the named nets. Existing copper stays unchanged (RTE-001) and is used as well (RTE-002).
 ///
-/// Der Kern legt die Reihenfolge selbst fest (RK-051): zuerst die Netze mit
-/// kurzen Verbindungen und wenigen freien Austritten an ihren Anschlüssen
-/// (Länge mal `EXIT_BASE` plus Austritte). Sie haben die wenigsten
-/// Ausweichmöglichkeiten, und sie versperren den anderen am wenigsten.
-/// Zuletzt entscheidet der Name, damit die Reihenfolge der Eingabe das
-/// Ergebnis nicht ändert (RK-075).
+/// The core determines the order itself (RK-051): first the nets with short connections and few
+/// free exits at their connections (length times `EXIT_BASE` plus exits). They have the fewest
+/// alternatives, and they block the others the least. Last the name decides, so that the order of
+/// the input does not change the result (RK-075).
 ///
-/// Was in einem Durchgang offen bleibt, versucht der nächste gründlicher
-/// (RK-050). Der Lauf endet nach RK-070.
+/// What stays open in one pass, the next one tries more thoroughly (RK-050). The run ends according
+/// to RK-070.
 ///
-/// Die Stufe "auflösen" kann einen Lauf auch verschlechtern: Was sie
-/// auflöst, bekommt sie nicht immer wieder verbunden. Der Kern routet
-/// deshalb zuerst mit "schieben" und löst nur auf, wenn dabei etwas offen
-/// bleibt (RK-071).
+/// The level "rip up" can also make a run worse: it does not always get connected again what it
+/// rips up. The core therefore routes with "shove" first and rips up only if something stays open
+/// with it (RK-071).
 ///
-/// Bleibt danach etwas offen, wiederholt der Kern das Routing mit
-/// geänderten Einstellungen (RK-059), siehe `Fallback`. Von allen Läufen
-/// gilt der beste: der insgesamt weniger offen lässt, oder bei den
-/// gewählten Netzen weniger und insgesamt nicht mehr.
+/// If something stays open after that, the core repeats the routing with changed settings (RK-059),
+/// see `Fallback`. Of all runs the best one counts: the one that leaves less open in total, or less
+/// among the chosen nets and not more in total.
 ///
-/// Abstandsverletzungen, die die Platine schon enthält, meldet das
-/// Ergebnis getrennt (RK-074).
+/// Clearance violations that the board already contains are reported separately by the result
+/// (RK-074).
 ///
 /// @relation(RTE-001, RTE-002, RK-051, RK-075, RK-050, RK-070, RK-071, RK-059, RK-074, scope=function)
 pub fn route_nets_with(
@@ -169,10 +162,10 @@ pub fn route_nets_with(
     control: Control,
 ) -> Result<RouteResult, ModelError> {
     let start = Instant::now();
-    // Das Zeitlimit gilt für alle Läufe zusammen.
+    // The time limit applies to all runs together.
     let rest = |ms: Option<u64>| ms.map(|ms| ms.saturating_sub(start.elapsed().as_millis() as u64));
-    // Offene Verbindungen: bei den gewählten Netzen und insgesamt. Die
-    // gewählten stehen in der Meldung vorn.
+    // Open connections: among the chosen nets and in total. The chosen ones
+    // come first in the message.
     let open = |result: &RouteResult| -> (usize, usize) {
         let count = |nets: &[NetReport]| -> usize {
             nets.iter()
@@ -190,15 +183,15 @@ pub fn route_nets_with(
     let over = |result: &RouteResult| matches!(result.end, End::Cancelled | End::TimeLimit);
     let Control { cancel, progress } = control;
     let mut attempt = 0;
-    // Netze, die in einem der Läufe offen geblieben sind. Sie sammeln sich
-    // über die Läufe: Sonst fiele eine Wiederholung auf die Reihenfolge
-    // zurück, die schon gescheitert ist.
+    // Nets that stayed open in one of the runs. They accumulate across the
+    // runs: otherwise a repetition would fall back to the order that has
+    // already failed.
     let mut failed: BTreeSet<String> = BTreeSet::new();
-    // Netze, für die ein Lauf Kupfer verlegt hat.
+    // Nets for which a run has relaid copper.
     let mut routed: BTreeSet<String> = BTreeSet::new();
     let mut best: Option<RouteResult> = None;
-    // Die Läufe der Reihe nach: die eingestellte Stufe (bei "auflösen"
-    // zuerst "schieben"), dann die Ausweichstrategien.
+    // The runs in turn: the level set (with "rip up" first "shove"), then the
+    // fallback strategies.
     let gentle = (options.level == Level::Dissolve).then_some(Level::Shove);
     let regular = gentle
         .into_iter()
@@ -217,10 +210,9 @@ pub fn route_nets_with(
         let first = match fallback {
             None => BTreeSet::new(),
             Some(fallback) => {
-                // Eine Strategie, die an diesem Lauf nichts ändert, brächte
-                // dasselbe Ergebnis noch einmal.
-                // Die Reihenfolge ändert sich nur, wenn der Kern auch
-                // Netze routet, die nicht offen geblieben sind.
+                // A strategy that changes nothing about this run would yield
+                // the same result once more. The order changes only if the
+                // core also routes nets that did not stay open.
                 let reorders = routed.iter().any(|name| !failed.contains(name));
                 if !fallback.apply(&mut run, reorders) {
                     continue;
@@ -259,11 +251,11 @@ pub fn route_nets_with(
             Some(old) if !better(&result, &old) => old,
             _ => result,
         });
-        let best = best.as_mut().expect("eben gesetzt");
+        let best = best.as_mut().expect("just set");
         best.attempts = attempt;
         if let Some(end) = stopped {
-            // Der Abbruch gilt für den ganzen Lauf, auch wenn ein früheres
-            // Ergebnis bleibt. Dessen Netze sind alle zu Ende geroutet.
+            // The cancellation applies to the whole run, even if an earlier
+            // result stays. Its nets are all routed to the end.
             if best.end != End::Complete && best.end != end {
                 best.end = end;
                 best.active = None;
@@ -274,8 +266,8 @@ pub fn route_nets_with(
             break;
         }
     }
-    let mut best = best.expect("mindestens ein Lauf");
-    // Was schon vor dem Routen gegen die Abstände verstieß (RK-074).
+    let mut best = best.expect("at least one run");
+    // What violated the clearances already before routing (RK-074).
     let nets = net_params(board);
     let copper = connectivity::collect(board)?;
     best.existing_violations = crate::violations::existing(board, &copper, |net| {
@@ -286,10 +278,10 @@ pub fn route_nets_with(
     Ok(best)
 }
 
-/// Die Höhe der Vias eines Netzes für die Leitungslänge (RTE-031), wie
-/// KiCad sie zählt: je Via der Abstand zwischen der obersten und der
-/// untersten Lage, auf der eine Leiterbahn des Netzes am Via endet, das
-/// Kupfer beider Lagen eingeschlossen. Ohne Angaben zum Lagenaufbau 0.
+/// The height of the vias of a net for the track length (RTE-031) as KiCad
+/// counts it: per via the distance between the topmost and the bottommost
+/// layer on which a track of the net ends at the via, the copper of both
+/// layers included. Without values for the stackup 0.
 ///
 /// @relation(RTE-031, scope=function)
 pub fn via_heights(board: &Board, net: &str) -> i64 {

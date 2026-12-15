@@ -1,26 +1,24 @@
 #!/usr/bin/env python3
-"""Misst die Güte des Routings auf einer Referenzplatine.
+"""Measures the quality of the routing on a reference board.
 
-Das Skript prüft die Schwellen der Nutzeranforderungen zur Güte des Routings:
-regelkonformes, vollständiges und sauberes Ergebnis.
+The script checks the thresholds of the user requirements for the quality of the routing:
+rule-compliant, complete and clean result.
 
 @relation(UR-009, UR-015, UR-016, scope=file)
 
-Es braucht eine laufende KiCad-Instanz (ab 10.0.1) mit eingeschalteter API und
-offener Platine sowie ``kicad-cli``. Es löscht alle Leiterbahnen und Vias der
-offenen Platine, routet alle Netze wie der Knopf des Plugins, speichert und
-lässt den DRC von KiCad vor und nach dem Lauf rechnen. Nur mit einer Kopie der
-Platine verwenden.
+It needs a running KiCad instance (10.0.1 or later) with the API switched on and an open board as
+well as ``kicad-cli``. It deletes all tracks and vias of the open board, routes all nets like the
+button of the plugin, saves and lets the DRC of KiCad run before and after the run. Use only with a
+copy of the board.
 
     python tools/measure_quality.py --pcb kopie/pic_programmer.kicad_pcb --board einfach
     python tools/measure_quality.py --pcb kopie/kit-dev-coldfire-xilinx_5213.kicad_pcb --board dicht
 
-Referenzplatinen sind die Demos ``pic_programmer`` (einfach) und
-``kit-dev-coldfire-xilinx_5213`` (dicht) von KiCad. Der Lauf auf der dichten
-Platine dauert etwa eine halbe Stunde. Das Skript endet mit 1, wenn eine
-Schwelle verletzt ist.
+Reference boards are the demos ``pic_programmer`` (simple, ``einfach``) and
+``kit-dev-coldfire-xilinx_5213`` (dense, ``dicht``) of KiCad. The run on the dense board takes about
+half an hour. The script ends with 1 if a threshold is violated.
 
-Für die laufende Plattform muss ein Kern vorhanden sein, zum Beispiel über
+A core has to be available for the running platform, for example through
 ``DIGGERROUTER_CORE=target/release/digger-core``.
 """
 
@@ -38,7 +36,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "plugin"))
 
-# Arten von DRC-Meldungen, die das verlegte Kupfer regelwidrig machen.
+# Kinds of DRC messages that make the laid copper violate the rules.
 RULE_ERRORS = frozenset(
     {
         "clearance",
@@ -53,10 +51,10 @@ RULE_ERRORS = frozenset(
         "copper_edge_clearance",
     }
 )
-# Kupfer, das ohne Anschluss endet.
+# Copper that ends without a connection.
 LOOSE_ENDS = frozenset({"track_dangling", "via_dangling"})
 
-# Anteil der Netze, die vollständig verbunden sein müssen.
+# Share of the nets that have to be connected completely.
 COMPLETE_SHARE = {"einfach": 1.0, "dicht": 0.8}
 MEDIAN_RATIO = 1.1
 NINETY_RATIO = 1.35
@@ -64,10 +62,10 @@ VIAS_PER_CONNECTION = 0.5
 
 
 def figures(status: list[dict]) -> dict:
-    """Kennzahlen aus dem Stand der Netze nach dem Lauf.
+    """Key figures from the state of the nets after the run.
 
-    Gezählt werden Netze mit mindestens zwei Endpunkten. Das Verhältnis von
-    gerouteter zu minimaler Länge gilt für die vollständig verbundenen.
+    Nets with at least two endpoints are counted. The ratio of routed to
+    minimal length applies to the completely connected ones.
     """
     nets = [net for net in status if net["endpoints"] >= 2]
     done = [net for net in nets if net["state"] == "routed"]
@@ -89,7 +87,8 @@ def figures(status: list[dict]) -> dict:
 
 
 def _message(item: dict) -> tuple:
-    """Eine Meldung des DRC, so dass sich dieselbe vor und nach dem Lauf gleicht."""
+    """A message of the DRC, such that the same one before and after the run
+    compares equal."""
     places = sorted(
         (part.get("description", ""), part.get("pos", {}).get("x"), part.get("pos", {}).get("y"))
         for part in item.get("items", [])
@@ -98,10 +97,10 @@ def _message(item: dict) -> tuple:
 
 
 def new_messages(before: dict, after: dict, kinds: frozenset[str]) -> dict[str, int]:
-    """Meldungen der Arten ``kinds``, die der DRC erst nach dem Lauf zeigt.
+    """Messages of the kinds ``kinds`` that the DRC shows only after the run.
 
-    Verglichen wird jede Meldung einzeln: Verschwindet eine alte und kommt
-    eine neue derselben Art dazu, zählt die neue.
+    Every message is compared on its own: if an old one disappears and a new
+    one of the same kind is added, the new one counts.
     """
     def messages(report: dict) -> collections.Counter:
         return collections.Counter(
@@ -116,50 +115,50 @@ def new_messages(before: dict, after: dict, kinds: frozenset[str]) -> dict[str, 
 
 
 def evaluate(values: dict, rule_errors: dict, loose_ends: dict, board: str) -> list[tuple]:
-    """Je Schwelle: Name, Messwert als Text, eingehalten."""
+    """Per threshold: name, measured value as text, met."""
     share = values["complete"] / values["nets"] if values["nets"] else 1.0
     return [
-        ("UR-009 neue Regelverletzungen", str(sum(rule_errors.values())), not rule_errors),
+        ("UR-009 new rule violations", str(sum(rule_errors.values())), not rule_errors),
         (
-            f"UR-015 Netze vollständig (mindestens {COMPLETE_SHARE[board]:.0%})",
-            f"{values['complete']} von {values['nets']} ({share:.0%})",
+            f"UR-015 nets complete (at least {COMPLETE_SHARE[board]:.0%})",
+            f"{values['complete']} of {values['nets']} ({share:.0%})",
             share >= COMPLETE_SHARE[board],
         ),
         (
-            f"UR-016 Länge zu minimaler Länge, Median (höchstens {MEDIAN_RATIO})",
+            f"UR-016 length to minimal length, median (at most {MEDIAN_RATIO})",
             f"{values['median_ratio']:.2f}",
             values["median_ratio"] <= MEDIAN_RATIO,
         ),
         (
-            f"UR-016 Netze bis zum {NINETY_RATIO}-fachen der minimalen Länge (mindestens 90 %)",
+            f"UR-016 nets up to {NINETY_RATIO} times the minimal length (at least 90 %)",
             f"{values['share_within_ninety']:.0%}",
             values["share_within_ninety"] >= 0.9,
         ),
         (
-            f"UR-016 Vias je Verbindung (höchstens {VIAS_PER_CONNECTION})",
+            f"UR-016 vias per connection (at most {VIAS_PER_CONNECTION})",
             f"{values['vias_per_connection']:.2f}",
             values["vias_per_connection"] <= VIAS_PER_CONNECTION,
         ),
-        ("UR-016 Kupfer mit offenem Ende", str(sum(loose_ends.values())), not loose_ends),
+        ("UR-016 copper with an open end", str(sum(loose_ends.values())), not loose_ends),
     ]
 
 
 def wrong_board(open_name: str, pcb: Path) -> str:
-    """Grund, die offene Platine nicht anzufassen, sonst ein leerer Text.
+    """Reason not to touch the open board, otherwise an empty text.
 
-    Das Skript löscht und speichert die in KiCad offene Platine und misst an
-    der Datei ``pcb``. Beides muss dieselbe Platine sein, und es muss eine
-    Kopie sein: Die Datei darf nicht unter den Demos von KiCad liegen.
+    The script deletes and saves the board open in KiCad and measures on the
+    file ``pcb``. Both have to be the same board, and it has to be a copy: the
+    file must not lie among the demos of KiCad.
     """
     if not pcb.is_file():
-        return f"Die Datei {pcb} gibt es nicht."
+        return f"The file {pcb} does not exist."
     if Path(open_name).name != pcb.name:
         return (
-            f"In KiCad ist {Path(open_name).name} offen, gemessen werden soll {pcb.name}. "
-            "Nichts geändert."
+            f"{Path(open_name).name} is open in KiCad, but {pcb.name} is to be measured. "
+            "Nothing changed."
         )
     if "demos" in pcb.resolve().parts:
-        return f"{pcb} liegt in einem Ordner mit Demos. Bitte mit einer Kopie arbeiten."
+        return f"{pcb} lies in a folder with demos. Please work with a copy."
     return ""
 
 
@@ -179,7 +178,7 @@ def drc(pcb: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--pcb", type=Path, required=True, help="Datei der offenen Platine")
+    parser.add_argument("--pcb", type=Path, required=True, help="file of the open board")
     parser.add_argument("--board", choices=sorted(COMPLETE_SHARE), required=True)
     args = parser.parse_args()
 
@@ -216,10 +215,10 @@ def main() -> int:
         new_messages(before, after, LOOSE_ENDS),
         args.board,
     )
-    print(f"Lauf: {seconds:.0f} s, Ende {result.end}, {result.tracks} Leiterbahnen, {result.vias} Vias")
-    print(f"Offene Verbindungen laut KiCad: {len(after.get('unconnected_items', []))}")
+    print(f"Run: {seconds:.0f} s, end {result.end}, {result.tracks} tracks, {result.vias} vias")
+    print(f"Open connections according to KiCad: {len(after.get('unconnected_items', []))}")
     for name, value, kept in rows:
-        print(f"{'ok  ' if kept else 'NEIN'} {name}: {value}")
+        print(f"{'ok  ' if kept else 'FAIL'} {name}: {value}")
     return 0 if all(kept for _, _, kept in rows) else 1
 
 

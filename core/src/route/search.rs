@@ -1,4 +1,4 @@
-//! A*-Suche nach einem Weg zwischen Anschlusspunkten.
+//! A* search for a path between anchor points.
 //!
 //! @relation(RK-001, RK-003, scope=file)
 
@@ -11,25 +11,25 @@ use crate::geom::{BBox, Polygon, Pt};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-/// Nach so vielen Knoten prüft die Suche, ob sie enden soll.
+/// After this many nodes the search checks whether it shall end.
 const STOP_CHECK: usize = 4096;
 
-/// Wie `NO_DIR`, aber der Punkt ist über ein Via erreicht: Von hier geht
-/// kein zweites Via an derselben Stelle weiter.
+/// Like `NO_DIR`, but the point is reached through a via: from here no second
+/// via continues at the same place.
 const VIA_DIR: u8 = 9;
 
-/// Ein Punkt, an dem eine Verbindung beginnen oder enden kann, mit den Lagen
-/// als Bitmaske.
+/// A point at which a connection can begin or end, with the layers as a bit
+/// mask.
 #[derive(Clone, Copy)]
 pub(super) struct Anchor {
     pub(super) at: Pt,
     pub(super) layers: u32,
-    /// Richtungen als Bitmaske über `DIRS`, in denen eine Leiterbahn den
-    /// Punkt verlassen darf. Ankommen darf sie aus der Gegenrichtung.
+    /// Directions as a bit mask over `DIRS` in which a track may leave the
+    /// point. It may arrive from the opposite direction.
     pub(super) dirs: u8,
 }
 
-/// Jede Richtung ist erlaubt.
+/// Every direction is allowed.
 pub(super) const ANY: u8 = 0xFF;
 
 type Key = (i64, i64, u16);
@@ -38,7 +38,7 @@ fn key(p: Pt, layer: usize, dir: u8) -> Key {
     (p.x, p.y, (layer as u16) << 4 | dir as u16)
 }
 
-/// Das Via, das die Suche für einen Lagenwechsel wählt.
+/// The via that the search chooses for a layer change.
 #[derive(Clone, Copy)]
 struct ViaStep {
     cost: u64,
@@ -51,17 +51,17 @@ struct Node {
     cost: u64,
     parent: Key,
     closed: bool,
-    /// Das letzte Via auf dem Weg hierher: Ort und Bohrung.
+    /// The last via on the way here: place and drill hole.
     via: Option<(i64, i64, i64)>,
 }
 
-/// Eine Linie, auf der eine Leiterbahn laufen kann.
+/// A line on which a track can run.
 #[derive(Clone, Copy)]
 struct Line {
-    /// Wert der Koordinate, die auf der Linie gleich bleibt.
+    /// Value of the coordinate that stays the same on the line.
     at: i64,
-    /// Nur hier ist eine Kreuzung mit der Linie ein Knoten der Suche. Weit
-    /// weg von ihrem Hindernis hilft eine Linie nicht und kostet nur Zeit.
+    /// Only here a crossing with the line is a node of the search. Far away
+    /// from its obstacle a line does not help and only costs time.
     active: BBox,
 }
 
@@ -70,19 +70,19 @@ const EVERYWHERE: BBox = BBox {
     max: Pt::new(i64::MAX, i64::MAX),
 };
 
-/// Ergebnis einer Suche.
+/// Result of a search.
 pub(super) enum Outcome {
     Found(Vec<(Pt, usize)>),
-    /// Es gibt keinen Weg.
+    /// There is no path.
     Blocked,
-    /// Die Suche hat ihr Budget an Knoten verbraucht.
+    /// The search has used up its budget of nodes.
     Limit,
-    /// Der Lauf soll enden.
+    /// The run shall end.
     Stopped,
 }
 
-/// Insel einer Kupferfläche des eigenen Netzes. Eine Leiterbahn oder ein
-/// Via, das in ihr endet, ist angeschlossen (RK-032).
+/// Island of a copper zone of the own net. A track or a via that ends in it
+/// is connected (RK-032).
 ///
 /// @relation(RK-032, scope=function)
 #[derive(Clone)]
@@ -92,7 +92,7 @@ pub(super) struct Area {
 }
 
 impl Area {
-    /// Liegt das Ende einer Leiterbahn mit Radius `r` ganz im Kupfer?
+    /// Does the end of a track with radius `r` lie completely in the copper?
     pub(super) fn holds(&self, p: Pt, r: i64) -> bool {
         self.polygon.bbox().contains(p)
             && self.polygon.contains(p)
@@ -104,36 +104,36 @@ pub(super) struct Search<'a> {
     world: &'a World,
     tune: &'a Tune,
     params: Params,
-    /// Flächen, in denen die Suche enden darf.
+    /// Zones in which the search may end.
     areas: Vec<&'a Area>,
-    /// Fremde Flächen, in denen die Leiterbahn mehr kostet (RK-033).
+    /// Foreign zones in which the track costs more (RK-033).
     ///
     /// @relation(RK-033, scope=function)
     costly: Vec<&'a Costly>,
-    /// Linien je Richtung: x, y, x + y, x - y. Nach `at` sortiert.
+    /// Lines per direction: x, y, x + y, x - y. Sorted by `at`.
     lines: [Vec<Line>; 4],
     window: BBox,
     goals: FxMap<(i64, i64), Vec<(u32, u8)>>,
-    /// Die Startpunkte mit ihren Lagen und Richtungen.
+    /// The start points with their layers and directions.
     starts: FxMap<(i64, i64), Vec<(u32, u8)>>,
     goal_list: Vec<Anchor>,
     via_checked: FxMap<(i64, i64, u8, u8), Option<ViaStep>>,
-    /// Mehr darf der Weg nicht kosten.
+    /// The path must not cost more than this.
     pub(super) ceiling: u64,
 }
 
-/// Darf eine Leiterbahn, die in Richtung `dir` läuft, an einem Punkt mit den
-/// Austrittsrichtungen `dirs` enden?
+/// May a track that runs in direction `dir` end at a point with the exit
+/// directions `dirs`?
 pub(super) fn arrives(dirs: u8, dir: u8) -> bool {
     dirs == ANY || (dir != NO_DIR && dirs & 1 << ((dir + 4) % 8) != 0)
 }
 
-/// Die Richtung `k` und die beiden Schrägen daneben als Bitmaske.
+/// The direction `k` and the two diagonals next to it as a bit mask.
 pub(super) fn exit_dirs(k: u8) -> u8 {
     1 << k | 1 << ((k + 1) % 8) | 1 << ((k + 7) % 8)
 }
 
-/// Richtung von `a` nach `b` als Index in `DIRS`.
+/// Direction from `a` to `b` as index into `DIRS`.
 pub(super) fn direction(a: Pt, b: Pt) -> u8 {
     let d = ((b.x - a.x).signum(), (b.y - a.y).signum());
     DIRS.iter()
@@ -148,7 +148,7 @@ pub(super) fn octile(a: Pt, b: Pt) -> u64 {
 }
 
 impl<'a> Search<'a> {
-    /// `local`: Wie weit um ein Hindernis herum seine Linien Knoten bilden.
+    /// `local`: how far around an obstacle its lines form nodes.
     ///
     /// @relation(RK-010, scope=function)
     #[allow(clippy::too_many_arguments)]
@@ -168,15 +168,16 @@ impl<'a> Search<'a> {
             if world.quiet.contains(&(id as u32)) || obstacle.layers == 0 {
                 continue;
             }
-            // Mit Vias zählen auch die Linien, auf denen ein Via gerade noch
-            // Platz hat. Sonst fände die Suche in engen Lagen keine Stelle.
+            // With vias the lines on which a via just about has room count
+            // too. Otherwise the search would find no place in tight
+            // situations.
             let via = if allow_via {
                 world.via_reach(obstacle, &params)
             } else {
                 None
             };
-            // Je Breite der Leiterbahn auf den Lagen des Hindernisses eigene
-            // Linien (RK-040).
+            // Per width of the track on the layers of the obstacle lines of
+            // their own (RK-040).
             let mut reaches: Vec<i64> = (0..MAX_LAYERS)
                 .filter(|&l| obstacle.layers & 1 << l != 0)
                 .filter_map(|l| world.track_reach(obstacle, &params, l))
@@ -202,8 +203,8 @@ impl<'a> Search<'a> {
                 }
             }
         }
-        // Um eine Fläche mit Aufschlag herum führen Linien, damit die Suche
-        // auch den Weg außen herum kennt.
+        // Lines lead around a zone with a surcharge so that the search also
+        // knows the way around the outside.
         let costly: Vec<&Costly> = world
             .foreign_zones(params.net)
             .filter(|zone| zone.polygon.bbox().intersects(&window))
@@ -221,9 +222,9 @@ impl<'a> Search<'a> {
             }
         }
         for anchor in sources.iter().chain(goals) {
-            // Vor einem Punkt mit festem Austritt liegt ein zweiter Punkt,
-            // an dem die Leiterbahn abbiegen kann, sobald sie das Pad
-            // verlassen hat (RK-010).
+            // In front of a point with a fixed exit lies a second point at
+            // which the track can turn as soon as it has left the pad
+            // (RK-010).
             let turn = (0..8)
                 .find(|&k| anchor.dirs != ANY && anchor.dirs == exit_dirs(k))
                 .map(|k| {
@@ -274,8 +275,8 @@ impl<'a> Search<'a> {
         }
     }
 
-    /// Beim Schieben: was es kostet, dass die Strecke (oder ohne Lage das
-    /// Via) fremdes Kupfer verdrängt.
+    /// When shoving: what it costs that the segment (or without a layer the
+    /// via) displaces foreign copper.
     fn ghost_cost(&self, layer: Option<usize>, via_layers: u32, a: Pt, b: Pt) -> u64 {
         if self.world.ghost.is_none() {
             return 0;
@@ -305,7 +306,7 @@ impl<'a> Search<'a> {
             .goal_list
             .iter()
             .map(|g| octile(p, g.at) + if g.layers & bit == 0 { via } else { 0 });
-        // Bis zu einer Fläche mindestens der Weg bis zu ihrem Rechteck.
+        // Up to a zone at least the way up to its rectangle.
         let areas = self.areas.iter().map(|a| {
             let b = a.polygon.bbox();
             let nearest = Pt::new(p.x.clamp(b.min.x, b.max.x), p.y.clamp(b.min.y, b.max.y));
@@ -314,8 +315,8 @@ impl<'a> Search<'a> {
         points.chain(areas).min().unwrap_or(0)
     }
 
-    /// Der erste Schritt vor `t`, nach dem der Weg von `p` in Richtung
-    /// `(dx, dy)` ganz in einer Fläche des Netzes liegt.
+    /// The first step before `t` after which the path from `p` in direction
+    /// `(dx, dy)` lies completely in a zone of the net.
     fn entry(&self, p: Pt, layer: usize, dx: i64, dy: i64, t: i64) -> Option<i64> {
         let r = self.params.width(layer) / 2;
         let inset = r + 2 * MARGIN;
@@ -349,15 +350,15 @@ impl<'a> Search<'a> {
         self.areas.iter().any(|a| a.layer == layer && a.holds(p, r))
     }
 
-    /// Liegt der Punkt auf einer Linie der Richtung `i`?
+    /// Does the point lie on a line of direction `i`?
     fn on_line(&self, i: usize, value: i64) -> bool {
         let set = &self.lines[i];
         let start = set.partition_point(|l| l.at < value);
         set.get(start).is_some_and(|l| l.at == value)
     }
 
-    /// Schritte von `p` in Richtung `(dx, dy)` bis zur nächsten Linie, die
-    /// den Weg kreuzt und dort Knoten bildet.
+    /// Steps from `p` in direction `(dx, dy)` up to the next line that
+    /// crosses the path and forms nodes there.
     fn next_step(&self, p: Pt, dx: i64, dy: i64) -> Option<i64> {
         let c = coords(p);
         let rate = [dx, dy, dx + dy, dx - dy];
@@ -402,8 +403,8 @@ impl<'a> Search<'a> {
         best
     }
 
-    /// Kosten des günstigsten Vias von der einen Lage auf die andere an
-    /// dieser Stelle, `None`, wenn keines passt.
+    /// Cost of the cheapest via from one layer to the other at this place,
+    /// `None` if none fits.
     fn via_step(&mut self, p: Pt, from: usize, to: usize) -> Option<ViaStep> {
         let key = (p.x, p.y, from.min(to) as u8, from.max(to) as u8);
         if let Some(&known) = self.via_checked.get(&key) {
@@ -421,8 +422,8 @@ impl<'a> Search<'a> {
         step
     }
 
-    /// Alle Vias des Wegs halten untereinander den Abstand von Bohrung zu
-    /// Bohrung (RK-023).
+    /// All vias of the path keep the hole-to-hole clearance among each other
+    /// (RK-023).
     ///
     /// @relation(RK-023, scope=function)
     fn holes_apart(&mut self, path: &[(Pt, usize)]) -> bool {
@@ -448,9 +449,9 @@ impl<'a> Search<'a> {
         true
     }
 
-    /// Der günstigste Weg von einem der Startpunkte zu einem Ziel, als Folge
-    /// von Punkten mit Lage. `None`, wenn es keinen gibt oder die Suche zu
-    /// groß wird.
+    /// The cheapest path from one of the start points to a target, as a
+    /// sequence of points with layer. `None` if there is none or the search
+    /// gets too large.
     ///
     /// @relation(RK-010, scope=function)
     pub(super) fn run(
@@ -483,11 +484,12 @@ impl<'a> Search<'a> {
         }
         let mut expanded = 0;
         while let Some(Reverse((estimate, _, current))) = heap.pop() {
-            // Teurer darf der Weg nicht werden, und billiger wird ab hier keiner.
+            // The path must not get more expensive, and none gets cheaper from
+            // here on.
             if estimate > self.ceiling {
                 return Outcome::Blocked;
             }
-            let node = nodes.get_mut(&current).expect("Knoten ist bekannt");
+            let node = nodes.get_mut(&current).expect("the node is known");
             if node.closed {
                 continue;
             }
@@ -515,8 +517,8 @@ impl<'a> Search<'a> {
                     path.push((Pt::new(at.0, at.1), (at.2 >> 4) as usize));
                 }
                 path.reverse();
-                // Auch weiter zurückliegende Vias des Wegs halten den
-                // Abstand der Bohrungen, sonst gilt diese Ankunft nicht.
+                // Vias of the path further back keep the clearance of the
+                // drill holes too, otherwise this arrival does not count.
                 if !self.holes_apart(&path) {
                     continue;
                 }
@@ -531,9 +533,9 @@ impl<'a> Search<'a> {
             }
 
             let c = coords(p);
-            // Zwei Vias desselben Wegs halten den Abstand von Bohrung zu
-            // Bohrung (RK-023): Die Suche kennt das frühere noch nicht als
-            // Hindernis, deshalb merkt sich jeder Knoten das letzte Via.
+            // Two vias of the same path keep the hole-to-hole clearance
+            // (RK-023): the search does not know the earlier one as an
+            // obstacle yet, therefore every node remembers the last via.
             let hole_gap = self.world.hole_to_hole + MARGIN;
             let near_own_via = |drill: i64| {
                 last_via.is_some_and(|(x, y, other)| {
@@ -562,15 +564,15 @@ impl<'a> Search<'a> {
                     )));
                 }
             };
-            // Am Start gelten die Richtungen des Anschlusspunkts (RK-010).
+            // At the start the directions of the anchor point apply (RK-010).
             let leave = match (cost, self.starts.get(&(p.x, p.y))) {
                 (0, Some(starts)) => {
                     let here = starts
                         .iter()
                         .filter(|&&(layers, _)| layers & 1 << layer != 0)
                         .fold(0, |mask, &(_, dirs)| mask | dirs);
-                    // Ein Lagenwechsel am Start führt auf eine Lage, für die
-                    // der Punkt nichts vorgibt.
+                    // A layer change at the start leads to a layer for which
+                    // the point specifies nothing.
                     if here == 0 {
                         ANY
                     } else {
@@ -599,8 +601,10 @@ impl<'a> Search<'a> {
                     }
                 };
                 let rate = [dx, dy, dx + dy, dx - dy];
-                // Nur entlang einer Linie laufen, auf der der Punkt liegt.
-                let along = (0..4).find(|&i| rate[i] == 0).expect("eine Richtung ruht");
+                // Run only along a line on which the point lies.
+                let along = (0..4)
+                    .find(|&i| rate[i] == 0)
+                    .expect("one direction stays constant");
                 if !self.on_line(along, c[along]) {
                     continue;
                 }
@@ -618,7 +622,7 @@ impl<'a> Search<'a> {
                             .zone_extra(&self.costly, half, layer, p, to, plain)
                         + self.ghost_cost(Some(layer), 0, p, to)
                 };
-                // Unterwegs in eine Fläche des Netzes: Dort darf der Weg enden.
+                // On the way into a zone of the net: there the path may end.
                 if let Some(s) = self.entry(p, layer, dx, dy, t) {
                     let e = Pt::new(p.x + dx * s, p.y + dy * s);
                     if self.window.contains(e)
@@ -656,7 +660,7 @@ impl<'a> Search<'a> {
                     if near_own_via(via.drill) {
                         continue;
                     }
-                    // Verdrängt wird nur, was auf den Lagen des Vias liegt.
+                    // Only what lies on the layers of the via is displaced.
                     let ghost = self.ghost_cost(None, via.layers, p, p);
                     step_via.set(Some((p.x, p.y, via.drill)));
                     relax(

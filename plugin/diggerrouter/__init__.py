@@ -1,4 +1,4 @@
-"""DiggerRouter: PCB-Routing direkt in KiCad.
+"""DiggerRouter: PCB routing directly in KiCad.
 
 @relation(ARCH-002, BER-003, scope=file)
 """

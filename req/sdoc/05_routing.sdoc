@@ -1,6 +1,6 @@
 [DOCUMENT]
 MID: fa384033bb48400b99ce1d8c3c248243
-TITLE: DiggerRouter: Routen und Auflösen
+TITLE: DiggerRouter: Routing and Ripping Up
 UID: DR-SYS-RTE
 VERSION: @GIT_VERSION (Git-Branch: @GIT_BRANCH)
 DATE: @GIT_COMMIT_DATETIME
@@ -15,15 +15,20 @@ IMPORT_FROM_FILE: @diggerrouter
 
 [[SECTION]]
 MID: dfe3123fbb5e4c598c8730a6c66f9647
-TITLE: Routen
+TITLE: Routing
 
 [REQUIREMENT]
 MID: d0a357c8292e4ceeadb3e62089e6c768
 UID: RTE-001
-STATUS: Umgesetzt
-AUSBAUSTUFE: Basis
-TITLE: Routen ergänzt nur
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Routing only adds
 STATEMENT: >>>
+At the level "no intervention" according to [LINK: RTE-030], the plugin shall leave all existing tracks and vias unchanged when routing a net and only add the missing connections.
+<<<
+COMMENT: >>>
+[DE] Routen ergänzt nur
+
 In der Stufe "kein Eingriff" nach [LINK: RTE-030] muss das Plugin beim Routen eines Netzes alle vorhandenen Leiterbahnen und Vias unverändert lassen und nur die fehlenden Verbindungen ergänzen.
 <<<
 RELATIONS:
@@ -33,10 +38,15 @@ RELATIONS:
 [REQUIREMENT]
 MID: af8177b4009546f2a13d9e123d31b358
 UID: RTE-002
-STATUS: Umgesetzt
-AUSBAUSTUFE: Basis
-TITLE: Teilweise geroutete Netze fertig routen
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Complete partly routed nets
 STATEMENT: >>>
+When routing a partly routed net, the plugin shall use the existing tracks and vias of the net as part of the connection.
+<<<
+COMMENT: >>>
+[DE] Teilweise geroutete Netze fertig routen
+
 Beim Routen eines teilweise gerouteten Netzes muss das Plugin die vorhandenen Leiterbahnen und Vias des Netzes als Teil der Verbindung nutzen.
 <<<
 RELATIONS:
@@ -46,10 +56,15 @@ RELATIONS:
 [REQUIREMENT]
 MID: c31fede7e61944f482a6e091298bbb58
 UID: RTE-005
-STATUS: Umgesetzt
-AUSBAUSTUFE: Basis
-TITLE: Design Rules einhalten
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Keep the design rules
 STATEMENT: >>>
+When routing, the plugin shall keep the design rules of the board and of the net classes: clearances, track widths and via sizes.
+<<<
+COMMENT: >>>
+[DE] Design Rules einhalten
+
 Das Plugin muss beim Routen die Design Rules der Platine und der Netzklassen einhalten: Abstände, Leiterbahnbreiten und Via-Größen.
 <<<
 RELATIONS:
@@ -59,10 +74,15 @@ RELATIONS:
 [REQUIREMENT]
 MID: 05fb2ef8762749d0827b3d56ec6d4dc1
 UID: RTE-006
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Meldung bei unvollständigem Routing
+STATUS: Verified
+MILESTONE: Base
+TITLE: Message on incomplete routing
 STATEMENT: >>>
+If the plugin cannot route a net completely, it shall keep the laid parts and report to the user which nets are incomplete.
+<<<
+COMMENT: >>>
+[DE] Meldung bei unvollständigem Routing
+
 Kann das Plugin ein Netz nicht vollständig routen, muss es die verlegten Teile behalten und dem Nutzer melden, welche Netze unvollständig sind.
 <<<
 RELATIONS:
@@ -73,15 +93,20 @@ RELATIONS:
 
 [[SECTION]]
 MID: a668da7515f94f179d9798d234d57ab0
-TITLE: Auflösen
+TITLE: Ripping up
 
 [REQUIREMENT]
 MID: aedbd5280bdf430396e9860c13a6a2f0
 UID: RTE-003
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Auflösen löscht das gesamte Routing
+STATUS: Verified
+MILESTONE: Base
+TITLE: Ripping up deletes the whole routing
 STATEMENT: >>>
+When ripping up a net, the plugin shall delete all tracks and all vias of the net.
+<<<
+COMMENT: >>>
+[DE] Auflösen löscht das gesamte Routing
+
 Beim Auflösen eines Netzes muss das Plugin alle Leiterbahnen und alle Vias des Netzes löschen.
 <<<
 RELATIONS:
@@ -91,10 +116,15 @@ RELATIONS:
 [REQUIREMENT]
 MID: b178b0d8489d4b2bb60984fb11e0b159
 UID: RTE-004
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Auflösen löscht auch manuelle und gesperrte Elemente
+STATUS: Verified
+MILESTONE: Base
+TITLE: Ripping up also deletes manual and locked items
 STATEMENT: >>>
+When ripping up a net, the plugin shall also delete tracks and vias that the user laid by hand or that are locked.
+<<<
+COMMENT: >>>
+[DE] Auflösen löscht auch manuelle und gesperrte Elemente
+
 Beim Auflösen eines Netzes muss das Plugin auch Leiterbahnen und Vias löschen, die der Nutzer von Hand verlegt hat oder die gesperrt (locked) sind.
 <<<
 RELATIONS:
@@ -104,14 +134,21 @@ RELATIONS:
 [REQUIREMENT]
 MID: c1b50f709d7848f485c444ed63d008ee
 UID: RTE-007
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Rückfrage vor dem Löschen gesperrter Elemente
+STATUS: Verified
+MILESTONE: Base
+TITLE: Confirmation before deleting locked items
 STATEMENT: >>>
-Betrifft "auflösen" gesperrte Leiterbahnen oder Vias, muss das Plugin vor dem Löschen eine Bestätigung des Nutzers einholen.
+If "rip up" affects locked tracks or vias, the plugin shall obtain a confirmation from the user before deleting.
 <<<
 RATIONALE: >>>
-Der Nutzer sperrt Elemente, um sie vor versehentlichen Änderungen zu schützen.
+The user locks items to protect them from accidental changes.
+<<<
+COMMENT: >>>
+[DE] Rückfrage vor dem Löschen gesperrter Elemente
+
+Betrifft "auflösen" gesperrte Leiterbahnen oder Vias, muss das Plugin vor dem Löschen eine Bestätigung des Nutzers einholen.
+
+Begründung: Der Nutzer sperrt Elemente, um sie vor versehentlichen Änderungen zu schützen.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -121,15 +158,20 @@ RELATIONS:
 
 [[SECTION]]
 MID: 2d8c03e10ff54987a1f47c64603d6bab
-TITLE: Verbindungsstand
+TITLE: Connection state
 
 [REQUIREMENT]
 MID: ce95d22a2c1d416aba6cac8c86fb132e
 UID: RTE-010
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Endpunkte eines Netzes
+STATUS: Verified
+MILESTONE: Base
+TITLE: Endpoints of a net
 STATEMENT: >>>
+The plugin shall count every pad of a net as an endpoint. Pads that are marked as not connected in the schematic (no-connect, X in the schematic) do not count.
+<<<
+COMMENT: >>>
+[DE] Endpunkte eines Netzes
+
 Das Plugin muss jedes Pad eines Netzes als Endpunkt zählen. Pads, die im Schaltplan als nicht verbunden markiert sind (No-Connect, X im Schaltplan), zählen nicht.
 <<<
 RELATIONS:
@@ -139,14 +181,21 @@ RELATIONS:
 [REQUIREMENT]
 MID: 9b548570d3814f59960635c0edaa9a5a
 UID: RTE-011
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Verbindung über Kupferflächen
+STATUS: Verified
+MILESTONE: Base
+TITLE: Connection through copper zones
 STATEMENT: >>>
-Das Plugin muss zwei Endpunkte als verbunden werten, wenn sie über Leiterbahnen, Vias oder eine Kupferfläche des Netzes elektrisch verbunden sind.
+The plugin shall treat two endpoints as connected if they are electrically connected through tracks, vias or a copper zone of the net.
 <<<
 RATIONALE: >>>
-So stimmt der Verbindungsstand mit dem Ratsnest von KiCad überein.
+This way the connection state matches the ratsnest of KiCad.
+<<<
+COMMENT: >>>
+[DE] Verbindung über Kupferflächen
+
+Das Plugin muss zwei Endpunkte als verbunden werten, wenn sie über Leiterbahnen, Vias oder eine Kupferfläche des Netzes elektrisch verbunden sind.
+
+Begründung: So stimmt der Verbindungsstand mit dem Ratsnest von KiCad überein.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -155,10 +204,29 @@ RELATIONS:
 [REQUIREMENT]
 MID: 6efa95e19f5c46df91e5b5a97db0d876
 UID: RTE-012
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Zahl der verbundenen Endpunkte
+STATUS: Verified
+MILESTONE: Base
+TITLE: Number of connected endpoints
 STATEMENT: >>>
+The plugin shall determine the number ``x`` of connected endpoints of a net with ``y``
+endpoints as follows:
+
+- If no endpoint is connected to another one, ``x = 0``. The exception
+  is in [LINK: RTE-014].
+- Otherwise ``x = y - (k - 1)``. Here ``k`` is the number of groups of
+  endpoints that are connected among themselves. A single unconnected
+  endpoint counts as a group of its own.
+
+Examples for a net with 4 endpoints: if 2 endpoints are connected, the result is
+``2/4``. If 2 pairs are each connected, the result is ``3/4``. If all are connected,
+the result is ``4/4``.
+<<<
+RATIONALE: >>>
+With this rule a net is complete exactly when ``x = y``. Every added connection increases ``x``.
+<<<
+COMMENT: >>>
+[DE] Zahl der verbundenen Endpunkte
+
 Das Plugin muss die Zahl ``x`` der verbundenen Endpunkte eines Netzes mit ``y``
 Endpunkten so bestimmen:
 
@@ -171,9 +239,8 @@ Endpunkten so bestimmen:
 Beispiele für ein Netz mit 4 Endpunkten: Sind 2 Endpunkte verbunden, gilt
 ``2/4``. Sind 2 Paare jeweils verbunden, gilt ``3/4``. Sind alle verbunden,
 gilt ``4/4``.
-<<<
-RATIONALE: >>>
-Mit dieser Regel ist ein Netz genau dann vollständig, wenn ``x = y`` gilt. Jede ergänzte Verbindung erhöht ``x``.
+
+Begründung: Mit dieser Regel ist ein Netz genau dann vollständig, wenn ``x = y`` gilt. Jede ergänzte Verbindung erhöht ``x``.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -182,10 +249,20 @@ RELATIONS:
 [REQUIREMENT]
 MID: 9826af9a33e34eec9e4a19d8b0885d34
 UID: RTE-014
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Angefangene Verbindung
+STATUS: Verified
+MILESTONE: Base
+TITLE: Started connection
 STATEMENT: >>>
+If no endpoint of a net is connected to another one, but an unfinished track is
+attached to at least one endpoint, the plugin shall count
+``x = 1``.
+
+The state ``x = 1`` only occurs in this case, for example while the
+user is routing the net by hand.
+<<<
+COMMENT: >>>
+[DE] Angefangene Verbindung
+
 Ist kein Endpunkt eines Netzes mit einem anderen verbunden, aber an mindestens
 einem Endpunkt eine unfertige Leiterbahn angeschlossen, muss das Plugin
 ``x = 1`` werten.
@@ -202,10 +279,15 @@ RELATIONS:
 [REQUIREMENT]
 MID: 7a10bb450f6341bdb9b20a141cbaa735
 UID: RTE-013
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Routing-Stand eines Netzes
+STATUS: Verified
+MILESTONE: Base
+TITLE: Routing state of a net
 STATEMENT: >>>
+The plugin shall treat a net with ``x = 0`` as unrouted, a net with ``0 < x < y`` as partly routed and a net with ``x = y`` as completely routed.
+<<<
+COMMENT: >>>
+[DE] Routing-Stand eines Netzes
+
 Das Plugin muss ein Netz mit ``x = 0`` als ungeroutet, ein Netz mit ``0 < x < y`` als teilweise geroutet und ein Netz mit ``x = y`` als vollständig geroutet werten.
 <<<
 RELATIONS:
@@ -216,15 +298,20 @@ RELATIONS:
 
 [[SECTION]]
 MID: dd6379a0d3814f198a22f3066e0295ed
-TITLE: Lagen
+TITLE: Layers
 
 [REQUIREMENT]
 MID: b928feda6a30409b97f8b10840afe3dd
 UID: RTE-020
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Lagen ausschließen
+STATUS: Verified
+MILESTONE: Base
+TITLE: Exclude layers
 STATEMENT: >>>
+The user shall be able to exclude individual layers from the routing of the selected nets. The plugin shall not lay any track on an excluded layer.
+<<<
+COMMENT: >>>
+[DE] Lagen ausschließen
+
 Der Nutzer muss einzelne Lagen vom Routing der ausgewählten Netze ausschließen können. Das Plugin darf auf einer ausgeschlossenen Lage keine Leiterbahn verlegen.
 <<<
 RELATIONS:
@@ -234,14 +321,21 @@ RELATIONS:
 [REQUIREMENT]
 MID: 09fd5a29355a405881e1d05ea753fb11
 UID: RTE-021
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Lagen meiden
+STATUS: Verified
+MILESTONE: Base
+TITLE: Avoid layers
 STATEMENT: >>>
-Der Nutzer muss einzelne Lagen als zu meiden kennzeichnen können. Das Plugin darf eine solche Lage nur nutzen, wenn es ohne sie keine Verbindung findet.
+The user shall be able to mark individual layers as to be avoided. The plugin may use such a layer only if it finds no connection without it.
 <<<
 RATIONALE: >>>
-Auf Lagen für die Versorgungsspannung ist Signalrouting möglich, verschlechtert aber die niederohmige Anbindung und die EMV.
+Signal routing is possible on layers for the supply voltage, but it degrades the low-impedance connection and EMC.
+<<<
+COMMENT: >>>
+[DE] Lagen meiden
+
+Der Nutzer muss einzelne Lagen als zu meiden kennzeichnen können. Das Plugin darf eine solche Lage nur nutzen, wenn es ohne sie keine Verbindung findet.
+
+Begründung: Auf Lagen für die Versorgungsspannung ist Signalrouting möglich, verschlechtert aber die niederohmige Anbindung und die EMV.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -250,10 +344,15 @@ RELATIONS:
 [REQUIREMENT]
 MID: bbc19a0c9b43403cb9859ec6ca99e7a9
 UID: RTE-022
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Lagen bevorzugen
+STATUS: Verified
+MILESTONE: Base
+TITLE: Prefer layers
 STATEMENT: >>>
+The user shall be able to mark individual layers as preferred. The plugin shall lay tracks primarily on the preferred layers.
+<<<
+COMMENT: >>>
+[DE] Lagen bevorzugen
+
 Der Nutzer muss einzelne Lagen als bevorzugt kennzeichnen können. Das Plugin muss Leiterbahnen vorrangig auf den bevorzugten Lagen verlegen.
 <<<
 RELATIONS:
@@ -263,10 +362,15 @@ RELATIONS:
 [REQUIREMENT]
 MID: 0e0ae00e20eb490c8a7bae3c395f48de
 UID: RTE-023
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Vorzugsrichtung je Lage
+STATUS: Verified
+MILESTONE: Base
+TITLE: Preferred direction per layer
 STATEMENT: >>>
+The user shall be able to set a preferred direction for individual layers. The plugin shall lay tracks on such a layer primarily in this direction.
+<<<
+COMMENT: >>>
+[DE] Vorzugsrichtung je Lage
+
 Der Nutzer muss für einzelne Lagen eine Vorzugsrichtung festlegen können. Das Plugin muss Leiterbahnen auf einer solchen Lage vorrangig in dieser Richtung verlegen.
 <<<
 RELATIONS:
@@ -277,15 +381,20 @@ RELATIONS:
 
 [[SECTION]]
 MID: 20285575422d42f09de86c45766f361c
-TITLE: Eingriffstiefe
+TITLE: Intervention level
 
 [REQUIREMENT]
 MID: 3fc7b57f15544c409b62f4f59327a894
 UID: RTE-030
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Stufen der Eingriffstiefe
+STATUS: Verified
+MILESTONE: Base
+TITLE: Intervention levels
 STATEMENT: >>>
+The user shall be able to choose between three levels for routing: "no intervention", "shove" and "rip up".
+<<<
+COMMENT: >>>
+[DE] Stufen der Eingriffstiefe
+
 Der Nutzer muss für das Routen zwischen drei Stufen wählen können: "kein Eingriff", "schieben" und "auflösen".
 <<<
 RELATIONS:
@@ -295,14 +404,21 @@ RELATIONS:
 [REQUIREMENT]
 MID: 4871b02b606a4a64936a9612008b69db
 UID: RTE-031
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Stufe "schieben"
+STATUS: Verified
+MILESTONE: Base
+TITLE: Level "shove"
 STATEMENT: >>>
-In der Stufe "schieben" darf das Plugin vorhandene Leiterbahnen und Vias anderer Netze verschieben, um Platz für die neue Verbindung zu schaffen. Die verschobenen Netze müssen verbunden bleiben und weiter alle Design Rules einhalten: Abstände, Vorgaben zur Leitungslänge und Längengleichheit.
+At the level "shove", the plugin may move existing tracks and vias of other nets to make room for the new connection. The moved nets shall stay connected and continue to keep all design rules: clearances, constraints on track length and length matching.
 <<<
 COMMENT: >>>
-[Claude] Vorgaben zu Leitungslänge und Längengleichheit stehen in KiCad nur in den eigenen Regeln (``.kicad_dru``, Vorgaben ``length`` und ``skew``). Das Plugin liest sie dort. Ein Netz mit Längenvorgabe weicht nur, wenn es danach in seinen Grenzen bleibt. Ein Netz mit Vorgabe zur Längengleichheit bleibt liegen. Regeln, deren Bedingung nach mehr als Netzklasse und Netzname fragt, nennt das Plugin nach dem Lauf.
+[Claude] In KiCad, constraints on track length and length matching only exist in the custom rules (``.kicad_dru``, constraints ``length`` and ``skew``). The plugin reads them there. A net with a length constraint only gives way if it stays within its limits afterwards. A net with a length-matching constraint stays where it is. Rules whose condition asks for more than net class and net name are named by the plugin after the run.
+<<<
+COMMENT: >>>
+[DE] Stufe "schieben"
+
+In der Stufe "schieben" darf das Plugin vorhandene Leiterbahnen und Vias anderer Netze verschieben, um Platz für die neue Verbindung zu schaffen. Die verschobenen Netze müssen verbunden bleiben und weiter alle Design Rules einhalten: Abstände, Vorgaben zur Leitungslänge und Längengleichheit.
+
+Kommentar: [Claude] Vorgaben zu Leitungslänge und Längengleichheit stehen in KiCad nur in den eigenen Regeln (``.kicad_dru``, Vorgaben ``length`` und ``skew``). Das Plugin liest sie dort. Ein Netz mit Längenvorgabe weicht nur, wenn es danach in seinen Grenzen bleibt. Ein Netz mit Vorgabe zur Längengleichheit bleibt liegen. Regeln, deren Bedingung nach mehr als Netzklasse und Netzname fragt, nennt das Plugin nach dem Lauf.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -311,10 +427,15 @@ RELATIONS:
 [REQUIREMENT]
 MID: 3525678a1c8d47d7807f7c0d6a406f9e
 UID: RTE-032
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Stufe "auflösen"
+STATUS: Verified
+MILESTONE: Base
+TITLE: Level "rip up"
 STATEMENT: >>>
+At the level "rip up", the plugin may additionally remove tracks and vias of other nets that are in the way of the new connection.
+<<<
+COMMENT: >>>
+[DE] Stufe "auflösen"
+
 In der Stufe "auflösen" darf das Plugin zusätzlich Leiterbahnen und Vias anderer Netze entfernen, die der neuen Verbindung im Weg sind.
 <<<
 RELATIONS:
@@ -324,10 +445,15 @@ RELATIONS:
 [REQUIREMENT]
 MID: 45783f0c43444a22badb165d019c1def
 UID: RTE-034
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Aufgelöste Netze neu routen
+STATUS: Verified
+MILESTONE: Base
+TITLE: Reroute ripped-up nets
 STATEMENT: >>>
+If the plugin has removed tracks or vias of other nets at the level "rip up", it shall reroute these nets itself afterwards.
+<<<
+COMMENT: >>>
+[DE] Aufgelöste Netze neu routen
+
 Hat das Plugin in der Stufe "auflösen" Leiterbahnen oder Vias anderer Netze entfernt, muss es diese Netze danach selbst neu routen.
 <<<
 RELATIONS:
@@ -337,14 +463,21 @@ RELATIONS:
 [REQUIREMENT]
 MID: 3d00b3514ea1481c8054d5cd5be5ca37
 UID: RTE-035
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Rückfrage vor dem Eingriff in gesperrte Elemente
+STATUS: Verified
+MILESTONE: Base
+TITLE: Confirmation before intervening in locked items
 STATEMENT: >>>
-Würde das Plugin in der Stufe "schieben" oder "auflösen" gesperrte Leiterbahnen oder Vias verändern, muss es vorher eine Bestätigung des Nutzers einholen.
+If the plugin would change locked tracks or vias at the level "shove" or "rip up", it shall obtain a confirmation from the user beforehand.
 <<<
 RATIONALE: >>>
-Der Nutzer sperrt Elemente, um sie vor versehentlichen Änderungen zu schützen.
+The user locks items to protect them from accidental changes.
+<<<
+COMMENT: >>>
+[DE] Rückfrage vor dem Eingriff in gesperrte Elemente
+
+Würde das Plugin in der Stufe "schieben" oder "auflösen" gesperrte Leiterbahnen oder Vias verändern, muss es vorher eine Bestätigung des Nutzers einholen.
+
+Begründung: Der Nutzer sperrt Elemente, um sie vor versehentlichen Änderungen zu schützen.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -353,14 +486,21 @@ RELATIONS:
 [REQUIREMENT]
 MID: f3660dfc0812414ba9b24ac944dff52e
 UID: RTE-033
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Voreinstellung der Eingriffstiefe
+STATUS: Verified
+MILESTONE: Base
+TITLE: Default intervention level
 STATEMENT: >>>
-Die Voreinstellung der Eingriffstiefe muss "schieben" sein.
+The default intervention level shall be "shove".
 <<<
 RATIONALE: >>>
-Schieben verändert vorhandene Leiterbahnen nur regelkonform, siehe [LINK: RTE-031]. Das lässt [LINK: UR-004] zu.
+Shoving changes existing tracks only in a rule-compliant way, see [LINK: RTE-031]. [LINK: UR-004] permits that.
+<<<
+COMMENT: >>>
+[DE] Voreinstellung der Eingriffstiefe
+
+Die Voreinstellung der Eingriffstiefe muss "schieben" sein.
+
+Begründung: Schieben verändert vorhandene Leiterbahnen nur regelkonform, siehe [LINK: RTE-031]. Das lässt [LINK: UR-004] zu.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -372,15 +512,20 @@ RELATIONS:
 
 [[SECTION]]
 MID: a49dfe05d0af455f9f4b557a7ced7500
-TITLE: Rückgängig und Abbruch
+TITLE: Undo and cancel
 
 [REQUIREMENT]
 MID: efabffff8e2c40b9bc3019ecbab6cb13
 UID: RTE-040
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Ein Undo-Schritt je Aktion
+STATUS: Verified
+MILESTONE: Base
+TITLE: One undo step per action
 STATEMENT: >>>
+The plugin shall carry out every action "route" or "rip up" so that the user can undo it in the PCB editor with a single undo step.
+<<<
+COMMENT: >>>
+[DE] Ein Undo-Schritt je Aktion
+
 Das Plugin muss jede Aktion "routen" oder "auflösen" so ausführen, dass der Nutzer sie im PCB-Editor mit einem einzigen Undo-Schritt rückgängig machen kann.
 <<<
 RELATIONS:
@@ -390,10 +535,15 @@ RELATIONS:
 [REQUIREMENT]
 MID: a3da519c7c7e442792d837c193a8dec7
 UID: RTE-041
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Routing abbrechen
+STATUS: Verified
+MILESTONE: Base
+TITLE: Cancel routing
 STATEMENT: >>>
+The user shall be able to cancel a running routing.
+<<<
+COMMENT: >>>
+[DE] Routing abbrechen
+
 Der Nutzer muss ein laufendes Routing abbrechen können.
 <<<
 RELATIONS:
@@ -403,10 +553,21 @@ RELATIONS:
 [REQUIREMENT]
 MID: 666ccad77eda40b49edeebbf6565e7d6
 UID: RTE-042
-STATUS: Verifiziert
-AUSBAUSTUFE: Basis
-TITLE: Rückfrage beim Abbruch
+STATUS: Verified
+MILESTONE: Base
+TITLE: Question on cancel
 STATEMENT: >>>
+If the user cancels a running routing, the plugin shall ask in a dialog
+what should happen to the unfinished routing:
+
+- keep it,
+- delete it: the plugin only removes the unfinished track.
+- restore the state before the routing: the plugin removes everything that
+  this run has laid.
+<<<
+COMMENT: >>>
+[DE] Rückfrage beim Abbruch
+
 Bricht der Nutzer ein laufendes Routing ab, muss das Plugin in einem Dialog
 fragen, was mit dem unfertigen Routing geschehen soll:
 
@@ -424,17 +585,26 @@ RELATIONS:
 [REQUIREMENT]
 MID: 36cf9944cafe4d218cfeb1d2474cdac9
 UID: RTE-043
-STATUS: Vorschlag
-AUSBAUSTUFE: Basis
-TITLE: Platine während des Routens geändert
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Board changed during routing
 STATEMENT: >>>
-Ändert sich die Platine, während der Routing-Kern rechnet, oder ist inzwischen eine andere Platine offen, muss das Plugin das Ergebnis verwerfen, darf nichts in die Platine eintragen und muss das dem Nutzer melden.
+If the board changes while the routing core is computing, or if a different board is open in the meantime, the plugin shall discard the result, shall not write anything to the board and shall report this to the user.
 <<<
 RATIONALE: >>>
-Das Ergebnis gilt nur für den Stand der Platine, den der Kern bekommen hat.
+The result only applies to the state of the board that the core received.
 <<<
 COMMENT: >>>
-[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Platine während des Routens geändert
+
+Ändert sich die Platine, während der Routing-Kern rechnet, oder ist inzwischen eine andere Platine offen, muss das Plugin das Ergebnis verwerfen, darf nichts in die Platine eintragen und muss das dem Nutzer melden.
+
+Begründung: Das Ergebnis gilt nur für den Stand der Platine, den der Kern bekommen hat.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -446,19 +616,26 @@ RELATIONS:
 
 [[SECTION]]
 MID: a04ab2d5ba544d1e91729045bdf0416f
-TITLE: Einstellungen
+TITLE: Settings
 
 [REQUIREMENT]
 MID: 4bea74db43234cd395dc41b9bddd7cb9
 UID: RTE-050
-STATUS: Vorschlag
-AUSBAUSTUFE: Basis
-TITLE: Einstellungen je Projekt
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Settings per project
 STATEMENT: >>>
-Das Plugin muss die Einstellungen des Routens je Projekt in einer Datei neben der Platine speichern. Sie müssen für das Signallisten-Fenster und für den Knopf aus [LINK: PCB-001] gleich gelten.
+The plugin shall store the routing settings per project in a file next to the board. They shall apply equally to the signal list window and to the button from [LINK: PCB-001].
 <<<
 COMMENT: >>>
-[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Einstellungen je Projekt
+
+Das Plugin muss die Einstellungen des Routens je Projekt in einer Datei neben der Platine speichern. Sie müssen für das Signallisten-Fenster und für den Knopf aus [LINK: PCB-001] gleich gelten.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -467,14 +644,21 @@ RELATIONS:
 [REQUIREMENT]
 MID: feaf386df452410ba3327fbc183354e1
 UID: RTE-051
-STATUS: Vorschlag
-AUSBAUSTUFE: Basis
-TITLE: Fehlende oder unlesbare Einstellungen
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Missing or unreadable settings
 STATEMENT: >>>
-Fehlt die Datei mit den Einstellungen oder lässt sich ein Wert darin nicht lesen, muss das Plugin für diesen Wert die Vorgabe verwenden. Lagen und Netzklassen, die es auf der Platine nicht gibt, darf das Plugin dem Routing-Kern nicht nennen.
+If the settings file is missing or a value in it cannot be read, the plugin shall use the default for this value. The plugin shall not pass layers and net classes that do not exist on the board to the routing core.
 <<<
 COMMENT: >>>
-[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Fehlende oder unlesbare Einstellungen
+
+Fehlt die Datei mit den Einstellungen oder lässt sich ein Wert darin nicht lesen, muss das Plugin für diesen Wert die Vorgabe verwenden. Lagen und Netzklassen, die es auf der Platine nicht gibt, darf das Plugin dem Routing-Kern nicht nennen.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -483,14 +667,21 @@ RELATIONS:
 [REQUIREMENT]
 MID: 07b412513a10416b86337e890e8c19b4
 UID: RTE-052
-STATUS: Vorschlag
-AUSBAUSTUFE: Basis
-TITLE: Speichern in einem Schritt
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Saving in one step
 STATEMENT: >>>
-Das Plugin muss die Datei mit den Einstellungen in einem Schritt ersetzen. Bricht das Speichern ab, muss die alte Datei unverändert bleiben. Ist die Datei ein Verweis auf eine andere Datei, darf das Plugin die andere Datei nicht überschreiben.
+The plugin shall replace the settings file in one step. If saving is interrupted, the old file shall stay unchanged. If the file is a link to another file, the plugin shall not overwrite the other file.
 <<<
 COMMENT: >>>
-[Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Speichern in einem Schritt
+
+Das Plugin muss die Datei mit den Einstellungen in einem Schritt ersetzen. Bricht das Speichern ab, muss die alte Datei unverändert bleiben. Ist die Datei ein Verweis auf eine andere Datei, darf das Plugin die andere Datei nicht überschreiben.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
 <<<
 RELATIONS:
 - TYPE: Parent

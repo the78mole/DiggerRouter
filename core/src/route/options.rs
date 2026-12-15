@@ -1,5 +1,5 @@
-//! Einstellungen eines Laufs und sein Ergebnis: was das Plugin dem Kern
-//! vorgibt und was es zurückbekommt.
+//! Settings of a run and its result: what the plugin specifies to the core
+//! and what it gets back.
 //!
 //! @relation(RTE-030, RK-072, scope=file)
 
@@ -19,8 +19,8 @@ pub struct NewTrack {
     pub width: i64,
 }
 
-/// Art eines Vias (RK-020): durch alle Lagen, zwischen zwei beliebigen
-/// Lagen oder als Microvia zwischen zwei benachbarten.
+/// Kind of a via (RK-020): through all layers, between any two layers or as a
+/// microvia between two adjacent ones.
 ///
 /// @relation(RK-020, scope=function)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,11 +39,11 @@ pub struct NewVia {
     pub diameter: i64,
     pub drill: i64,
     pub kind: ViaKind,
-    /// Erste und letzte Lage, die das Via verbindet.
+    /// First and last layer that the via connects.
     pub layers: (String, String),
 }
 
-/// Ein Endpunkt mit Bauteil und Pin (RK-072).
+/// An endpoint with component and pin (RK-072).
 ///
 /// @relation(RK-072, scope=function)
 #[derive(Clone, Debug, Serialize)]
@@ -62,164 +62,164 @@ pub struct OpenConnection {
 #[derive(Clone, Debug, Serialize)]
 pub struct NetReport {
     pub name: String,
-    /// Die Platine kennt das Netz. Sonst gilt es nicht als vollständig.
+    /// The board knows the net. Otherwise it does not count as complete.
     pub found: bool,
-    /// Alle Endpunkte des Netzes sind verbunden.
+    /// All endpoints of the net are connected.
     pub complete: bool,
-    /// Mindestens eine Suche endete an ihrer Grenze, nicht mit dem Beweis,
-    /// dass es keinen Weg gibt.
+    /// At least one search ended at its limit, not with the proof that there
+    /// is no path.
     pub search_limit: bool,
-    /// Zahl der neuen Leiterbahnen und Vias.
+    /// Number of new tracks and vias.
     pub tracks: usize,
     pub vias: usize,
-    /// Verbindungen, die offen geblieben sind (RTE-006).
+    /// Connections that stayed open (RTE-006).
     ///
     /// @relation(RTE-006, scope=function)
     pub open: Vec<OpenConnection>,
-    /// Die Netzklasse ist vom Routing ausgeschlossen (RK-043): Der Kern hat
-    /// das Netz nicht angefasst.
+    /// The net class is excluded from routing (RK-043): the core has not
+    /// touched the net.
     ///
     /// @relation(RK-043, scope=function)
     pub excluded: bool,
 }
 
-/// Warum das Routing geendet hat (RK-070).
+/// Why the routing ended (RK-070).
 ///
 /// @relation(RK-070, scope=function)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum End {
-    /// Alle Verbindungen sind hergestellt.
+    /// All connections are made.
     #[default]
     Complete,
-    /// Die größte Zahl von Durchgängen ist erreicht, oder jede offene
-    /// Verbindung ist so oft versucht, wie der Kern es zulässt (RK-073).
+    /// The largest number of passes is reached, or every open connection has
+    /// been tried as often as the core allows (RK-073).
     ///
     /// @relation(RK-073, scope=function)
     Passes,
-    /// Mehrere Durchgänge in Folge haben nichts verbessert.
+    /// Several passes in a row have improved nothing.
     Stagnation,
-    /// Das Zeitlimit ist abgelaufen.
+    /// The time limit has expired.
     TimeLimit,
-    /// Der Nutzer hat abgebrochen (RTE-041).
+    /// The user has cancelled (RTE-041).
     ///
     /// @relation(RTE-041, scope=function)
     Cancelled,
 }
 
-/// Einstellungen eines Laufs.
+/// Settings of a run.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default)]
 pub struct Options {
-    /// Größte Zahl von Durchgängen.
+    /// Largest number of passes.
     pub max_passes: u32,
-    /// Nach so vielen Durchgängen in Folge ohne neue Verbindung endet der Lauf.
+    /// After this many passes in a row without a new connection the run ends.
     pub stagnation_passes: u32,
-    /// Zeitlimit in Millisekunden, ohne Angabe keines.
+    /// Time limit in milliseconds, none without a value.
     pub time_limit_ms: Option<u64>,
-    /// Vorgaben je Lage (RTE-020 bis RTE-023). Eine Lage ohne Eintrag ist
-    /// normal nutzbar und hat keine Vorzugsrichtung.
+    /// Settings per layer (RTE-020 to RTE-023). A layer without an entry is
+    /// usable normally and has no preferred direction.
     ///
     /// @relation(RTE-020, RTE-021, RTE-022, RTE-023, scope=function)
     pub layers: Vec<LayerOption>,
     pub vias: ViaOptions,
-    /// Winkel der Leiterbahnen (RK-002), mit Ausnahmen je Netzklasse und je
-    /// Netz. Das Netz geht vor der Netzklasse.
+    /// Angles of the tracks (RK-002), with exceptions per net class and per
+    /// net. The net takes precedence over the net class.
     ///
     /// @relation(RK-002, scope=function)
     pub angles: Angles,
     pub class_angles: BTreeMap<String, Angles>,
     pub net_angles: BTreeMap<String, Angles>,
-    /// Netzklassen, deren Netze der Kern nicht routet (RK-043).
+    /// Net classes whose nets the core does not route (RK-043).
     ///
     /// @relation(RK-043, scope=function)
     pub exclude_classes: Vec<String>,
-    /// Netzklassen mit Vorrang: Ihre Netze routet der Kern zuerst (RK-042).
+    /// Net classes with priority: the core routes their nets first (RK-042).
     ///
     /// @relation(RK-042, scope=function)
     pub priority_classes: Vec<String>,
-    /// Was es kostet, ein Stück Kupfer eines Netzes mit Vorrang aufzulösen,
-    /// als Länge einer Leiterbahn in Nanometern (RK-042). Wie bei den
-    /// anderen Netzen wächst der Wert von Durchgang zu Durchgang.
+    /// What it costs to rip up a piece of copper of a net with priority, as
+    /// the length of a track in nanometres (RK-042). As for the other nets
+    /// the value grows from pass to pass.
     ///
     /// @relation(RK-042, scope=function)
     pub priority_rip_cost: u64,
-    /// Leiterbahnen durch Kupferflächen fremder Netze (RK-033).
+    /// Tracks through copper zones of foreign nets (RK-033).
     ///
     /// @relation(RK-033, scope=function)
     pub zones: ZoneOptions,
-    /// Netzklassen, deren Leiterbahnen der Kern nicht strafft (RK-056).
+    /// Net classes whose tracks the core does not pull tight (RK-056).
     ///
     /// @relation(RK-056, scope=function)
     pub loose_classes: Vec<String>,
-    /// Netzklassen, deren Netze der Kern auch dort mit Leiterbahnen
-    /// verbindet, wo eine Kupferfläche sie schon verbindet (RK-036).
+    /// Net classes whose nets the core connects with tracks also where a
+    /// copper zone already connects them (RK-036).
     ///
     /// @relation(RK-036, scope=function)
     pub loop_classes: Vec<String>,
-    /// Größte Zahl der Durchgänge der Nachoptimierung (RK-057), 0 für keine.
+    /// Largest number of passes of the post-optimisation (RK-057), 0 for
+    /// none.
     ///
     /// @relation(RK-057, scope=function)
     pub optimize_passes: u32,
-    /// Eingriffstiefe (RTE-030).
+    /// Intervention level (RTE-030).
     ///
     /// @relation(RTE-030, scope=function)
     pub level: Level,
-    /// Wie lang die Kette beim Schieben werden darf (RK-054): Kupfer, das
-    /// weichen muss, darf so oft weiteres verdrängen.
+    /// How long the chain may get when shoving (RK-054): copper that has to
+    /// give way may displace further copper this often.
     ///
     /// @relation(RK-054, scope=function)
     pub shove_depth: u32,
-    /// Netzklassen, deren Kupfer der Kern nicht verschiebt (RK-055).
+    /// Net classes whose copper the core does not move (RK-055).
     ///
     /// @relation(RK-055, scope=function)
     pub fixed_classes: Vec<String>,
-    /// Auch gesperrte Leiterbahnen und Vias dürfen weichen (RTE-035).
+    /// Locked tracks and vias may give way too (RTE-035).
     ///
     /// @relation(RTE-035, scope=function)
     pub shove_locked: bool,
-    /// So oft wiederholt der Kern das Routing höchstens mit einer
-    /// Ausweichstrategie, wenn Verbindungen offen bleiben (RK-059). 0 für
-    /// keine Wiederholung.
+    /// At most this often the core repeats the routing with a fallback
+    /// strategy if connections stay open (RK-059). 0 for no repetition.
     ///
     /// @relation(RK-059, scope=function)
     pub fallback_runs: u32,
 }
 
-/// Was der Kern mit vorhandenem Kupfer anderer Netze tun darf (RTE-030).
+/// What the core may do with existing copper of other nets (RTE-030).
 ///
 /// @relation(RTE-030, scope=function)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
-    /// Kein Eingriff: Vorhandenes bleibt, wie es ist.
+    /// No intervention: what exists stays as it is.
     #[default]
     None,
-    /// Schieben: Fremdes Kupfer darf ausweichen, bleibt aber verbunden
-    /// und regelkonform (RTE-031).
+    /// Shove: foreign copper may give way but stays connected and
+    /// rule-compliant (RTE-031).
     ///
     /// @relation(RTE-031, scope=function)
     Shove,
-    /// Auflösen: Fremdes Kupfer darf zusätzlich ganz weichen. Der Kern
-    /// routet die betroffenen Netze danach neu (RTE-032, RTE-034).
+    /// Rip up: foreign copper may additionally be removed completely. The
+    /// core reroutes the affected nets afterwards (RTE-032, RTE-034).
     ///
     /// @relation(RTE-032, RTE-034, scope=function)
     Dissolve,
 }
 
-/// Was eine Leiterbahn in der Kupferfläche eines fremden Netzes kostet
-/// (RK-033). Die Angabe an der Fläche geht vor der am Netz, die am Netz vor
-/// der Vorgabe.
+/// What a track in the copper zone of a foreign net costs (RK-033). The value
+/// at the zone takes precedence over that at the net, that at the net over
+/// the default.
 ///
 /// @relation(RK-033, scope=function)
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default)]
 pub struct ZoneOptions {
-    /// Vorgabe für alle Flächen.
+    /// Default for all zones.
     pub cost: ZoneCost,
-    /// Je Netz der Fläche.
+    /// Per net of the zone.
     pub nets: BTreeMap<String, ZoneCost>,
-    /// Je Fläche, nach ihrer ID.
+    /// Per zone, by its ID.
     pub areas: BTreeMap<String, ZoneCost>,
 }
 
@@ -233,13 +233,13 @@ impl Default for ZoneOptions {
     }
 }
 
-/// Ein Kostenfaktor oder das Wort `"obstacle"`.
+/// A cost factor or the word `"obstacle"`.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(untagged)]
 pub enum ZoneCost {
-    /// Die Länge in der Fläche zählt so viele Male. 1 heißt: wie überall.
+    /// The length in the zone counts this many times. 1 means: as everywhere.
     Factor(f64),
-    /// Keine fremde Leiterbahn und kein fremdes Via in der Fläche.
+    /// No foreign track and no foreign via in the zone.
     Obstacle(ObstacleWord),
 }
 
@@ -249,11 +249,11 @@ pub enum ObstacleWord {
     Obstacle,
 }
 
-/// Größter Kostenfaktor einer Fläche. Darüber hilft nur noch das Hindernis.
+/// Largest cost factor of a zone. Beyond it only the obstacle helps.
 pub const MAX_ZONE_FACTOR: f64 = 100.0;
 
 impl ZoneCost {
-    /// Aufschlag auf die Länge in Hundertsteln, `None` für das Hindernis.
+    /// Surcharge on the length in hundredths, `None` for the obstacle.
     pub(super) fn extra(self) -> Option<u64> {
         match self {
             ZoneCost::Factor(f) if f.is_finite() => {
@@ -265,45 +265,45 @@ impl ZoneCost {
     }
 }
 
-/// In welchen Winkeln der Kern Leiterbahnen verlegt (RK-002).
+/// At which angles the core lays tracks (RK-002).
 ///
 /// @relation(RK-002, scope=function)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum Angles {
-    /// In Schritten von 45°.
+    /// In steps of 45°.
     #[default]
     #[serde(rename = "45")]
     Octilinear,
-    /// Nur waagrecht und senkrecht.
+    /// Only horizontal and vertical.
     #[serde(rename = "90")]
     Right,
-    /// In beliebigen Winkeln: Der Kern sucht in 45°-Schritten und zieht den
-    /// Weg danach gerade, wo nichts im Weg ist.
+    /// At any angle: the core searches in 45° steps and afterwards
+    /// straightens the path where nothing is in the way.
     #[serde(rename = "any")]
     Any,
 }
 
-/// Wie der Kern eine Lage nutzen darf.
+/// How the core may use a layer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Usage {
     #[default]
     Normal,
-    /// Leiterbahnen vorrangig hier (RTE-022).
+    /// Tracks preferably here (RTE-022).
     ///
     /// @relation(RTE-022, scope=function)
     Prefer,
-    /// Nur nutzen, wenn es ohne die Lage keine Verbindung gibt (RTE-021).
+    /// Use only if there is no connection without the layer (RTE-021).
     ///
     /// @relation(RTE-021, scope=function)
     Avoid,
-    /// Keine Leiterbahn auf dieser Lage (RTE-020).
+    /// No track on this layer (RTE-020).
     ///
     /// @relation(RTE-020, scope=function)
     Exclude,
 }
 
-/// Vorzugsrichtung einer Lage (RTE-023).
+/// Preferred direction of a layer (RTE-023).
 ///
 /// @relation(RTE-023, scope=function)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -324,28 +324,27 @@ pub struct LayerOption {
     pub direction: Direction,
 }
 
-/// Einstellungen für Vias.
+/// Settings for vias.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default)]
 pub struct ViaOptions {
-    /// Der Kern darf Vias setzen (RK-024).
+    /// The core may place vias (RK-024).
     ///
     /// @relation(RK-024, scope=function)
     pub allowed: bool,
-    /// Kosten eines durchgehenden Vias als Länge einer Leiterbahn in
-    /// Nanometern (RK-022): Ein Via lohnt sich, wenn es mehr Umweg spart.
+    /// Cost of a through via as the length of a track in nanometres (RK-022):
+    /// a via pays off if it saves more detour.
     ///
     /// @relation(RK-022, scope=function)
     pub cost: u64,
-    /// Kosten der anderen Via-Typen (RK-022). Ohne Angabe das Anderthalbfache
-    /// eines durchgehenden Vias: Sie sind in der Fertigung teurer. Bei
-    /// gleichen Kosten gilt die Reihenfolge durchgehend, blind, Microvia
-    /// (RK-020).
+    /// Cost of the other via types (RK-022). Without a value one and a half
+    /// times a through via: they are more expensive to manufacture. At equal
+    /// cost the order through, blind, microvia applies (RK-020).
     ///
     /// @relation(RK-020, RK-022, scope=function)
     pub blind_cost: Option<u64>,
     pub micro_cost: Option<u64>,
-    /// Ein Via darf in einem SMD-Pad des eigenen Netzes sitzen (RK-016).
+    /// A via may sit in an SMD pad of its own net (RK-016).
     ///
     /// @relation(RK-016, scope=function)
     pub in_pad: bool,
@@ -363,8 +362,8 @@ impl Default for ViaOptions {
     }
 }
 
-/// Vorgabe für `Options::fallback_runs`: jede Ausweichstrategie des Kerns
-/// einmal (RK-059).
+/// Default for `Options::fallback_runs`: every fallback strategy of the core
+/// once (RK-059).
 ///
 /// @relation(RK-059, scope=function)
 pub(super) const DEFAULT_FALLBACK_RUNS: u32 = 2;
@@ -396,35 +395,36 @@ impl Default for Options {
     }
 }
 
-/// Stand des Laufs, gemeldet vor jedem Netz (SIG-006).
+/// State of the run, reported before every net (SIG-006).
 ///
 /// @relation(SIG-006, scope=function)
 #[derive(Clone, Debug, Serialize)]
 pub struct Progress<'a> {
-    /// Nummer des Laufs, ab 1. Ab dem zweiten wiederholt der Kern das
-    /// Routing (RK-071, RK-059).
+    /// Number of the run, from 1. From the second on the core repeats the
+    /// routing (RK-071, RK-059).
     ///
     /// @relation(RK-059, scope=function)
     pub attempt: u32,
-    /// Nummer des Durchgangs, ab 1.
+    /// Number of the pass, from 1.
     pub pass: u32,
-    /// Das Netz, das der Kern jetzt routet.
+    /// The net that the core routes now.
     pub net: &'a str,
-    /// Stelle des Netzes in diesem Durchgang, ab 1, und ihre Zahl.
+    /// Position of the net in this pass, from 1, and their number.
     pub index: usize,
     pub count: usize,
-    /// Zahl der Netze, die schon vollständig sind, und Zahl aller Netze.
+    /// Number of nets that are already complete, and number of all nets.
     pub complete: usize,
     pub total: usize,
-    /// Der Kern routet nicht mehr, er verbessert das Ergebnis (RK-057).
+    /// The core no longer routes, it improves the result (RK-057).
     ///
     /// @relation(RK-057, scope=function)
     pub optimizing: bool,
 }
 
-/// Verbindung des Laufs nach außen: Abbruch und Meldungen zum Stand.
+/// Connection of the run to the outside: cancellation and messages about the
+/// state.
 pub struct Control<'a> {
-    /// Auf `true` gesetzt, beendet der Kern den Lauf mit dem erreichten Stand.
+    /// Once set to `true`, the core ends the run with the state reached.
     pub cancel: &'a AtomicBool,
     pub progress: &'a mut dyn FnMut(&Progress),
 }
@@ -434,64 +434,63 @@ pub struct RouteResult {
     pub tracks: Vec<NewTrack>,
     pub vias: Vec<NewVia>,
     pub nets: Vec<NetReport>,
-    /// Zahl der begonnenen Durchgänge (RK-050).
+    /// Number of passes begun (RK-050).
     ///
     /// @relation(RK-050, scope=function)
     pub passes: u32,
-    /// Zahl der Läufe: mehr als einer, wenn der Kern das Routing mit der
-    /// Stufe "auflösen" oder mit einer Ausweichstrategie wiederholt hat
-    /// (RK-059). Das Ergebnis ist das des besten Laufs.
+    /// Number of runs: more than one if the core has repeated the routing
+    /// with the level "rip up" or with a fallback strategy (RK-059). The
+    /// result is that of the best run.
     ///
     /// @relation(RK-059, scope=function)
     pub attempts: u32,
     pub end: End,
-    /// Das Netz, an dem der Kern arbeitete, als der Lauf vorzeitig endete,
-    /// wenn es unvollständig geblieben ist (RTE-042).
+    /// The net the core was working on when the run ended early, if it stayed
+    /// incomplete (RTE-042).
     ///
     /// @relation(RTE-042, scope=function)
     pub active: Option<String>,
-    /// Netze fremder Kupferflächen, durch die neue Leiterbahnen oder Vias
-    /// laufen. Nach dem nächsten Füllen weicht die Fläche dort aus, was
-    /// ihre Verbindungen trennen kann.
+    /// Nets of foreign copper zones that new tracks or vias run through.
+    /// After the next fill the zone gives way there, which can separate its
+    /// connections.
     pub crossed_zones: Vec<String>,
-    /// Inseln von Kupferflächen, von denen neues Kupfer Pads abtrennt
-    /// (RK-034).
+    /// Islands of copper zones from which new copper cuts off pads (RK-034).
     ///
     /// @relation(RK-034, scope=function)
     pub cut_zones: Vec<CutZone>,
-    /// IDs der Leiterbahnen und Vias der Platine, die beim Schieben
-    /// weichen mussten. Ihr Ersatz steht bei den neuen (RTE-031).
+    /// IDs of the tracks and vias of the board that had to give way when
+    /// shoving. Their replacement is among the new ones (RTE-031).
     ///
     /// @relation(RTE-031, scope=function)
     pub removed_tracks: Vec<String>,
     pub removed_vias: Vec<String>,
-    /// Netze, deren Kupfer der Kern verschoben hat.
+    /// Nets whose copper the core has moved.
     pub shoved: Vec<String>,
-    /// IDs gesperrter Leiterbahnen und Vias, die einer offenen Verbindung
-    /// im Weg sind und mit Erlaubnis weichen könnten (RTE-035).
+    /// IDs of locked tracks and vias that are in the way of an open
+    /// connection and could give way with permission (RTE-035).
     ///
     /// @relation(RTE-035, scope=function)
     pub locked_in_way: Vec<String>,
-    /// Netze, deren Kupfer der Kern aufgelöst hat (RTE-032). Er routet sie
-    /// selbst neu (RTE-034): Auch die nicht gewählten stehen in `nets`.
+    /// Nets whose copper the core has ripped up (RTE-032). It reroutes them
+    /// itself (RTE-034): the ones not chosen are in `nets` too.
     ///
     /// @relation(RTE-032, RTE-034, scope=function)
     pub dissolved: Vec<String>,
-    /// Abstandsverletzungen, die die Platine schon vor dem Routen enthielt
-    /// (RK-074). Sie sind keine Fehler dieses Laufs, und neues Kupfer hält
-    /// auch zu diesen Stellen den Abstand.
+    /// Clearance violations that the board contained already before routing
+    /// (RK-074). They are not errors of this run, and new copper keeps the
+    /// clearance to these places too.
     ///
     /// @relation(RK-074, scope=function)
     pub existing_violations: Vec<crate::violations::Violation>,
 }
 
-/// Eine Insel einer Kupferfläche, die nach dem nächsten Füllen zerfällt.
+/// An island of a copper zone that falls apart after the next fill.
 #[derive(Clone, Debug, Serialize)]
 pub struct CutZone {
     pub net: String,
-    /// Name der Fläche, sonst ihre Kennung.
+    /// Name of the zone, otherwise its identifier.
     pub zone: String,
     pub layer: String,
-    /// Pads, die den Anschluss an den Rest der Insel verlieren.
+    /// Pads that lose the connection to the rest of the island.
     pub pads: Vec<PadRef>,
 }

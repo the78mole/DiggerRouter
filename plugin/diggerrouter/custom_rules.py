@@ -1,32 +1,31 @@
-"""Vorgaben aus den eigenen Regeln von KiCad (RK-040, RTE-031).
+"""Constraints from the custom rules of KiCad (RK-040, RTE-031).
 
-KiCad kennt je Netzklasse nur eine Breite. Eine andere Breite auf einzelnen
-Lagen gibt der Nutzer über eigene Regeln vor (Datei ``<Projekt>.kicad_dru``,
-in KiCad unter Platineneinstellungen, Eigene Regeln):
+KiCad knows only one width per net class. The user sets another width on
+single layers through custom rules (file ``<project>.kicad_dru``, in KiCad
+under Board Setup, Custom Rules):
 
-    (rule "Innenlagen schmal"
+    (rule "Inner layers narrow"
       (layer inner)
       (condition "A.NetClass == 'HS'")
       (constraint track_width (min 0.1mm) (opt 0.15mm) (max 0.2mm)))
 
-Auch Leitungslänge und Längengleichheit stehen nur dort:
+Track length and length matching are found only there as well:
 
-    (rule "Takt"
+    (rule "Clock"
       (condition "A.NetName == '/CLK*'")
       (constraint length (min 40mm) (max 45mm)))
-    (rule "Bus gleich lang"
+    (rule "Bus equal length"
       (condition "A.NetClass == 'DDR'")
       (constraint skew (max 0.5mm)))
 
-Dieses Modul liest daraus, was der Kern braucht: je Netzklasse und Lage die
-Breite (RK-040), je Netz die erlaubte Länge und ob es beim Schieben liegen
-bleibt (RTE-031). Bedingungen wertet es aus, soweit sie nach Netzklasse und
-Netzname unterscheiden. Regeln mit anderen Bedingungen (Flächen, Bauteile,
-ein zweites Objekt) lassen sich ohne die Platine nicht auswerten: Sie werden
-genannt und nicht angewendet.
+This module reads from it what the core needs: per net class and layer the
+width (RK-040), per net the allowed length and whether it stays in place when
+shoving (RTE-031). It evaluates conditions as far as they distinguish by net
+class and net name. Rules with other conditions (zones, components, a second
+object) cannot be evaluated without the board: they are named and not applied.
 
-Die IPC-API liefert die eigenen Regeln nicht (KiCad 10.0.8), deshalb liest
-das Plugin die Datei.
+The IPC API does not deliver the custom rules (KiCad 10.0.8), therefore the
+plugin reads the file.
 
 @relation(RK-040, RTE-031, scope=file)
 """
@@ -38,15 +37,17 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from .i18n import tr
+
 
 class RuleFileError(Exception):
-    """Die Datei mit den eigenen Regeln lässt sich nicht lesen."""
+    """The file with the custom rules cannot be read."""
 
 
 def parse(text: str) -> list:
-    """Zerlegt die Datei in verschachtelte Listen. Zeichenketten in
-    Anführungszeichen werden zu ``("str", Inhalt)``, damit ein Name wie
-    ``"inner"`` nicht mit dem Schlüsselwort ``inner`` verwechselt wird.
+    """Splits the file into nested lists. Strings in quotes become ``("str",
+    content)`` so that a name like ``"inner"`` is not mistaken for the
+    keyword ``inner``.
     """
     stack: list[list] = [[]]
     i, n = 0, len(text)
@@ -55,7 +56,7 @@ def parse(text: str) -> list:
         if c.isspace():
             i += 1
         elif c == "#":
-            # Kommentar bis zum Ende der Zeile.
+            # Comment up to the end of the line.
             end = text.find("\n", i)
             i = n if end < 0 else end
         elif c == "(":
@@ -63,7 +64,7 @@ def parse(text: str) -> list:
             i += 1
         elif c == ")":
             if len(stack) < 2:
-                raise RuleFileError("schließende Klammer ohne öffnende")
+                raise RuleFileError(tr("closing parenthesis without an opening one"))
             done = stack.pop()
             stack[-1].append(done)
             i += 1
@@ -75,7 +76,7 @@ def parse(text: str) -> list:
                 out.append(text[j])
                 j += 1
             if j >= n:
-                raise RuleFileError("Zeichenkette ohne Ende")
+                raise RuleFileError(tr("string without an end"))
             stack[-1].append(("str", "".join(out)))
             i = j + 1
         else:
@@ -85,7 +86,7 @@ def parse(text: str) -> list:
             stack[-1].append(text[i:j])
             i = j
     if len(stack) != 1:
-        raise RuleFileError("öffnende Klammer ohne schließende")
+        raise RuleFileError(tr("opening parenthesis without a closing one"))
     return stack[0]
 
 
@@ -95,34 +96,34 @@ def _text(token) -> str | None:
     return token if isinstance(token, str) else None
 
 
-#: Die größte Breite, die das Plugin aus einer Regel übernimmt: 100 mm.
+#: The largest width the plugin takes from a rule: 100 mm.
 MAX_WIDTH = 100_000_000
 
-#: Die Breite, mit der der Kern rechnet, wenn keine Netzklasse eine nennt.
+#: The width the core computes with if no net class names one.
 CORE_TRACK_WIDTH = 200_000
 
 _UNITS = {"mm": 1_000_000, "um": 1_000, "mil": 25_400, "in": 25_400_000}
 _LENGTH = re.compile(r"^([0-9]*\.?[0-9]+)\s*(mm|um|mil|in)$")
 
 
-#: Die größte Leitungslänge, die das Plugin aus einer Regel übernimmt: 100 m.
+#: The largest track length the plugin takes from a rule: 100 m.
 MAX_LENGTH = 100_000_000_000
 
 
 def length(token, limit: int = MAX_WIDTH) -> int | None:
-    """Eine Länge wie ``0.15mm`` oder ``6mil`` in Nanometern."""
+    """A length like ``0.15mm`` or ``6mil`` in nanometres."""
     match = _LENGTH.match((_text(token) or "").strip())
     if not match:
         return None
     value = round(float(match.group(1)) * _UNITS[match.group(2)])
-    # Mehr ist keine Leiterbahn und brächte die Rechnung des Kerns durcheinander.
+    # More is not a track and would upset the computation of the core.
     return value if value <= limit else None
 
 
 def _glob(pattern: str, value: str, ignore_case: bool) -> bool:
-    """Vergleich wie in KiCad: ``*`` steht für beliebig viele Zeichen, ``?``
-    für eines. Ohne Rückverfolgung über mehr als einen Stern, damit auch
-    ein Muster aus einer fremden Datei schnell entschieden ist."""
+    """Comparison as in KiCad: ``*`` stands for any number of characters,
+    ``?`` for one. Without backtracking over more than one star, so that
+    a pattern from a foreign file is decided quickly too."""
     if ignore_case:
         pattern, value = pattern.casefold(), value.casefold()
     at = spot = 0
@@ -136,7 +137,7 @@ def _glob(pattern: str, value: str, ignore_case: bool) -> bool:
         elif here < len(pattern) and pattern[here] in ("?", value[at]):
             at, spot = at + 1, here + 1
         elif star >= 0:
-            # Der letzte Stern nimmt ein Zeichen mehr.
+            # The last star takes one more character.
             mark += 1
             at, spot = mark, star + 1
         else:
@@ -144,7 +145,7 @@ def _glob(pattern: str, value: str, ignore_case: bool) -> bool:
     return at == len(value) and all(c == "*" for c in pattern[spot:])
 
 
-#: Längste Bedingung und tiefste Schachtelung, die das Plugin auswertet.
+#: Longest condition and deepest nesting that the plugin evaluates.
 MAX_TOKENS = 400
 MAX_DEPTH = 40
 
@@ -162,25 +163,25 @@ _FUNCTIONS = {"a.hasnetclass": "has", "a.hasexactnetclass": "exact"}
 
 
 class Condition:
-    """Die Bedingung einer Regel, soweit sie nach Netzklasse und Netzname
-    unterscheidet.
+    """The condition of a rule, as far as it distinguishes by net class and
+    net name.
 
-    Verstanden werden ``A.NetClass``, ``A.NetName`` und ``A.Type`` mit ``==``
-    und ``!=``, ``A.hasNetclass('X')`` und ``A.hasExactNetclass('X')``,
-    verbunden mit ``&&``, ``||``, ``!`` und Klammern. Ausgewertet wird wie in
-    KiCad 10.0.8 (am DRC gemessen): ``==`` vergleicht ohne Groß- und
-    Kleinschreibung und kennt ``*`` und ``?``, die Funktionen kennen ``*`` und
-    ``?`` und achten auf Groß- und Kleinschreibung.
+    Understood are ``A.NetClass``, ``A.NetName`` and ``A.Type`` with ``==``
+    and ``!=``, ``A.hasNetclass('X')`` and ``A.hasExactNetclass('X')``,
+    combined with ``&&``, ``||``, ``!`` and parentheses. Evaluation is as in
+    KiCad 10.0.8 (measured at the DRC): ``==`` compares case-insensitively and
+    knows ``*`` and ``?``, the functions know ``*`` and ``?`` and are
+    case-sensitive.
     """
 
     def __init__(self, tree: tuple, uses_net: bool) -> None:
         self.tree = tree
-        #: Die Bedingung fragt nach dem Namen des Netzes.
+        #: The condition asks for the name of the net.
         self.uses_net = uses_net
 
     @classmethod
     def parse(cls, text: str) -> Condition | None:
-        """``None``, wenn die Bedingung mehr verlangt, als das Plugin weiß."""
+        """``None`` if the condition demands more than the plugin knows."""
         tokens: list[tuple[str, str]] = []
         at = 0
         text = text.rstrip()
@@ -203,7 +204,7 @@ class Condition:
         return cls(tree, parser.uses_net)
 
     def holds(self, class_name: str, net: str = "") -> bool:
-        """Die Bedingung trifft auf Leiterbahnen des Netzes zu."""
+        """The condition applies to tracks of the net."""
         return _holds(self.tree, class_name or "Default", net)
 
 
@@ -284,21 +285,21 @@ def _holds(tree: tuple, class_name: str, net: str) -> bool:
         return any(_glob(tree[1], part.strip(), False) for part in class_name.split(","))
     if kind == "exact":
         return _glob(tree[1], class_name, False)
-    # Das Plugin verlegt Leiterbahnen: Für sie fragt es die Regeln ab.
+    # The plugin lays tracks: it queries the rules for them.
     value = {"class": class_name, "net": net, "type": "Track"}[tree[1]]
     return _glob(tree[2], value, True)
 
 
 @dataclass
 class WidthRule:
-    """Eine eigene Regel mit der Vorgabe ``track_width``."""
+    """A custom rule with the constraint ``track_width``."""
 
     name: str
-    #: ``None`` für alle Lagen, ``"outer"``, ``"inner"`` oder ein Muster für den Namen.
+    #: ``None`` for all layers, ``"outer"``, ``"inner"`` or a pattern for the name.
     layer: str | None = None
-    #: Die Lage ist ein Name in Anführungszeichen und kein Schlüsselwort.
+    #: The layer is a name in quotes and not a keyword.
     layer_quoted: bool = False
-    #: ``None`` ohne Bedingung: Die Regel gilt für jede Klasse.
+    #: ``None`` without a condition: the rule applies to every class.
     condition: Condition | None = None
     minimum: int | None = None
     optimum: int | None = None
@@ -316,8 +317,9 @@ class WidthRule:
         return self.condition is None or self.condition.holds(name)
 
     def width(self, class_width: int | None) -> int:
-        """Die Breite, mit der der Kern unter dieser Regel verlegt: die
-        empfohlene, sonst die der Netzklasse in den Grenzen der Regel."""
+        """The width with which the core lays under this rule: the
+        recommended one, otherwise that of the net class within the
+        limits of the rule."""
         if self.optimum is not None:
             return self.optimum
         width = class_width if class_width else CORE_TRACK_WIDTH
@@ -330,17 +332,17 @@ class WidthRule:
 
 @dataclass
 class LengthRule:
-    """Eine eigene Regel zur Leitungslänge (``length``) oder zur
-    Längengleichheit (``skew``)."""
+    """A custom rule for track length (``length``) or length matching
+    (``skew``)."""
 
     name: str
     condition: Condition | None = None
-    #: Grenzen der Länge in Nanometern. Beide ``None`` heißt: Netze unter
-    #: dieser Regel bleiben beim Schieben liegen.
+    #: Limits of the length in nanometres. Both ``None`` means: nets under
+    #: this rule stay in place when shoving.
     minimum: int | None = None
     maximum: int | None = None
     fixed: bool = False
-    #: Längengleichheit (``skew``) statt Leitungslänge (``length``).
+    #: Length matching (``skew``) instead of track length (``length``).
     skew: bool = False
 
     def for_net(self, net: str, class_name: str) -> bool:
@@ -350,18 +352,18 @@ class LengthRule:
 @dataclass
 class Rules:
     widths: list[WidthRule] = field(default_factory=list)
-    #: Regeln zu Leitungslänge und Längengleichheit, in der Reihenfolge der Datei.
+    #: Rules for track length and length matching, in the order of the file.
     lengths: list[LengthRule] = field(default_factory=list)
-    #: Namen der Regeln zur Leiterbahnbreite, die das Plugin nicht auswerten kann.
+    #: Names of the rules for the track width that the plugin cannot evaluate.
     skipped: list[str] = field(default_factory=list)
-    #: Namen der Regeln zu Länge und Längengleichheit, deren Bedingung das
-    #: Plugin nicht auswerten kann.
+    #: Names of the rules for length and length matching whose condition the
+    #: plugin cannot evaluate.
     skipped_lengths: list[str] = field(default_factory=list)
 
 
 def _bounds(part: list, limit: int) -> tuple[dict[str, int], bool]:
-    """Die Grenzen ``min``, ``opt`` und ``max`` einer Vorgabe und ob alles
-    daran verstanden wurde."""
+    """The limits ``min``, ``opt`` and ``max`` of a constraint and whether
+    everything about it was understood."""
     found: dict[str, int] = {}
     understood = True
     for bound in part[2:]:
@@ -372,14 +374,14 @@ def _bounds(part: list, limit: int) -> tuple[dict[str, int], bool]:
             else:
                 found[bound[0]] = value
         else:
-            # Zum Beispiel ``(within_diff_pairs)`` oder eine Laufzeit.
+            # For example ``(within_diff_pairs)`` or a propagation delay.
             understood = False
     return found, understood
 
 
 def read(text: str) -> Rules:
-    """Die Regeln zu Leiterbahnbreite, Leitungslänge und Längengleichheit aus
-    dem Inhalt einer ``.kicad_dru``-Datei.
+    """The rules for track width, track length and length matching from the
+    content of a ``.kicad_dru`` file.
 
     @relation(RK-040, RTE-031, scope=function)
     """
@@ -404,7 +406,7 @@ def read(text: str) -> Rules:
         for part in constraints:
             if part[1] == "track_width":
                 bounds, understood = _bounds(part, MAX_WIDTH)
-                # Der Kern kennt die Breite je Netzklasse, nicht je Netz.
+                # The core knows the width per net class, not per net.
                 if known and understood and bounds and not (condition and condition.uses_net):
                     rules.widths.append(
                         WidthRule(
@@ -428,18 +430,18 @@ def read(text: str) -> Rules:
                 if part[1] == "length" and understood and layer is None:
                     rule.minimum, rule.maximum = bounds.get("min"), bounds.get("max")
                 else:
-                    # Gleich lang wie andere Netze, nur auf einer Lage oder
-                    # als Laufzeit: Das rechnet der Kern nicht nach.
+                    # As long as other nets, only on one layer or as a
+                    # propagation delay: the core does not verify that.
                     rule.fixed = True
                 rules.lengths.append(rule)
     return rules
 
 
 def layer_widths(rules: Rules, class_name: str, class_width: int | None, layers: list[str]) -> dict[str, int]:
-    """Die Breite der Netzklasse je Lage, soweit eine Regel sie vorgibt.
+    """The width of the net class per layer, as far as a rule sets it.
 
-    Treffen mehrere Regeln zu, gilt wie in KiCad die, die in der Datei
-    zuletzt steht.
+    If several rules apply, the one that comes last in the file wins, as in
+    KiCad.
     """
     found: dict[str, int] = {}
     for index, layer in enumerate(layers):
@@ -453,13 +455,12 @@ def layer_widths(rules: Rules, class_name: str, class_width: int | None, layers:
 
 
 def net_specs(rules: Rules, nets: Iterable[tuple[str, str | None]]) -> dict[str, dict]:
-    """Je Netz, was der Kern beim Schieben einhalten muss (RTE-031).
+    """Per net, what the core has to respect when shoving (RTE-031).
 
-    ``nets`` sind Paare aus Netzname und Netzklasse. Für die Länge gilt wie
-    in KiCad die Regel zur Länge, die in der Datei zuletzt steht: Der Kern verschiebt
-    das Netz nur, wenn es danach in ihren Grenzen bleibt. Ein Netz unter
-    einer Regel zur Längengleichheit bleibt liegen, so bleibt es so lang wie
-    seine Partner.
+    ``nets`` are pairs of net name and net class. For the length, as in KiCad, the
+    length rule that comes last in the file applies: the core moves the net only if
+    it stays within its limits afterwards. A net under a rule for length matching
+    stays in place, so it stays as long as its partners.
 
     @relation(RTE-031, scope=function)
     """
@@ -471,8 +472,8 @@ def net_specs(rules: Rules, nets: Iterable[tuple[str, str | None]]) -> dict[str,
         if not matching:
             continue
         spec: dict = {}
-        # Länge und Längengleichheit gelten nebeneinander. Je Vorgabe zählt
-        # die letzte Regel der Datei.
+        # Length and length matching apply side by side. For each constraint
+        # the last rule of the file counts.
         limits = [rule for rule in matching if not rule.skew]
         last = limits[-1] if limits else None
         if any(rule.skew for rule in matching) or (last is not None and last.fixed):

@@ -1,10 +1,10 @@
-# Coverage der Python-Tests (Plugin und Werkzeuge), siehe README.md.
+# Coverage of the Python tests (plugin and tools), see README.md.
 [run]
 source =
     plugin
     tools
-# Die Tests des Fensters laufen mit einem zweiten Python. Jeder Lauf schreibt
-# eine eigene Datei, "coverage combine" führt sie zusammen.
+# The window tests run with a second Python. Every run writes a file of its
+# own, "coverage combine" merges them.
 parallel = True
 
 [html]

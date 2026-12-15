@@ -1,4 +1,4 @@
-//! Sperrflächen und Kupferflächen.
+//! Keepout areas and copper zones.
 
 use super::common::{
     all_tracks, assert_clear, board, connected_after, keepout, length, pad, point, rect, route,
@@ -6,7 +6,7 @@ use super::common::{
 };
 use serde_json::{json, Value};
 
-/// Kleinster Abstand einer neuen Leiterbahn auf einer der Lagen zum Rechteck.
+/// Smallest distance of a new track on one of the layers to the rectangle.
 fn gap_to_rect(result: &Value, layers: &[&str], cx: i64, cy: i64, w: i64, h: i64) -> f64 {
     let ring: Vec<P> = rect(cx, cy, w, h)["outline"]
         .as_array()
@@ -26,7 +26,7 @@ fn gap_to_rect(result: &Value, layers: &[&str], cx: i64, cy: i64, w: i64, h: i64
 /// @relation(RK-030, scope=function)
 #[test]
 fn tracks_stay_out_of_a_keepout() {
-    // RK-030: Die Sperrfläche liegt zwischen den Pads, nur auf F.Cu.
+    // RK-030: the keepout area lies between the pads, only on F.Cu.
     let mut b = board(
         &["F.Cu", "B.Cu"],
         vec![
@@ -43,22 +43,22 @@ fn tracks_stay_out_of_a_keepout() {
     )]);
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], true);
-    // Die Leiterbahn darf auch mit ihrer Breite nicht hineinragen.
+    // The track must not reach into it with its width either.
     let gap = gap_to_rect(&result, &["F.Cu"], 5 * MM, 0, 2 * MM, 6 * MM);
     assert!(
         gap >= (WIDTH / 2) as f64,
-        "Leiterbahn in der Sperrfläche: {gap}"
+        "track in the keepout area: {gap}"
     );
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
     assert_clear(&b, &result);
 
-    // Dieselbe Fläche nur für Vias: Die Leiterbahn läuft gerade durch.
+    // The same area only for vias: the track runs straight through.
     b["keepouts"][0]["tracks"] = json!(false);
     b["keepouts"][0]["vias"] = json!(true);
     let result = route(&b, &["A"]);
     assert_eq!(result["tracks"].as_array().unwrap().len(), 1);
 
-    // Eine Sperrfläche, die keine Kupferlage nennt, gilt für den Kern nicht.
+    // A keepout area that names no copper layer does not apply to the core.
     b["keepouts"] = json!([keepout(
         &["F.SilkS"],
         rect(5 * MM, 0, 2 * MM, 6 * MM),
@@ -96,8 +96,8 @@ fn keepout_on_all_layers_blocks_the_way() {
 /// @relation(RK-030, scope=function)
 #[test]
 fn vias_stay_out_of_a_via_keepout() {
-    // Der Weg braucht ein Via: Das Ziel liegt auf der anderen Lage. Um die
-    // Mitte des Wegs sind Vias verboten.
+    // The path needs a via: the target lies on the other layer. Around the
+    // middle of the path vias are forbidden.
     let mut b = board(
         &["F.Cu", "B.Cu"],
         vec![
@@ -124,18 +124,18 @@ fn vias_stay_out_of_a_via_keepout() {
         .map(point)
         .collect();
     let gap = segment_ring(at, at, &ring);
-    assert!(gap >= (VIA / 2) as f64, "Via in der Sperrfläche: {gap}");
+    assert!(gap >= (VIA / 2) as f64, "via in the keepout area: {gap}");
     let outside = (at.0 - 5.0 * MM as f64).abs() > 3.0 * MM as f64 || at.1.abs() > 3.0 * MM as f64;
-    assert!(outside, "Via in der Sperrfläche: {at:?}");
+    assert!(outside, "via in the keepout area: {at:?}");
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
 }
 
 /// @relation(RK-030, scope=function)
 #[test]
 fn keepout_blocks_only_its_own_shape() {
-    // Eine Sperrfläche in L-Form. R2.1 liegt in der Ecke, die das L frei
-    // lässt. Sperrte der Kern das umschließende Rechteck, wäre das Pad nicht
-    // zu erreichen.
+    // A keepout area in L shape. R2.1 lies in the corner that the L leaves
+    // free. If the core blocked the bounding rectangle, the pad could not be
+    // reached.
     let mut b = board(
         &["F.Cu"],
         vec![
@@ -158,8 +158,8 @@ fn keepout_blocks_only_its_own_shape() {
 /// @relation(RK-032, scope=function)
 #[test]
 fn pads_join_the_plane_of_their_net_with_a_via() {
-    // RK-032: Zwei Pads auf F.Cu, weit auseinander. Auf B.Cu liegt die
-    // Fläche des Netzes. Je ein Via ist kürzer als die Leiterbahn.
+    // RK-032: two pads on F.Cu, far apart. On B.Cu lies the zone of the net.
+    // One via each is shorter than the track.
     let mut b = board(
         &["F.Cu", "B.Cu"],
         vec![
@@ -180,8 +180,8 @@ fn pads_join_the_plane_of_their_net_with_a_via() {
 /// @relation(RK-036, scope=function)
 #[test]
 fn class_with_loops_gets_tracks_despite_the_plane() {
-    // RK-036: Die Fläche auf F.Cu verbindet beide Pads schon. Ohne die
-    // Einstellung bleibt es dabei.
+    // RK-036: the zone on F.Cu already connects both pads. Without the
+    // setting it stays that way.
     let mut b = board(
         &["F.Cu", "B.Cu"],
         vec![tht("J1.1", "A", 0, 0), tht("J2.1", "A", 10 * MM, 0)],
@@ -191,12 +191,12 @@ fn class_with_loops_gets_tracks_despite_the_plane() {
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], true, "{result}");
     assert_eq!(result["tracks"].as_array().unwrap().len(), 0);
-    // Mit Schleifen für die Netzklasse verlegt der Kern die Leiterbahn dazu.
+    // With loops for the net class the core lays the track in addition.
     let (result, _) = route_with(&b, &["A"], json!({"loop_classes": ["Default"]}), None);
     assert_eq!(result["nets"][0]["complete"], true, "{result}");
     assert_eq!(result["tracks"].as_array().unwrap().len(), 1);
     assert_clear(&b, &result);
-    // Ein zweiter Lauf findet die Leiterbahn vor und verlegt nichts mehr.
+    // A second run finds the track and lays nothing more.
     let mut again = b.clone();
     let mut laid = result["tracks"][0].clone();
     laid["id"] = json!("t-new");
@@ -208,7 +208,7 @@ fn class_with_loops_gets_tracks_despite_the_plane() {
 /// @relation(RK-036, scope=function)
 #[test]
 fn near_pads_are_joined_directly_despite_the_plane() {
-    // Die Leiterbahn von 2 mm kostet weniger als zwei Vias.
+    // The track of 2 mm costs less than two vias.
     let mut b = board(
         &["F.Cu", "B.Cu"],
         vec![
@@ -227,8 +227,8 @@ fn near_pads_are_joined_directly_despite_the_plane() {
 /// @relation(RK-032, scope=function)
 #[test]
 fn pad_joins_the_plane_on_its_own_layer_with_a_track() {
-    // Die Fläche spart das Pad R2.1 aus (keine Verbindung), R1.1 hängt an
-    // ihr. Eine kurze Leiterbahn in die Fläche schließt R2.1 an.
+    // The zone leaves out the pad R2.1 (no connection), R1.1 is attached to
+    // it. A short track into the zone connects R2.1.
     let mut b = board(
         &["F.Cu"],
         vec![
@@ -241,7 +241,7 @@ fn pad_joins_the_plane_on_its_own_layer_with_a_track() {
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], true);
     assert_eq!(result["vias"].as_array().unwrap().len(), 0);
-    // Von R2.1 bis in die Fläche, nicht bis zu R1.1.
+    // From R2.1 into the zone, not up to R1.1.
     assert!(length(&result) < 10.0 * MM as f64, "{}", length(&result));
     assert_eq!(connected_after(&b, &result, "A"), (2, 2));
 }
@@ -249,8 +249,8 @@ fn pad_joins_the_plane_on_its_own_layer_with_a_track() {
 /// @relation(RTE-011, scope=function)
 #[test]
 fn plane_without_pads_is_no_open_connection() {
-    // Eine Fläche des Netzes, die niemand erreicht, macht das Netz nicht
-    // unvollständig: Verbunden sein müssen die Endpunkte.
+    // A zone of the net that nobody reaches does not make the net incomplete:
+    // the endpoints have to be connected.
     let mut b = board(
         &["F.Cu"],
         vec![
@@ -266,8 +266,8 @@ fn plane_without_pads_is_no_open_connection() {
     assert_eq!(result["tracks"].as_array().unwrap().len(), 1);
 }
 
-/// Sperrflächen rund um die Pads von `strip`, die nur den Weg durch den
-/// Streifen lassen.
+/// Keepout areas around the pads of `strip` that leave only the path through
+/// the strip.
 fn fence(layers: &[&str]) -> Vec<Value> {
     [
         rect(5 * MM, -14 * MM, 40 * MM, 10 * MM),
@@ -283,8 +283,8 @@ fn fence(layers: &[&str]) -> Vec<Value> {
 /// @relation(RK-034, scope=function)
 #[test]
 fn track_goes_around_a_plane_it_would_cut() {
-    // RK-034: Der gerade Weg trennte C1.1 und C2.1 voneinander. Um den
-    // Streifen herum bleibt die Fläche ganz.
+    // RK-034: the straight path would separate C1.1 and C2.1 from each other.
+    // Around the strip the zone stays whole.
     let b = strip(-8 * MM, 8 * MM);
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], true);
@@ -297,7 +297,7 @@ fn track_goes_around_a_plane_it_would_cut() {
 /// @relation(RK-034, scope=function)
 #[test]
 fn crossing_a_plane_is_fine_while_its_pads_stay_together() {
-    // Beide Pads von B liegen auf derselben Seite der Leiterbahn.
+    // Both pads of B lie on the same side of the track.
     let b = strip(-8 * MM, -5 * MM);
     let result = route(&b, &["A"]);
     assert_eq!(result["nets"][0]["complete"], true);
@@ -309,9 +309,9 @@ fn crossing_a_plane_is_fine_while_its_pads_stay_together() {
 /// @relation(RK-034, scope=function)
 #[test]
 fn unavoidable_cut_is_reported_with_its_pads() {
-    // Sperrflächen über und unter dem Streifen: Es gibt nur den Weg durch
-    // die Fläche. Die Verbindung geht vor, die Insel wird gemeldet. Zwei
-    // weitere Sperrflächen nehmen B den Weg um A herum.
+    // Keepout areas above and below the strip: there is only the path through
+    // the zone. The connection takes precedence, the island is reported. Two
+    // further keepout areas take the way around A from B.
     let mut b = strip(-8 * MM, 8 * MM);
     let mut keepouts = fence(&["F.Cu"]);
     for x in [-12 * MM / 10, 112 * MM / 10] {
@@ -324,7 +324,7 @@ fn unavoidable_cut_is_reported_with_its_pads() {
     assert_eq!(cut.len(), 1, "{}", result["cut_zones"]);
     assert_eq!(cut[0]["net"], "B");
     assert_eq!(cut[0]["layer"], "F.Cu");
-    // Zwei Pads, die auseinanderfallen: Beide sind gemeldet.
+    // Two pads that fall apart: both are reported.
     let pads: Vec<&str> = cut[0]["pads"]
         .as_array()
         .unwrap()
@@ -337,10 +337,9 @@ fn unavoidable_cut_is_reported_with_its_pads() {
 /// @relation(RK-034, UR-015, scope=function)
 #[test]
 fn pads_cut_off_a_plane_are_joined_again_with_a_track() {
-    // Der einzige Weg von A zerteilt die Fläche von B. Die Pads von B
-    // gelten danach als offen, und der Kern verbindet sie mit einer
-    // Leiterbahn um A herum, auch wenn B nicht gewählt war. Dann bleibt
-    // kein Hinweis.
+    // The only path of A splits the zone of B. The pads of B count as open
+    // afterwards, and the core connects them with a track around A, even if B
+    // was not chosen. Then no hint remains.
     let mut b = strip(-8 * MM, 8 * MM);
     b["keepouts"] = json!(fence(&["F.Cu"]));
     let result = route(&b, &["A"]);
@@ -365,8 +364,8 @@ fn pads_cut_off_a_plane_are_joined_again_with_a_track() {
 /// @relation(RK-034, RK-043, scope=function)
 #[test]
 fn excluded_net_is_not_joined_again() {
-    // B gehört zu einer ausgeschlossenen Netzklasse: Der Kern legt für B
-    // keine Leiterbahn und meldet die abgetrennten Pads.
+    // B belongs to an excluded net class: the core lays no track for B and
+    // reports the pads cut off.
     let mut b = strip(-8 * MM, 8 * MM);
     b["keepouts"] = json!(fence(&["F.Cu"]));
     b["nets"][1]["class"] = json!("Power");
@@ -385,7 +384,7 @@ fn excluded_net_is_not_joined_again() {
 /// @relation(RK-034, scope=function)
 #[test]
 fn second_layer_spares_the_plane() {
-    // Mit einer zweiten Lage führt der Weg unter dem Streifen durch.
+    // With a second layer the path leads through below the strip.
     let mut b = strip(-8 * MM, 8 * MM);
     b["layers"] = json!([{"name": "F.Cu"}, {"name": "B.Cu"}]);
     b["keepouts"] = json!(fence(&["F.Cu"]));
@@ -396,9 +395,9 @@ fn second_layer_spares_the_plane() {
     assert_clear(&b, &result);
 }
 
-/// A hängt erst durch das Routen an seinem Streifen: R1.1 liegt in ihm,
-/// R2.1 kommt mit einer Leiterbahn dazu. B will quer durch den Streifen,
-/// zwischen den beiden Anschlüssen. Seine Pads liegen bei `-x` und `10 mm + x`.
+/// A is attached to its strip only through the routing: R1.1 lies in it, R2.1
+/// is added with a track. B wants to go across the strip, between the two
+/// connections. Its pads lie at `-x` and `10 mm + x`.
 fn joined_strip(x: i64) -> Value {
     let mut b = board(
         &["F.Cu"],
@@ -417,14 +416,14 @@ fn joined_strip(x: i64) -> Value {
 /// @relation(RK-034, scope=function)
 #[test]
 fn pad_joined_to_a_plane_during_the_run_is_protected() {
-    // B ist das längere Netz und kommt nach A an die Reihe. Der gerade Weg
-    // trennte R2.1 von R1.1: B weicht aus.
+    // B is the longer net and gets its turn after A. The straight path would
+    // separate R2.1 from R1.1: B gives way.
     let b = joined_strip(5 * MM);
     let result = route(&b, &["A", "B"]);
     assert_eq!(result["nets"][0]["complete"], true);
     assert_eq!(result["nets"][1]["complete"], true);
     assert_eq!(result["cut_zones"], json!([]));
-    // Keine Leiterbahn im Streifen zwischen den beiden Anschlüssen.
+    // No track in the strip between the two connections.
     let between = gap_to_rect(&result, &["F.Cu"], 5 * MM, 0, 2 * MM, 15 * MM);
     assert!(between >= (WIDTH / 2) as f64, "{between}");
     assert_clear(&b, &result);
@@ -433,10 +432,10 @@ fn pad_joined_to_a_plane_during_the_run_is_protected() {
 /// @relation(RK-032, scope=function)
 #[test]
 fn plane_behind_new_copper_is_no_target() {
-    // B ist das kürzere Netz und liegt schon quer im Streifen, wenn A an
-    // die Reihe kommt. Ein Anschluss von R2.1 an das obere Stück des
-    // Streifens hinge nach dem Füllen nicht mehr an R1.1: A führt die
-    // Leiterbahn deshalb bis zum Pad.
+    // B is the shorter net and already lies across the strip when A gets its
+    // turn. A connection of R2.1 to the upper piece of the strip would no
+    // longer be attached to R1.1 after filling: A therefore leads the track
+    // up to the pad.
     let b = joined_strip(0);
     let result = route(&b, &["A", "B"]);
     assert_eq!(result["nets"][0]["complete"], true);
@@ -452,7 +451,7 @@ fn plane_behind_new_copper_is_no_target() {
     assert_clear(&b, &result);
 }
 
-/// Zwei Pads von A, dazwischen ein Streifen der Fläche von B auf F.Cu.
+/// Two pads of A, between them a strip of the zone of B on F.Cu.
 fn across_a_zone() -> Value {
     let mut b = board(
         &["F.Cu"],
@@ -469,7 +468,8 @@ fn across_a_zone() -> Value {
 /// @relation(RK-033, scope=function)
 #[test]
 fn foreign_zone_costs_more() {
-    // RK-033: Quer durch die Fläche sind es 2 mm, außen herum knapp 3 mm mehr.
+    // RK-033: across the zone it is 2 mm, around the outside just under 3 mm
+    // more.
     let b = across_a_zone();
     let through = |options: Value| {
         let (result, _) = route_with(&b, &["A"], options, None);
@@ -480,14 +480,15 @@ fn foreign_zone_costs_more() {
     assert!(through(json!({})));
     assert!(through(json!({"zones": {"cost": 1.5}})));
     assert!(!through(json!({"zones": {"cost": 5}})));
-    // Ein Faktor unter 1 zählt wie 1: Die Fläche zieht keine Leiterbahn an.
+    // A factor below 1 counts like 1: the zone attracts no track.
     assert!(through(json!({"zones": {"cost": 0.1}})));
 }
 
 /// @relation(RK-033, scope=function)
 #[test]
 fn zone_cost_can_differ_by_net_and_zone() {
-    // RK-033: Die Fläche geht vor ihrem Netz, das Netz vor der Vorgabe.
+    // RK-033: the zone takes precedence over its net, the net over the
+    // default.
     let b = across_a_zone();
     let through = |zones: Value| {
         let (result, _) = route_with(&b, &["A"], json!({"zones": zones}), None);
@@ -508,7 +509,8 @@ fn zone_cost_can_differ_by_net_and_zone() {
 /// @relation(RK-033, scope=function)
 #[test]
 fn zone_as_obstacle_is_not_entered() {
-    // RK-033: Die Fläche reicht hier viel weiter, als ein Umweg je lohnte.
+    // RK-033: the zone reaches much further here than a detour would ever pay
+    // off.
     let mut b = across_a_zone();
     b["zones"] = json!([zone("B", "F.Cu", rect(5 * MM, 0, 2 * MM, 60 * MM))]);
     let (usual, _) = route_with(&b, &["A"], json!({"zones": {"cost": 5}}), None);
@@ -529,8 +531,8 @@ fn zone_as_obstacle_is_not_entered() {
 /// @relation(RK-033, scope=function)
 #[test]
 fn zone_as_obstacle_takes_no_foreign_via() {
-    // Auf F.Cu trennt eine Leiterbahn von B die Pads bis zum Rand, auf B.Cu
-    // liegt um R2.1 die Fläche von B: Jedes Via säße in ihr.
+    // On F.Cu a track of B separates the pads up to the edge, on B.Cu the
+    // zone of B lies around R2.1: every via would sit in it.
     let mut b = board(
         &["F.Cu", "B.Cu"],
         vec![
@@ -557,7 +559,7 @@ fn zone_as_obstacle_takes_no_foreign_via() {
 /// @relation(RK-033, scope=function)
 #[test]
 fn own_zone_is_no_obstacle() {
-    // Die Fläche des eigenen Netzes bleibt Ziel und Weg.
+    // The zone of the own net stays target and path.
     let mut b = across_a_zone();
     b["zones"] = json!([zone("A", "F.Cu", rect(5 * MM, 0, 2 * MM, 60 * MM))]);
     let (result, _) = route_with(&b, &["A"], json!({"zones": {"cost": "obstacle"}}), None);
@@ -573,7 +575,7 @@ fn own_zone_is_no_obstacle() {
 /// @relation(RK-033, scope=function)
 #[test]
 fn any_angle_respects_the_zone_cost() {
-    // Das Geradeziehen kürzt nicht durch die Fläche ab.
+    // Straightening does not cut short through the zone.
     let mut b = board(
         &["F.Cu"],
         vec![
@@ -595,8 +597,8 @@ fn any_angle_respects_the_zone_cost() {
 /// @relation(RK-033, scope=function)
 #[test]
 fn hole_in_an_obstacle_zone_stays_free() {
-    // Die Fläche von B ist ein Hindernis, R2.1 von A liegt in ihrem Loch
-    // und R1.1 auch: Der Weg im Loch bleibt frei.
+    // The zone of B is an obstacle, R2.1 of A lies in its hole and R1.1 too:
+    // the path in the hole stays free.
     let mut b = board(
         &["F.Cu"],
         vec![

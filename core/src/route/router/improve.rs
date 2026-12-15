@@ -1,4 +1,4 @@
-//! Nachoptimierung: legt die Verbindungen eines Netzes einzeln neu.
+//! Post-optimisation: relays the connections of a net one by one.
 //!
 //! @relation(RK-057, scope=file)
 
@@ -12,14 +12,14 @@ use crate::route::search::{direction, octile};
 use crate::route::world::Costly;
 use crate::route::{BEND_45, BEND_90, NO_DIR};
 
-/// Um so viel muss eine Verbindung in der Nachoptimierung besser werden,
-/// damit sie die alte ersetzt.
+/// By this much a connection has to get better in the post-optimisation in
+/// order to replace the old one.
 const MIN_GAIN: u64 = 50_000;
 
 impl Router<'_> {
-    /// Was die Verbindung in der Suche kostet: Länge, Vias, Knicke und die
-    /// Aufschläge der Einstellungen. `None`, wenn die Suche sie so nicht
-    /// ginge, etwa über eine Lage, die zu meiden ist.
+    /// What the connection costs in the search: length, vias, bends and the
+    /// surcharges of the settings. `None` if the search would not take it
+    /// that way, for instance over a layer that is to be avoided.
     pub(in crate::route) fn price(&self, params: Params, path: &[(Pt, usize)]) -> Option<u64> {
         let costly: Vec<&Costly> = self.world.foreign_zones(params.net).collect();
         let mut sum = 0;
@@ -27,9 +27,9 @@ impl Router<'_> {
         for pair in path.windows(2) {
             let ((a, la), (b, lb)) = (pair[0], pair[1]);
             if la != lb {
-                // Der Typ, den die Suche an dieser Stelle wählt (RK-022).
-                // Liegt die Verbindung schon, passt dort kein weiteres Via:
-                // Dann zählt das durchgehende.
+                // The type that the search chooses at this place (RK-022). If
+                // the connection is already laid, no further via fits there:
+                // then the through via counts.
                 sum += self
                     .world
                     .via_choice(&params, &self.tune.via_costs, a, la, lb)
@@ -45,7 +45,7 @@ impl Router<'_> {
                 }
                 (b.x - a.x).abs().max((b.y - a.y).abs()) as u64 * per / 10_000
             } else {
-                // Freie Winkel: die Länge zum Satz der Lage.
+                // Free angles: the length at the rate of the layer.
                 let per = self.tune.rate[la].iter().copied().max().unwrap_or(0);
                 if per == 0 {
                     return None;
@@ -69,10 +69,11 @@ impl Router<'_> {
         Some(sum)
     }
 
-    /// Legt jede Verbindung des Netzes einzeln neu, während alles andere
-    /// liegen bleibt (RK-057). Die neue bleibt nur, wenn sie weniger kostet,
-    /// nicht mehr Verbindungen offen sind und keine Kupferfläche mehr Pads
-    /// verliert. Sonst kommt die alte zurück. Meldet, ob etwas besser wurde.
+    /// Relays every connection of the net one by one while everything else
+    /// stays in place (RK-057). The new one stays only if it costs less, no
+    /// more connections are open and no copper zone loses more pads.
+    /// Otherwise the old one comes back. Reports whether something got
+    /// better.
     ///
     /// @relation(RK-057, scope=function)
     pub(in crate::route) fn improve(&mut self, job: &mut Job) -> bool {
@@ -82,8 +83,8 @@ impl Router<'_> {
             if self.stop().is_some() {
                 break;
             }
-            // Als die Verbindung entstand, war sie die günstigste. Besser
-            // kann sie nur werden, wo seither Kupfer des Netzes dazukam.
+            // When the connection was created it was the cheapest. It can get
+            // better only where copper of the net has been added since.
             if job.laid[k].dead || !job.laid[k + 1..].iter().any(|later| !later.dead) {
                 continue;
             }
@@ -94,7 +95,8 @@ impl Router<'_> {
             let Some(price) = self.price(job.params, &job.laid[k].path) else {
                 continue;
             };
-            // Kürzer als die Luftlinie zwischen den beiden Teilen wird sie nie.
+            // It never gets shorter than the straight line between the two
+            // parts.
             if let [a, b] = &parts[..] {
                 let gap = a
                     .anchors
@@ -106,7 +108,7 @@ impl Router<'_> {
                     continue;
                 }
             }
-            // Die Verbindung herausnehmen.
+            // Take out the connection.
             let unit = job.laid[k].unit;
             self.world.take(unit);
             let planes: Vec<_> = self.planes.iter().map(|p| p.state()).collect();
@@ -120,7 +122,7 @@ impl Router<'_> {
                 job.laid.len(),
             );
             let counts = (job.tracks, job.vias);
-            // Vias nur, wo schon eines war: Es sollen nicht mehr werden.
+            // Vias only where there already was one: there shall not be more.
             let vias = path.windows(2).any(|pair| pair[0].1 != pair[1].1);
             self.ceiling = Some((price, vias));
             self.route_job(job);
@@ -131,8 +133,8 @@ impl Router<'_> {
                 .sum::<Option<u64>>();
             let better = self.stop().is_none()
                 && ends(&job.parts) <= open
-                // Keine Kupferfläche verliert ein Pad, das vorher an ihr
-                // hing, und es werden nicht mehr Vias.
+                // No copper zone loses a pad that was attached to it before,
+                // and there are no more vias.
                 && self
                     .planes
                     .iter()

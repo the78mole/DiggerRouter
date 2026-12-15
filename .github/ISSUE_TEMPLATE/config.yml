@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Frage oder Idee
+  - name: Question or idea / Frage oder Idee
     url: https://github.com/the78mole/DiggerRouter/discussions
-    about: Fragen zur Benutzung und Ideen, die noch nicht ausgereift sind, passen besser in eine Diskussion.
-  - name: Sicherheitslücke
+    about: Questions about usage and ideas that are not mature yet fit better into a discussion.
+  - name: Security vulnerability / Sicherheitslücke
     url: https://github.com/the78mole/DiggerRouter/security/advisories/new
-    about: Bitte nicht öffentlich melden, sondern privat über GitHub.
+    about: Please do not report publicly, but privately through GitHub.

@@ -1,0 +1,370 @@
+[DOCUMENT]
+MID: 73084828895d43bfaa71fa9eb1b54f54
+TITLE: DiggerRouter: Deployment and Project Site
+UID: DR-SYS-BER
+VERSION: @GIT_VERSION (Git-Branch: @GIT_BRANCH)
+DATE: @GIT_COMMIT_DATETIME
+PREFIX: BER-
+OPTIONS:
+  ENABLE_MID: True
+  VIEW_STYLE: Table
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: @diggerrouter
+
+[TEXT]
+MID: d50a21364d33410a8c5802af25b53739
+STATEMENT: >>>
+This document describes how the plugin reaches the user and what the project site on GitHub Pages shows. The tools for it are in ``tools/`` and run in the workflow ``Build``.
+<<<
+COMMENT: >>>
+[DE] Dieses Dokument beschreibt, wie das Plugin zum Nutzer kommt und was die Projektseite auf GitHub Pages zeigt. Die Werkzeuge dazu liegen in ``tools/`` und laufen im Workflow ``Build``.
+<<<
+
+[[SECTION]]
+MID: f54db227ee6747d3b0c174ba59010e20
+TITLE: Package for the plugin manager
+
+[REQUIREMENT]
+MID: 5ff967ebbe8246888b21b9f80cccb11a
+UID: BER-001
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Package for the plugin manager
+STATEMENT: >>>
+The build shall produce the plugin as a package that the Plugin and Content Manager of KiCad 9 and KiCad 10 can install. The package shall contain the actions of the plugin, their icons and the list of the required Python packages.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Paket für den Plugin-Manager
+
+Der Build muss das Plugin als ein Paket erzeugen, das der Plugin- und Content-Manager von KiCad 9 und KiCad 10 installieren kann. Das Paket muss die Aktionen des Plugins, deren Symbole und die Liste der benötigten Python-Pakete enthalten.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-032
+
+[REQUIREMENT]
+MID: 09eef7797c50475c9115d82ec1839cce
+UID: BER-002
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Routing core of all platforms in the package
+STATEMENT: >>>
+The package shall contain the routing core for every platform from [LINK: ARCH-015] as an executable program. If the core of a platform is missing, the build shall abort and name the platform.
+<<<
+RATIONALE: >>>
+The plugin manager only distinguishes Windows, macOS and Linux and knows no processor architecture. One package for all platforms does not need this distinction.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Routing-Kern aller Plattformen im Paket
+
+Das Paket muss den Routing-Kern für jede Plattform aus [LINK: ARCH-015] als ausführbares Programm enthalten. Fehlt der Kern einer Plattform, muss der Build abbrechen und die Plattform nennen.
+
+Begründung: Der Plugin-Manager unterscheidet nur Windows, macOS und Linux und kennt keine Prozessorarchitektur. Ein Paket für alle Plattformen kommt ohne diese Unterscheidung aus.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-032
+
+[REQUIREMENT]
+MID: b0c1eee4ef5c47ec9727ac495a823bd6
+UID: BER-003
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Version of the package
+STATEMENT: >>>
+Every state on ``main`` shall result in a new version. Plugin and routing core of a package shall carry the same version. The build shall reject a version that the plugin manager does not accept.
+<<<
+RATIONALE: >>>
+The plugin manager only allows numbers of the form ``major.minor.patch``.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Version des Pakets
+
+Jeder Stand auf ``main`` muss eine neue Version ergeben. Plugin und Routing-Kern eines Pakets müssen dieselbe Version tragen. Der Build muss eine Version ablehnen, die der Plugin-Manager nicht annimmt.
+
+Begründung: Der Plugin-Manager lässt nur Zahlen der Form ``major.minor.patch`` zu.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-032
+
+[REQUIREMENT]
+MID: 8937df16a9104de0b4240e61d404ca36
+UID: BER-004
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Version description with checksum
+STATEMENT: >>>
+For every package, the build shall produce a version description with the address of the package in the release, its size and its SHA-256 checksum.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Versionsbeschreibung mit Prüfsumme
+
+Der Build muss zu jedem Paket eine Versionsbeschreibung mit der Adresse des Pakets im Release, seiner Größe und seiner SHA-256-Prüfsumme erzeugen.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-032
+
+[REQUIREMENT]
+MID: 406488e61d634c4f88281968e037bb79
+UID: BER-005
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Reproducible package
+STATEMENT: >>>
+The same inputs shall result in the same package byte for byte.
+<<<
+RATIONALE: >>>
+Only then can a published package be rebuilt from the source and compared with its checksum.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Reproduzierbares Paket
+
+Dieselben Eingaben müssen Byte für Byte dasselbe Paket ergeben.
+
+Begründung: Nur so lässt sich ein veröffentlichtes Paket aus dem Quelltext nachbauen und mit seiner Prüfsumme vergleichen.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-032
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 0bce2ca7319e4962987ffe8807794f6e
+TITLE: Repository for the plugin manager
+
+[REQUIREMENT]
+MID: fe0ee4ca93974ff0a728e8335b353a14
+UID: BER-010
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Repository for the plugin manager
+STATEMENT: >>>
+The project shall publish a repository for the Plugin and Content Manager on GitHub Pages. It shall list all published versions of the plugin, the newest first.
+<<<
+RATIONALE: >>>
+The user enters the address of the repository once in the plugin manager and is offered every new version afterwards.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Repository für den Plugin-Manager
+
+Das Projekt muss auf GitHub Pages ein Repository für den Plugin- und Content-Manager veröffentlichen. Es muss alle veröffentlichten Versionen des Plugins nennen, die neueste zuerst.
+
+Begründung: Der Nutzer trägt die Adresse des Repositorys einmal im Plugin-Manager ein und bekommt danach jede neue Version angeboten.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-032
+
+[REQUIREMENT]
+MID: 9085691c7ed842c3bc06b4f1f84a2ef2
+UID: BER-011
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Only checked versions in the repository
+STATEMENT: >>>
+The build may add a version to the repository only if its version description matches the tag of its release, points to the package of this release, and size and checksum match the package. Otherwise the build shall abort.
+<<<
+RATIONALE: >>>
+The version description comes from a release and ends up in the public package list. It must not point to a foreign package.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Nur geprüfte Versionen im Repository
+
+Der Build darf eine Version nur in das Repository aufnehmen, wenn ihre Versionsbeschreibung zum Tag ihres Release passt, auf das Paket dieses Release zeigt und Größe und Prüfsumme zum Paket passen. Andernfalls muss der Build abbrechen.
+
+Begründung: Die Versionsbeschreibung kommt aus einem Release und landet in der öffentlichen Paketliste. Sie darf nicht auf ein fremdes Paket zeigen.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-032
+
+[REQUIREMENT]
+MID: 1212d8fdb8974350b647d90aa0f86567
+UID: BER-012
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Check against the schema of KiCad
+STATEMENT: >>>
+The build shall check the files of the package and of the repository against the schema that KiCad specifies for the plugin manager and abort on a deviation.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Prüfung gegen das Schema von KiCad
+
+Der Build muss die Dateien des Pakets und des Repositorys gegen das Schema prüfen, das KiCad für den Plugin-Manager vorgibt, und bei einer Abweichung abbrechen.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-032
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: a2e1f46412064cbba4b7a06b041f31cb
+TITLE: Project site
+
+[REQUIREMENT]
+MID: b59bcd71d6de4dab917d6ad2cab6c150
+UID: BER-020
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Overview page with key figures
+STATEMENT: >>>
+The start page of the project site shall show key figures on tiles: state of implementation of the requirements, share of requirements with a reference in the code, result of the tests and coverage for Rust and Python. Each tile shall lead to a page with the details. The key figures shall additionally be available in a file ``metrics.json``.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Übersichtsseite mit Kennzahlen
+
+Die Startseite der Projektseite muss Kennzahlen auf Kacheln zeigen: Stand der Umsetzung der Anforderungen, Anteil der Anforderungen mit Verweis im Code, Ergebnis der Tests und Coverage für Rust und Python. Jede Kachel muss auf eine Seite mit den Einzelheiten führen. Die Kennzahlen müssen zusätzlich in einer Datei ``metrics.json`` stehen.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-034
+
+[REQUIREMENT]
+MID: ebd2b2dd07864e91b3f1dd16941cddcd
+UID: BER-021
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Key figures on the requirements
+STATEMENT: >>>
+The overview page shall count the requirements by ``STATUS``, for all requirements and for the milestone ``Base``. Only a marker in the files that StrictDoc also searches counts as a reference in the code.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Kennzahlen zu den Anforderungen
+
+Die Übersichtsseite muss die Anforderungen nach ``STATUS`` zählen, für alle Anforderungen und für die Ausbaustufe ``Basis``. Als Verweis im Code zählt nur ein Marker in den Dateien, die auch StrictDoc durchsucht.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-034
+
+[REQUIREMENT]
+MID: b1c197abde3a4a229270b036350d11c2
+UID: BER-022
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Test report
+STATEMENT: >>>
+The project site shall show a test report that names, per test run, the number of passed, failed and skipped tests and the message for every failure.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Testbericht
+
+Die Projektseite muss einen Testbericht zeigen, der je Testlauf die Zahl der bestandenen, fehlgeschlagenen und übersprungenen Tests und zu jedem Fehlschlag die Meldung nennt.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-034
+
+[REQUIREMENT]
+MID: 03966a3250694f6ca104babaaccf6353
+UID: BER-023
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Missing inputs
+STATEMENT: >>>
+If the report of a test run or the coverage is missing, or if the file is unreadable, the tile shall show that instead of aborting the build of the site. If the export of the requirements is missing, the build shall abort and leave the previously built site in place.
+<<<
+RATIONALE: >>>
+The site should also appear when tests fail or abort.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Fehlende Eingaben
+
+Fehlt der Bericht eines Testlaufs oder die Coverage, oder ist die Datei nicht lesbar, muss die Kachel das anzeigen, statt den Bau der Seite abzubrechen. Fehlt der Export der Anforderungen, muss der Bau abbrechen und die zuvor gebaute Seite stehen lassen.
+
+Begründung: Die Seite soll auch dann erscheinen, wenn Tests fehlschlagen oder abbrechen.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-034
+
+[REQUIREMENT]
+MID: 70418e07242747d79a8e14a9dc853f1f
+UID: BER-024
+STATUS: Proposed
+MILESTONE: Base
+TITLE: Old addresses redirect
+STATEMENT: >>>
+The export of the requirements shall be located under ``anforderungen/``. Addresses from the time when it was in the root directory shall redirect to the new address.
+<<<
+COMMENT: >>>
+[Claude] Derived from the existing code on 2026-12-07 so that code and tests can refer to a requirement. The code on ``main`` already fulfils the statement.
+<<<
+COMMENT: >>>
+[DE] Alte Adressen leiten weiter
+
+Der Export der Anforderungen muss unter ``anforderungen/`` liegen. Adressen aus der Zeit, als er im Wurzelverzeichnis lag, müssen auf die neue Adresse weiterleiten.
+
+Kommentar: [Claude] Am 07.12.2026 aus dem vorhandenen Code abgeleitet, damit Code und Tests auf eine Anforderung verweisen können. Der Code auf ``main`` erfüllt die Aussage schon.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-034
+
+[[/SECTION]]

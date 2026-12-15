@@ -1,15 +1,15 @@
-//! Exakte Geometrie auf Ganzzahlen.
+//! Exact geometry on integers.
 //!
-//! Alle Koordinaten sind Nanometer wie in KiCad. Die Prädikate rechnen mit
-//! `i128` und sind damit für Platinen bis über einen Meter Kantenlänge exakt.
-//! Kein Prädikat rundet, deshalb hält das Ergebnis die Abstände auch auf den
-//! Koordinaten von KiCad ein (RK-005).
+//! All coordinates are nanometres as in KiCad. The predicates compute with
+//! `i128` and are thus exact for boards of more than a metre edge length. No
+//! predicate rounds, therefore the result keeps the clearances also on the
+//! coordinates of KiCad (RK-005).
 //!
 //! @relation(RK-005, scope=file)
 
 use serde::{Deserialize, Serialize};
 
-/// Punkt in Nanometern. In JSON ein Paar `[x, y]`.
+/// Point in nanometres. In JSON a pair `[x, y]`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 #[serde(from = "(i64, i64)", into = "(i64, i64)")]
 pub struct Pt {
@@ -34,20 +34,20 @@ impl Pt {
         Pt { x, y }
     }
 
-    /// Quadrat des Abstands zu `other`.
+    /// Square of the distance to `other`.
     pub fn dist2(self, other: Pt) -> i128 {
         let dx = (self.x - other.x) as i128;
         let dy = (self.y - other.y) as i128;
         dx * dx + dy * dy
     }
 
-    /// Abstand zu `other` in Nanometern.
+    /// Distance to `other` in nanometres.
     pub fn dist(self, other: Pt) -> f64 {
         (self.dist2(other) as f64).sqrt()
     }
 }
 
-/// Achsenparalleles Rechteck, Ränder eingeschlossen.
+/// Axis-parallel rectangle, edges included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BBox {
     pub min: Pt,
@@ -101,8 +101,8 @@ impl BBox {
     }
 }
 
-/// Kreuzprodukt von `a - o` und `b - o`. Positiv, wenn `b` in einem
-/// Koordinatensystem mit y nach oben links von `o -> a` liegt.
+/// Cross product of `a - o` and `b - o`. Positive if `b` lies to the left of
+/// `o -> a` in a coordinate system with y pointing up.
 pub fn cross(o: Pt, a: Pt, b: Pt) -> i128 {
     (a.x - o.x) as i128 * (b.y - o.y) as i128 - (a.y - o.y) as i128 * (b.x - o.x) as i128
 }
@@ -111,7 +111,7 @@ fn dot(o: Pt, a: Pt, b: Pt) -> i128 {
     (a.x - o.x) as i128 * (b.x - o.x) as i128 + (a.y - o.y) as i128 * (b.y - o.y) as i128
 }
 
-/// Liegt `p` auf der Strecke `a`-`b` (Enden eingeschlossen)?
+/// Does `p` lie on the segment `a`-`b` (ends included)?
 pub fn on_segment(p: Pt, a: Pt, b: Pt) -> bool {
     cross(a, b, p) == 0
         && p.x >= a.x.min(b.x)
@@ -120,8 +120,7 @@ pub fn on_segment(p: Pt, a: Pt, b: Pt) -> bool {
         && p.y <= a.y.max(b.y)
 }
 
-/// Haben die Strecken `a`-`b` und `c`-`d` einen gemeinsamen Punkt? Berühren
-/// zählt.
+/// Do the segments `a`-`b` and `c`-`d` have a common point? Touching counts.
 pub fn segments_intersect(a: Pt, b: Pt, c: Pt, d: Pt) -> bool {
     let d1 = cross(c, d, a).signum();
     let d2 = cross(c, d, b).signum();
@@ -136,7 +135,7 @@ pub fn segments_intersect(a: Pt, b: Pt, c: Pt, d: Pt) -> bool {
         || (d4 == 0 && on_segment(d, a, b))
 }
 
-/// Ist `p` höchstens `r` von der Strecke `a`-`b` entfernt?
+/// Is `p` at most `r` away from the segment `a`-`b`?
 pub fn point_near_segment(p: Pt, a: Pt, b: Pt, r: i64) -> bool {
     let r2 = r as i128 * r as i128;
     let len2 = a.dist2(b);
@@ -151,7 +150,8 @@ pub fn point_near_segment(p: Pt, a: Pt, b: Pt, r: i64) -> bool {
         return p.dist2(b) <= r2;
     }
     let c = cross(a, b, p);
-    // Abstand² = c² / len². Erst grob prüfen, damit c² nicht überläuft.
+    // distance² = c² / len². Check roughly first so that c² does not
+    // overflow.
     if c.unsigned_abs() > (1u128 << 62) {
         return false;
     }
@@ -161,8 +161,8 @@ pub fn point_near_segment(p: Pt, a: Pt, b: Pt, r: i64) -> bool {
     }
 }
 
-/// Ist `p` höchstens `r` vom Linienzug `points` entfernt? Ein einzelner Punkt
-/// ist ein Kreis.
+/// Is `p` at most `r` away from the polyline `points`? A single point is a
+/// circle.
 pub fn point_near_polyline(p: Pt, points: &[Pt], r: i64) -> bool {
     match points {
         [] => false,
@@ -173,7 +173,7 @@ pub fn point_near_polyline(p: Pt, points: &[Pt], r: i64) -> bool {
     }
 }
 
-/// Sind die Strecken `a`-`b` und `c`-`d` höchstens `r` voneinander entfernt?
+/// Are the segments `a`-`b` and `c`-`d` at most `r` apart?
 pub fn segments_near(a: Pt, b: Pt, c: Pt, d: Pt, r: i64) -> bool {
     segments_intersect(a, b, c, d)
         || point_near_segment(a, c, d, r)
@@ -182,27 +182,28 @@ pub fn segments_near(a: Pt, b: Pt, c: Pt, d: Pt, r: i64) -> bool {
         || point_near_segment(d, a, b, r)
 }
 
-/// Zerlegt einen Linienzug in Strecken. Ein einzelner Punkt ergibt eine
-/// Strecke der Länge 0.
+/// Splits a polyline into segments. A single point yields a segment of length
+/// 0.
 pub fn segments(points: &[Pt]) -> impl Iterator<Item = (Pt, Pt)> + '_ {
     let single = (points.len() == 1).then(|| (points[0], points[0]));
     points.windows(2).map(|w| (w[0], w[1])).chain(single)
 }
 
-/// Sind zwei Linienzüge höchstens `r` voneinander entfernt?
+/// Are two polylines at most `r` apart?
 pub fn polylines_near(a: &[Pt], b: &[Pt], r: i64) -> bool {
     segments(a).any(|(p, q)| segments(b).any(|(u, v)| segments_near(p, q, u, v, r)))
 }
 
-/// Polygon mit Löchern. Innen ist, was eine ungerade Zahl von Rändern
-/// umschließt (Even-Odd-Regel), der Rand gehört dazu.
+/// Polygon with holes. Inside is what an odd number of boundaries encloses
+/// (even-odd rule), the boundary belongs to it.
 ///
-/// Die Kanten sind nach waagerechten Streifen sortiert. Damit bleiben Abfragen
-/// auch auf gefüllten Kupferflächen mit sehr vielen Kanten schnell.
+/// The edges are sorted by horizontal strips. That keeps queries fast also on
+/// filled copper zones with very many edges.
 #[derive(Clone, Debug)]
 pub struct Polygon {
     edges: Vec<(Pt, Pt)>,
-    /// Ein Punkt je Rand, für den Test "liegt ganz in einem anderen Polygon".
+    /// One point per boundary, for the test "lies completely inside another
+    /// polygon".
     ring_points: Vec<Pt>,
     bbox: BBox,
     slab_height: i64,
@@ -210,9 +211,9 @@ pub struct Polygon {
 }
 
 impl Polygon {
-    /// Baut ein Polygon aus Rändern: der erste ist der Umriss, die weiteren
-    /// sind Löcher. Ränder mit weniger als drei Punkten entfallen. Ohne
-    /// gültigen Rand gibt es kein Polygon.
+    /// Builds a polygon from boundaries: the first one is the outline, the
+    /// others are holes. Boundaries with fewer than three points are dropped.
+    /// Without a valid boundary there is no polygon.
     pub fn new(rings: &[Vec<Pt>]) -> Option<Polygon> {
         let mut edges = Vec::new();
         let mut ring_points = Vec::new();
@@ -238,10 +239,9 @@ impl Polygon {
         let slab_count = (edges.len() / 8).clamp(1, 4096);
         let height = bbox.max.y - bbox.min.y + 1;
         let slab_height = (height + slab_count as i64 - 1) / slab_count as i64;
-        // Eine Kante steht in jedem Streifen, den sie berührt. Viele lange
-        // Kanten dürfen den Index nicht aufblähen: Die Streifen sind
-        // mindestens so hoch, dass er höchstens viermal so viele Einträge
-        // wie Kanten hat.
+        // An edge is listed in every strip it touches. Many long edges must
+        // not bloat the index: the strips are at least so high that it has at
+        // most four times as many entries as edges.
         let span: i128 = edges.iter().map(|(a, b)| (a.y - b.y).abs() as i128).sum();
         let min_height = (span / (3 * edges.len() as i128)) as i64;
         let slab_height = slab_height.max(min_height);
@@ -267,7 +267,7 @@ impl Polygon {
         self.bbox
     }
 
-    /// Die Ecken des Umrisses, ohne Löcher.
+    /// The corners of the outline, without holes.
     pub fn outline(&self) -> Vec<Pt> {
         let Some(&(first, _)) = self.edges.first() else {
             return Vec::new();
@@ -282,7 +282,7 @@ impl Polygon {
         points
     }
 
-    /// Die Kanten der Löcher.
+    /// The edges of the holes.
     pub fn hole_edges(&self) -> &[(Pt, Pt)] {
         let Some(&(first, _)) = self.edges.first() else {
             return &[];
@@ -306,8 +306,8 @@ impl Polygon {
         (lo as usize, hi as usize)
     }
 
-    /// Kanten, die den Bereich `y_min..=y_max` berühren können. Eine Kante
-    /// über mehrere Streifen kommt mehrfach vor.
+    /// Edges that can touch the range `y_min..=y_max`. An edge across several
+    /// strips occurs several times.
     fn edges_in(&self, y_min: i64, y_max: i64) -> impl Iterator<Item = (Pt, Pt)> + '_ {
         let (lo, hi) = self.slab_range(y_min, y_max);
         self.slabs[lo..=hi]
@@ -315,7 +315,7 @@ impl Polygon {
             .flat_map(move |slab| slab.iter().map(move |&i| self.edges[i as usize]))
     }
 
-    /// Liegt `p` im Polygon oder auf seinem Rand?
+    /// Does `p` lie in the polygon or on its boundary?
     pub fn contains(&self, p: Pt) -> bool {
         if !self.bbox.contains(p) {
             return false;
@@ -329,7 +329,7 @@ impl Polygon {
             }
             if (a.y > p.y) != (b.y > p.y) {
                 let (lo, hi) = if a.y < b.y { (a, b) } else { (b, a) };
-                // Die Kante schneidet den Strahl von p nach +x.
+                // The edge crosses the ray from p towards +x.
                 if cross(lo, hi, p) > 0 {
                     inside = !inside;
                 }
@@ -338,7 +338,7 @@ impl Polygon {
         inside
     }
 
-    /// Hat die Strecke `a`-`b` einen gemeinsamen Punkt mit dem Rand?
+    /// Does the segment `a`-`b` have a common point with the boundary?
     pub fn boundary_intersects_segment(&self, a: Pt, b: Pt) -> bool {
         let seg = BBox { min: a, max: a }.union(BBox { min: b, max: b });
         if !self.bbox.intersects(&seg) {
@@ -348,8 +348,8 @@ impl Polygon {
             .any(|(c, d)| segments_intersect(a, b, c, d))
     }
 
-    /// Schritte, nach denen der Weg von `a` in Richtung `(dx, dy)` den
-    /// Rand kreuzt, aufgerundet und aufsteigend. Der Weg ist `n` Schritte lang.
+    /// Steps after which the path from `a` in direction `(dx, dy)` crosses the
+    /// boundary, rounded up and ascending. The path is `n` steps long.
     pub fn crossings(&self, a: Pt, dx: i64, dy: i64, n: i64) -> Vec<i64> {
         let b = Pt::new(a.x + dx * n, a.y + dy * n);
         let mut steps: Vec<i64> = self
@@ -371,9 +371,9 @@ impl Polygon {
         steps
     }
 
-    /// Stellen, an denen die Waagerechte auf Höhe `y` den Rand kreuzt,
-    /// aufsteigend. Zwischen der ersten und zweiten, der dritten und vierten
-    /// und so weiter liegt das Innere.
+    /// Places at which the horizontal line at height `y` crosses the
+    /// boundary, ascending. Between the first and second, the third and
+    /// fourth and so on lies the interior.
     pub fn row(&self, y: i64) -> Vec<f64> {
         if y < self.bbox.min.y || y > self.bbox.max.y {
             return Vec::new();
@@ -389,13 +389,14 @@ impl Polygon {
         xs
     }
 
-    /// Liegt der Rand näher als `r` am Punkt?
+    /// Is the boundary closer than `r` to the point?
     pub fn boundary_near(&self, p: Pt, r: i64) -> bool {
         self.edges_in(p.y - r, p.y + r)
             .any(|(a, b)| point_near_segment(p, a, b, r))
     }
 
-    /// Überdeckt der Kreis um `center` mit Radius `r` einen Teil des Polygons?
+    /// Does the circle around `center` with radius `r` cover a part of the
+    /// polygon?
     pub fn intersects_circle(&self, center: Pt, r: i64) -> bool {
         if !self.bbox.expanded(r).contains(center) {
             return false;
@@ -406,7 +407,8 @@ impl Polygon {
                 .any(|(a, b)| point_near_segment(center, a, b, r))
     }
 
-    /// Liegt der Kreis um `center` mit Radius `r` ganz im Polygon?
+    /// Does the circle around `center` with radius `r` lie completely in the
+    /// polygon?
     pub fn holds_disc(&self, center: Pt, r: i64) -> bool {
         self.contains(center)
             && !self
@@ -414,7 +416,7 @@ impl Polygon {
                 .any(|(a, b)| point_near_segment(center, a, b, r))
     }
 
-    /// Ist die Strecke `a`-`b` höchstens `r` vom Polygon entfernt?
+    /// Is the segment `a`-`b` at most `r` away from the polygon?
     pub fn near_segment(&self, a: Pt, b: Pt, r: i64) -> bool {
         let seg = BBox { min: a, max: a }
             .union(BBox { min: b, max: b })
@@ -428,8 +430,8 @@ impl Polygon {
                 .any(|(c, d)| segments_near(a, b, c, d, r))
     }
 
-    /// Die beiden Polygone, das mit weniger Kanten zuerst: Es fragt das
-    /// andere ab.
+    /// The two polygons, the one with fewer edges first: it queries the
+    /// other.
     fn by_size<'a>(&'a self, other: &'a Polygon) -> (&'a Polygon, &'a Polygon) {
         if self.edges.len() <= other.edges.len() {
             (self, other)
@@ -438,7 +440,7 @@ impl Polygon {
         }
     }
 
-    /// Sind die beiden Polygone höchstens `r` voneinander entfernt?
+    /// Are the two polygons at most `r` apart?
     pub fn near(&self, other: &Polygon, r: i64) -> bool {
         if !self.bbox.expanded(r).intersects(&other.bbox) {
             return false;
@@ -451,7 +453,7 @@ impl Polygon {
                 .any(|&(a, b)| large.near_segment(a, b, r))
     }
 
-    /// Haben die beiden Polygone einen gemeinsamen Punkt?
+    /// Do the two polygons have a common point?
     pub fn intersects(&self, other: &Polygon) -> bool {
         if !self.bbox.intersects(&other.bbox) {
             return false;
@@ -464,22 +466,22 @@ impl Polygon {
         {
             return true;
         }
-        // Kein Rand schneidet den anderen: Dann liegt jeder Rand ganz innen
-        // oder ganz außen, ein Punkt je Rand entscheidet.
+        // No boundary crosses the other: then every boundary lies completely
+        // inside or completely outside, one point per boundary decides.
         small.ring_points.iter().any(|&p| large.contains(p))
             || large.ring_points.iter().any(|&p| small.contains(p))
     }
 }
 
-/// Ein Kreisbogen durch drei Punkte, als Linienzug angenähert.
+/// A circular arc through three points, approximated as a polyline.
 pub struct FlatArc {
     pub points: Vec<Pt>,
-    /// Länge des Bogens in Nanometern.
+    /// Length of the arc in nanometres.
     pub length: f64,
 }
 
-/// Nähert den Bogen von `start` über `mid` nach `end` durch Sehnen an, die
-/// höchstens `max_error` Nanometer vom Bogen abweichen.
+/// Approximates the arc from `start` over `mid` to `end` by chords that
+/// deviate from the arc by at most `max_error` nanometres.
 pub fn flatten_arc(start: Pt, mid: Pt, end: Pt, max_error: f64) -> FlatArc {
     let straight = || FlatArc {
         points: vec![start, end],
@@ -505,7 +507,8 @@ pub fn flatten_arc(start: Pt, mid: Pt, end: Pt, max_error: f64) -> FlatArc {
     let a_start = (ay - uy).atan2(ax - ux);
     let a_mid = (by - uy).atan2(bx - ux);
     let a_end = (cy - uy).atan2(cx - ux);
-    // Drehsinn so wählen, dass der Bogen über den mittleren Punkt läuft.
+    // Choose the sense of rotation so that the arc runs over the middle
+    // point.
     let ccw_mid = (a_mid - a_start).rem_euclid(tau);
     let ccw_end = (a_end - a_start).rem_euclid(tau);
     let sweep = if ccw_mid <= ccw_end {
@@ -565,7 +568,7 @@ mod tests {
         assert!(!point_near_segment(p(5, 4), p(0, 0), p(10, 0), 3));
         assert!(point_near_segment(p(13, 4), p(0, 0), p(10, 0), 5));
         assert!(!point_near_segment(p(14, 4), p(0, 0), p(10, 0), 5));
-        // Große Koordinaten wie auf einer echten Platine.
+        // Large coordinates as on a real board.
         let m = 1_000_000;
         assert!(point_near_segment(
             p(150 * m, 100 * m + 125_000),
@@ -588,35 +591,44 @@ mod tests {
         assert!(!segments_near(p(0, 0), p(10, 0), p(5, 4), p(5, 9), 3));
         assert!(
             segments_near(p(0, 0), p(10, 0), p(5, -5), p(5, 5), 0),
-            "Kreuzung"
+            "crossing"
         );
-        assert!(polylines_near(&[p(0, 0)], &[p(3, 4)], 5), "zwei Kreise");
+        assert!(polylines_near(&[p(0, 0)], &[p(3, 4)], 5), "two circles");
         assert!(!polylines_near(&[p(0, 0)], &[p(3, 4)], 4));
         let poly = Polygon::new(&[square(0, 0, 100, 100), square(40, 40, 60, 60)]).unwrap();
         assert!(poly.near_segment(p(-20, 50), p(-5, 50), 5));
         assert!(!poly.near_segment(p(-20, 50), p(-6, 50), 5));
-        assert!(poly.near_segment(p(-20, 50), p(120, 50), 0), "quer durch");
-        assert!(poly.near_segment(p(10, 10), p(20, 20), 0), "ganz innen");
-        assert!(!poly.near_segment(p(48, 48), p(52, 52), 2), "im Loch");
+        assert!(
+            poly.near_segment(p(-20, 50), p(120, 50), 0),
+            "straight across"
+        );
+        assert!(
+            poly.near_segment(p(10, 10), p(20, 20), 0),
+            "completely inside"
+        );
+        assert!(!poly.near_segment(p(48, 48), p(52, 52), 2), "in the hole");
     }
 
     #[test]
     fn punkt_im_polygon_mit_loch() {
         let poly = Polygon::new(&[square(0, 0, 100, 100), square(40, 40, 60, 60)]).unwrap();
         assert!(poly.contains(Pt::new(10, 10)));
-        assert!(poly.contains(Pt::new(0, 50)), "Rand gehört dazu");
-        assert!(poly.contains(Pt::new(40, 50)), "Rand des Lochs gehört dazu");
-        assert!(!poly.contains(Pt::new(50, 50)), "im Loch");
+        assert!(poly.contains(Pt::new(0, 50)), "the boundary belongs to it");
+        assert!(
+            poly.contains(Pt::new(40, 50)),
+            "the boundary of the hole belongs to it"
+        );
+        assert!(!poly.contains(Pt::new(50, 50)), "in the hole");
         assert!(!poly.contains(Pt::new(101, 50)));
         assert!(!poly.contains(Pt::new(-1, 0)));
-        // Strahl läuft genau durch Ecken.
+        // Ray runs exactly through corners.
         assert!(poly.contains(Pt::new(20, 40)));
         assert!(poly.contains(Pt::new(20, 100)));
     }
 
     #[test]
     fn punkt_im_polygon_mit_vielen_kanten() {
-        // Kreis aus 2000 Kanten, damit mehrere Streifen entstehen.
+        // Circle of 2000 edges so that several strips are created.
         let n = 2000;
         let ring: Vec<Pt> = (0..n)
             .map(|i| {
@@ -639,7 +651,8 @@ mod tests {
 
     #[test]
     fn lange_kanten_blaehen_den_index_nicht_auf() {
-        // Kamm mit 5000 Zinken: Fast jede Kante läuft über die ganze Höhe.
+        // Comb with 5000 teeth: almost every edge runs across the whole
+        // height.
         let teeth = 5000;
         let mut ring = vec![Pt::new(0, -10)];
         for i in 0..teeth {
@@ -654,15 +667,18 @@ mod tests {
         ring.push(Pt::new(teeth * 20, -10));
         let poly = Polygon::new(&[ring]).unwrap();
         let entries: usize = poly.slabs.iter().map(Vec::len).sum();
-        assert!(entries <= 4 * poly.edge_count(), "{entries} Einträge");
-        assert!(poly.contains(Pt::new(5, 500_000)), "im ersten Zinken");
-        assert!(!poly.contains(Pt::new(15, 500_000)), "in der Lücke");
-        assert!(poly.contains(Pt::new(15, -5)), "im Rücken des Kamms");
+        assert!(entries <= 4 * poly.edge_count(), "{entries} entries");
+        assert!(poly.contains(Pt::new(5, 500_000)), "in the first tooth");
+        assert!(!poly.contains(Pt::new(15, 500_000)), "in the gap");
+        assert!(
+            poly.contains(Pt::new(15, -5)),
+            "behind the back of the comb"
+        );
     }
 
     #[test]
     fn grosser_bogen_bleibt_genau() {
-        // Dreiviertelkreis mit 200 mm Radius.
+        // Three-quarter circle with 200 mm radius.
         let r = 200_000_000;
         let arc = flatten_arc(Pt::new(r, 0), Pt::new(-r, 0), Pt::new(0, -r), 1_000.0);
         assert!(arc.points.len() > 513);
@@ -689,20 +705,20 @@ mod tests {
 
     #[test]
     fn bogen_wird_zum_linienzug() {
-        // Halbkreis mit Radius 1 mm über den oberen Punkt.
+        // Semicircle with radius 1 mm over the upper point.
         let r = 1_000_000;
         let arc = flatten_arc(Pt::new(-r, 0), Pt::new(0, r), Pt::new(r, 0), 1_000.0);
         assert!((arc.length - std::f64::consts::PI * r as f64).abs() < 1.0);
         assert_eq!(arc.points.first(), Some(&Pt::new(-r, 0)));
         assert_eq!(arc.points.last(), Some(&Pt::new(r, 0)));
         for p in &arc.points {
-            assert!(p.y >= 0, "Bogen läuft über den mittleren Punkt");
+            assert!(p.y >= 0, "the arc runs over the middle point");
             assert!((p.dist(Pt::new(0, 0)) - r as f64).abs() < 2.0);
         }
-        // Derselbe Halbkreis anders herum.
+        // The same semicircle the other way round.
         let arc = flatten_arc(Pt::new(r, 0), Pt::new(0, r), Pt::new(-r, 0), 1_000.0);
         assert!(arc.points.iter().all(|p| p.y >= 0));
-        // Drei Punkte auf einer Geraden.
+        // Three points on a straight line.
         let line = flatten_arc(Pt::new(0, 0), Pt::new(5, 0), Pt::new(10, 0), 1_000.0);
         assert_eq!(line.points.len(), 2);
     }

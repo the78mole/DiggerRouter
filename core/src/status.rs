@@ -1,6 +1,5 @@
-//! Routing-Stand je Netz (RTE-010 bis RTE-014, SIG-019, SIG-020), dazu die
-//! Endpunkte und die Länge je Lage für die Tooltips der Signalliste
-//! (SIG-025, SIG-029).
+//! Routing state per net (RTE-010 to RTE-014, SIG-019, SIG-020), plus the endpoints and
+//! the length per layer for the tooltips of the signal list (SIG-025, SIG-029).
 //!
 //! @relation(RTE-010, RTE-011, RTE-012, RTE-013, RTE-014, SIG-019, SIG-020, scope=file)
 
@@ -13,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RoutingState {
-    /// Das Netz hat nur einen Endpunkt, es gibt nichts zu routen (SIG-011).
+    /// The net has only one endpoint, there is nothing to route (SIG-011).
     ///
     /// @relation(SIG-011, scope=function)
     Single,
@@ -25,43 +24,43 @@ pub enum RoutingState {
 #[derive(Clone, Debug, Serialize)]
 pub struct NetStatus {
     pub name: String,
-    /// `y`: Zahl der Endpunkte (RTE-010).
+    /// `y`: number of endpoints (RTE-010).
     ///
     /// @relation(RTE-010, scope=function)
     pub endpoints: usize,
-    /// `x`: Zahl der verbundenen Endpunkte (RTE-012, RTE-014).
+    /// `x`: number of connected endpoints (RTE-012, RTE-014).
     ///
     /// @relation(RTE-012, RTE-014, scope=function)
     pub connected: usize,
-    /// `k`: Zahl der Gruppen untereinander verbundener Endpunkte.
+    /// `k`: number of groups of endpoints connected among themselves.
     pub groups: usize,
     pub state: RoutingState,
-    /// Länge des minimalen Spannbaums über die Endpunkte in Nanometern.
+    /// Length of the minimum spanning tree over the endpoints in nanometres.
     pub min_length: i64,
-    /// Summe der Längen aller Leiterbahnen in Nanometern.
+    /// Sum of the lengths of all tracks in nanometres.
     pub routed_length: i64,
     pub tracks: usize,
     pub vias: usize,
-    /// Gesperrte Leiterbahnen und Vias, für die Rückfrage vor dem Auflösen.
+    /// Locked tracks and vias, for the question before ripping up.
     pub locked: usize,
-    /// Die Endpunkte des Netzes als Paare aus Bauteil und Nummer des Pads,
-    /// sortiert (SIG-025).
+    /// The endpoints of the net as pairs of component and number of the pad,
+    /// sorted (SIG-025).
     ///
     /// @relation(SIG-025, scope=function)
     pub pads: Vec<(String, String)>,
-    /// Die Länge der Leiterbahnen je Lage in Nanometern, in der Reihenfolge
-    /// des Lagenaufbaus. Lagen ohne Leiterbahn des Netzes fehlen. Die Summe
-    /// ist `routed_length` (SIG-029).
+    /// The length of the tracks per layer in nanometres, in the order of the
+    /// stackup. Layers without a track of the net are missing. The sum is
+    /// `routed_length` (SIG-029).
     ///
     /// @relation(SIG-029, scope=function)
     pub layers: Vec<LayerLength>,
-    /// Die Gruppen verbundener Endpunkte als IDs der Pads. Nur auf Wunsch
-    /// (`detail`) und nur für Netze, die nicht vollständig geroutet sind.
+    /// The groups of connected endpoints as IDs of the pads. Only on request
+    /// (`detail`) and only for nets that are not completely routed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub islands: Option<Vec<Vec<String>>>,
 }
 
-/// Die Länge der Leiterbahnen eines Netzes auf einer Lage.
+/// The length of the tracks of a net on one layer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct LayerLength {
     pub name: String,
@@ -70,16 +69,17 @@ pub struct LayerLength {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct BoardStatus {
-    /// Netze mit mindestens einem Endpunkt, nach Name sortiert.
+    /// Nets with at least one endpoint, sorted by name.
     pub nets: Vec<NetStatus>,
 }
 
-/// Länge des minimalen Spannbaums über die Luftlinien zwischen den Punkten.
+/// Length of the minimum spanning tree over the straight lines between the
+/// points.
 pub fn spanning_tree_length(points: &[Pt]) -> f64 {
     if points.len() < 2 {
         return 0.0;
     }
-    // Prim: für große Netze schneller als alle Kanten zu sortieren.
+    // Prim: faster for large nets than sorting all edges.
     let mut best: Vec<i128> = points.iter().map(|p| p.dist2(points[0])).collect();
     let mut done = vec![false; points.len()];
     done[0] = true;
@@ -88,7 +88,7 @@ pub fn spanning_tree_length(points: &[Pt]) -> f64 {
         let next = (0..points.len())
             .filter(|&i| !done[i])
             .min_by_key(|&i| best[i])
-            .expect("es gibt noch offene Punkte");
+            .expect("there are still open points");
         done[next] = true;
         total += (best[next] as f64).sqrt();
         for i in 0..points.len() {
@@ -107,7 +107,7 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
     let mut groups_with_track: BTreeSet<usize> = BTreeSet::new();
     let (mut tracks, mut vias, mut locked) = (0, 0, 0);
     let mut pads = Vec::new();
-    // Länge je Lage, nach der Stelle der Lage im Lagenaufbau.
+    // Length per layer, by the position of the layer in the stackup.
     let mut layer_lengths: BTreeMap<(usize, &str), f64> = BTreeMap::new();
 
     for (item, &group) in copper.items.iter().zip(&copper.group) {
@@ -145,16 +145,16 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
 
     let endpoints = endpoint_positions.len();
     if endpoints == 0 && tracks + vias == 0 {
-        // Ohne Endpunkt gibt es nichts zu routen. Liegen aber noch
-        // Leiterbahnen oder Vias im Netz, muss es sich auflösen lassen.
+        // Without an endpoint there is nothing to route. But if tracks or
+        // vias still lie in the net, it has to be possible to rip it up.
         return None;
     }
     let groups = endpoint_groups.len();
     let connected = if endpoints < 2 {
         0
     } else if groups == endpoints {
-        // Kein Endpunkt ist mit einem anderen verbunden. Hängt an einem
-        // Endpunkt schon eine Leiterbahn, gilt x = 1 (RTE-014).
+        // No endpoint is connected to another. If a track is already attached
+        // to an endpoint, x = 1 applies (RTE-014).
         endpoint_groups
             .keys()
             .any(|g| groups_with_track.contains(g)) as usize
@@ -178,10 +178,10 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
         islands.sort();
         islands
     });
-    // Die Reihenfolge der Platine darf das Ergebnis nicht ändern (RK-075).
+    // The order of the board must not change the result (RK-075).
     pads.sort();
-    // Gerundet wird je Lage: So ergeben die Lagen zusammen genau die
-    // geroutete Länge.
+    // Rounding is per layer: so the layers add up to exactly the routed
+    // length.
     let layers: Vec<LayerLength> = layer_lengths
         .into_iter()
         .map(|((_, name), length)| LayerLength {
@@ -206,7 +206,7 @@ fn net_status(board: &Board, name: &str, copper: &NetCopper, detail: bool) -> Op
     })
 }
 
-/// Berechnet den Routing-Stand aller Netze der Platine.
+/// Computes the routing state of all nets of the board.
 pub fn board_status(board: &Board, detail: bool) -> Result<BoardStatus, ModelError> {
     let copper: BTreeMap<String, NetCopper> = connectivity::collect(board)?
         .into_iter()

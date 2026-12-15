@@ -1,7 +1,7 @@
-//! Übernimmt die Version aus der Umgebungsvariablen `DIGGER_VERSION`.
+//! Takes the version from the environment variable `DIGGER_VERSION`.
 //!
-//! Der Build-Workflow setzt sie auf die Version, die paulhatch/semantic-version
-//! berechnet hat. Ohne die Variable gilt die Version aus `Cargo.toml`.
+//! The build workflow sets it to the version that paulhatch/semantic-version
+//! has computed. Without the variable the version from `Cargo.toml` applies.
 
 fn main() {
     println!("cargo:rerun-if-env-changed=DIGGER_VERSION");

@@ -1,5 +1,5 @@
-//! Der Stand eines Laufs (`Router`) und das Verbinden der Gruppen eines
-//! Netzes. Die einzelnen Schritte liegen in den Untermodulen.
+//! The state of a run (`Router`) and connecting the groups of a net. The
+//! single steps are in the submodules.
 //!
 //! @relation(RTE-001, RTE-002, scope=file)
 
@@ -26,14 +26,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-/// So weit muss eine Leiterbahn von einem Anschlusspunkt aus frei laufen
-/// können, damit die Richtung als Austritt zählt (RK-051): in Vielfachen
-/// von Breite plus Abstand.
+/// This far a track has to be able to run freely from an anchor point for the
+/// direction to count as an exit (RK-051): in multiples of width plus
+/// clearance.
 ///
 /// @relation(RK-051, scope=function)
 const EXIT_REACH: i64 = 3;
 
-/// Mehr freie Austritte unterscheidet die Reihenfolge nicht (RK-051).
+/// The order does not distinguish more free exits (RK-051).
 ///
 /// @relation(RK-051, scope=function)
 const MAX_EXITS: u32 = 8;
@@ -44,66 +44,66 @@ pub(super) struct Router<'a> {
     pub(super) result: RouteResult,
     pub(super) cancel: &'a AtomicBool,
     pub(super) deadline: Option<Instant>,
-    /// Inseln, die neues Kupfer zerteilen kann (RK-034).
+    /// Islands that new copper can split (RK-034).
     ///
     /// @relation(RK-034, scope=function)
     pub(super) planes: Vec<Plane>,
-    /// Netz und Abstand je Insel.
+    /// Net and clearance per island.
     pub(super) plane_rules: Vec<(u32, i64)>,
-    /// Kosten der Suche. Die zweite Fassung lässt auch die Lagen zu, die zu
-    /// meiden sind, und kommt erst zum Zug, wenn die erste nichts findet
+    /// Costs of the search. The second version also admits the layers that
+    /// are to be avoided and comes into play only if the first finds nothing
     /// (RTE-021).
     ///
     /// @relation(RTE-021, scope=function)
     pub(super) tune: Tune,
     pub(super) relaxed: Option<Tune>,
-    /// Der Kern darf Vias setzen (RK-024).
+    /// The core may place vias (RK-024).
     ///
     /// @relation(RK-024, scope=function)
     pub(super) vias: bool,
-    /// In der Nachoptimierung: Mehr darf eine Verbindung in der Suche
-    /// nicht kosten, und ob sie Vias setzen darf.
+    /// In the post-optimisation: a connection must not cost more than this in
+    /// the search, and whether it may place vias.
     pub(super) ceiling: Option<(u64, bool)>,
-    /// Eingriffstiefe und größte Länge der Kette beim Schieben (RK-054).
+    /// Intervention level and largest length of the chain when shoving
+    /// (RK-054).
     ///
     /// @relation(RK-054, scope=function)
     pub(super) level: Level,
     pub(super) shove_depth: u32,
     pub(super) shove_locked: bool,
-    /// Wie viele Netze gerade füreinander weichen.
+    /// How many nets are giving way to each other right now.
     pub(super) depth: u32,
-    /// Während eines Schiebens: die Nummer des ersten Stücks, das dabei
-    /// entstanden ist.
+    /// During a shove: the number of the first piece that was created in it.
     pub(super) txn: Option<usize>,
-    /// Herausgenommene Stücke in ihrer Reihenfolge.
+    /// Pieces taken out, in their order.
     pub(super) taken: Vec<usize>,
-    /// Netze, deren Kupfer verschoben wurde: im ganzen Lauf, und seit ihre
-    /// Gruppen zuletzt neu bestimmt wurden.
+    /// Nets whose copper was moved: in the whole run, and since their groups
+    /// were last determined anew.
     pub(super) moved: BTreeSet<u32>,
     pub(super) touched: BTreeSet<u32>,
-    /// Abgetrennte Pads je Insel beim letzten `refresh` und die Netze,
-    /// deren Gruppen sich dadurch geändert haben.
+    /// Pads cut off per island at the last `refresh` and the nets whose
+    /// groups have changed because of it.
     pub(super) cut_seen: Vec<BTreeSet<usize>>,
     pub(super) cut_nets: BTreeSet<u32>,
-    /// Netze, deren Kupfer aufgelöst wurde und die neu zu routen sind.
+    /// Nets whose copper was ripped up and which are to be rerouted.
     pub(super) dissolved: BTreeSet<u32>,
-    /// Wie oft ein Netz das Kupfer eines anderen aufgelöst hat (RK-053).
+    /// How often a net has ripped up the copper of another (RK-053).
     ///
     /// @relation(RK-053, scope=function)
     pub(super) ripped: BTreeMap<(u32, u32), u32>,
-    /// In diesem Durchgang darf der Kern noch auflösen.
+    /// In this pass the core may still rip up.
     pub(super) may_dissolve: bool,
-    /// Kosten, ein Stück eines Netzes mit Vorrang aufzulösen (RK-042).
+    /// Cost of ripping up a piece of a net with priority (RK-042).
     ///
     /// @relation(RK-042, scope=function)
     pub(super) priority_rip_cost: u64,
-    /// Name und Vorgaben je Netz.
+    /// Name and constraints per net.
     pub(super) names: Vec<String>,
     pub(super) net_params: Vec<Params>,
 }
 
-/// Zahl der Gruppen mit Endpunkten.
-/// Die neue Leiterbahn Nummer `i` des Ergebnisses als Leiterbahn der Platine.
+/// Number of groups with endpoints. The new track number `i` of the result as
+/// a track of the board.
 pub(super) fn board_track(i: usize, track: &NewTrack) -> crate::model::Track {
     crate::model::Track {
         id: format!("new-track-{i}"),
@@ -116,7 +116,7 @@ pub(super) fn board_track(i: usize, track: &NewTrack) -> crate::model::Track {
     }
 }
 
-/// Das neue Via Nummer `i` des Ergebnisses als Via der Platine.
+/// The new via number `i` of the result as a via of the board.
 pub(super) fn board_via(i: usize, via: &NewVia) -> crate::model::Via {
     crate::model::Via {
         id: format!("new-via-{i}"),
@@ -134,9 +134,8 @@ fn ends(parts: &[Component]) -> usize {
 }
 
 impl Router<'_> {
-    /// Sucht einen Weg von `source` zu einer der anderen Gruppen. Liefert den
-    /// Weg und die Gruppe, die er erreicht.
-    /// Warum der Lauf jetzt enden soll, wenn er es soll.
+    /// Searches a path from `source` to one of the other groups. Returns the
+    /// path and the group it reaches. Why the run shall end now, if it shall.
     pub(super) fn stop(&self) -> Option<End> {
         if self.cancel.load(Ordering::Relaxed) {
             Some(End::Cancelled)
@@ -147,8 +146,8 @@ impl Router<'_> {
         }
     }
 
-    /// Entfernt vom Kern gelegtes Kupfer, das nichts verbindet (RK-025,
-    /// RK-058), siehe `sweep_net`.
+    /// Removes copper laid by the core that connects nothing (RK-025,
+    /// RK-058), see `sweep_net`.
     ///
     /// @relation(RK-025, RK-058, scope=function)
     pub(super) fn sweep(&mut self, jobs: &mut [Job]) {
@@ -163,8 +162,8 @@ impl Router<'_> {
         }
     }
 
-    /// Auch die Flächen vergessen das aufgeräumte Kupfer, sonst meldeten sie
-    /// Pads als abgetrennt, die es nicht sind.
+    /// The zones forget the tidied-up copper too, otherwise they would report
+    /// pads as cut off that are not.
     pub(super) fn forget(&mut self, swept: &Swept) {
         let vias: Vec<(Pt, Pt)> = swept.cleared_vias.iter().map(|&at| (at, at)).collect();
         for plane in &mut self.planes {
@@ -175,13 +174,13 @@ impl Router<'_> {
         }
     }
 
-    /// Zahl der freien Austritte der engsten Gruppe des Netzes (RK-051):
-    /// Von jedem Anschlusspunkt aus zählt jede Lage und jede Richtung, in
-    /// der eine Leiterbahn des Netzes ein Stück weit frei laufen kann. Wo
-    /// wenig frei ist, gibt es wenige Ausweichmöglichkeiten.
+    /// Number of free exits of the tightest group of the net (RK-051): from
+    /// every anchor point every layer and every direction counts in which a
+    /// track of the net can run freely for a bit. Where little is free there
+    /// are few alternatives.
     ///
-    /// Gruppen mit einer Kupferfläche zählen nicht: Die Fläche ist von
-    /// überall zu erreichen.
+    /// Groups with a copper zone do not count: the zone can be reached from
+    /// everywhere.
     ///
     /// @relation(RK-051, scope=function)
     pub(super) fn exits(&self, job: &Job) -> u32 {
@@ -216,8 +215,8 @@ impl Router<'_> {
             .unwrap_or(MAX_EXITS)
     }
 
-    /// Verbindet die Gruppen des Netzes, soweit es in diesem Durchgang geht.
-    /// Endet vorzeitig, wenn der Lauf enden soll.
+    /// Connects the groups of the net as far as possible in this pass. Ends
+    /// early if the run shall end.
     pub(super) fn route_job(&mut self, job: &mut Job) {
         while !job.complete() && self.stop().is_none() {
             let Some(source) = job.next() else {
@@ -235,17 +234,18 @@ impl Router<'_> {
                     };
                     self.commit(job, source, &path, reached);
                 }
-                // Die Suche ist nicht zu Ende gekommen: kein Fehlschlag.
+                // The search did not come to an end: not a failure.
                 Err(Stuck::Stopped) => break,
                 Err(stuck) => {
-                    // Fremdes Kupfer beiseite schieben, wenn das erlaubt ist.
-                    // Hat sich seit dem letzten Versuch nichts geändert,
-                    // scheiterte es wieder.
+                    // Shove foreign copper aside if that is allowed. If
+                    // nothing has changed since the last attempt, it would
+                    // fail again.
                     let state = (self.world.obstacles.len(), self.taken.len());
                     if job.parts[source].shove_failed != Some(state) && self.shove(job, source) {
                         continue;
                     }
-                    // Reicht das nicht, darf fremdes Kupfer ganz weichen.
+                    // If that does not suffice, foreign copper may be removed
+                    // completely.
                     if self.dissolve(job, source) {
                         continue;
                     }
@@ -262,7 +262,7 @@ impl Router<'_> {
         }
     }
 
-    /// Trägt den gefundenen Weg ein und fasst die beiden Gruppen zusammen.
+    /// Enters the found path and merges the two groups.
     fn commit(&mut self, job: &mut Job, source: usize, path: &[(Pt, usize)], reached: usize) {
         self.mark_planes(job.params, path);
         let before = (
@@ -290,15 +290,15 @@ impl Router<'_> {
         merged.areas.extend(other.areas);
         let pads = merged.pads.clone();
         self.attach_planes(job.params, path, &pads);
-        // Die Gruppe ist eine andere geworden: Frühere
-        // Fehlschläge zählen für sie nicht mehr.
+        // The group has become a different one: earlier failures no longer
+        // count for it.
         merged.stuck = None;
         merged.tries = 0;
     }
 
-    /// Die Platine ohne das Kupfer, das beim Schieben gewichen ist. Mit
-    /// `new` kommt dazu, was der Kern gelegt hat. Mit `net` bleibt nur das
-    /// Kupfer dieses Netzes, die Pads bleiben alle: Ihre Nummern gelten weiter.
+    /// The board without the copper that gave way when shoving. With `new`,
+    /// what the core has laid is added. With `net` only the copper of this net
+    /// stays, the pads all stay: their numbers remain valid.
     pub(super) fn remaining(&self, net: Option<u32>, new: bool) -> Board {
         let name = net.map(|net| self.names[net as usize].as_str());
         let keep = |other: &str| name.is_none_or(|name| name == other);
@@ -361,12 +361,12 @@ impl Router<'_> {
         }
     }
 
-    /// Die Gruppen des Netzes nach dem Stand des Laufs.
+    /// The groups of the net according to the state of the run.
     fn parts_of(&self, net: u32) -> Vec<Component> {
         self.try_parts_of(net).unwrap_or_default()
     }
 
-    /// Wie `parts_of`, meldet aber, wenn sich der Stand nicht lesen lässt.
+    /// Like `parts_of`, but reports if the state cannot be read.
     pub(super) fn try_parts_of(&self, net: u32) -> Result<Vec<Component>, ModelError> {
         let mini = self.remaining(Some(net), true);
         let layers = Layers::of(&mini);
@@ -385,10 +385,10 @@ impl Router<'_> {
         )
     }
 
-    /// Bestimmt die Gruppen der Netze neu, deren Kupfer verschoben wurde.
+    /// Determines anew the groups of the nets whose copper was moved.
     pub(super) fn refresh(&mut self, jobs: &mut [Job]) {
-        // Trennt neues Kupfer Pads von einer Insel ab oder gibt es sie wieder
-        // frei, ändern sich die Gruppen ihres Netzes.
+        // If new copper cuts off pads from an island or releases them again,
+        // the groups of its net change.
         for (i, plane) in self.planes.iter().enumerate() {
             if self.cut_seen[i] != plane.cut {
                 self.cut_seen[i] = plane.cut.clone();
@@ -406,8 +406,8 @@ impl Router<'_> {
         }
     }
 
-    /// Die Längenvorgabe des Netzes ist nach dem Stand des Laufs erfüllt
-    /// (RTE-031). Ohne Vorgabe gilt sie als erfüllt.
+    /// The length constraint of the net is met according to the state of the
+    /// run (RTE-031). Without a constraint it counts as met.
     ///
     /// @relation(RTE-031, scope=function)
     fn length_ok(&self, net: u32) -> bool {
@@ -422,7 +422,8 @@ impl Router<'_> {
             return true;
         };
         let mini = self.remaining(Some(net), true);
-        // Die Länge kommt vom Kupfer selbst: Ein Bogen zählt mit seinem Weg.
+        // The length comes from the copper itself: an arc counts with its
+        // path.
         let length: f64 = connectivity::collect(&mini)
             .ok()
             .and_then(|mut copper| copper.remove(name))
@@ -435,8 +436,7 @@ impl Router<'_> {
             && spec.max.is_none_or(|max| length <= max as f64)
     }
 
-    /// Nimmt aus dem Ergebnis, was der Kern gelegt und wieder
-    /// herausgenommen hat.
+    /// Takes from the result what the core has laid and taken out again.
     pub(super) fn drop_dead(&mut self) {
         let (mut tracks, mut vias) = (Vec::new(), Vec::new());
         for unit in &self.world.units {
@@ -460,7 +460,8 @@ impl Router<'_> {
 
     pub(super) fn report(&self, job: &Job) -> NetReport {
         let parts = &job.parts;
-        // Jede übrige Gruppe meldet ihre kürzeste Luftlinie zu einer Gruppe davor.
+        // Every remaining group reports its shortest straight line to a group
+        // before it.
         let mut open = Vec::new();
         for (i, part) in parts.iter().enumerate().skip(1) {
             let pair = part

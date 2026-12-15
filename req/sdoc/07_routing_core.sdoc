@@ -1,0 +1,1974 @@
+[DOCUMENT]
+MID: 8fc7aaa0d2d54fefa6f2d9f9229be9a3
+TITLE: DiggerRouter: Routing Core
+UID: DR-SYS-RK
+VERSION: @GIT_VERSION (Git-Branch: @GIT_BRANCH)
+DATE: @GIT_COMMIT_DATETIME
+PREFIX: RK-
+OPTIONS:
+  ENABLE_MID: True
+  VIEW_STYLE: Table
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: @diggerrouter
+
+[[SECTION]]
+MID: 1fefa7410c5b414d84007af671e32661
+TITLE: Introduction
+
+[TEXT]
+MID: 9bb61c2ed865423da689ed2d27df2aa4
+STATEMENT: >>>
+This document describes the behaviour of the routing core in detail. The
+requirements are derived from the behaviour of Freerouting
+(https://github.com/freerouting/freerouting, commit ``779e271`` of 2026-11-25).
+
+The field ORIGIN names the place in Freerouting where the behaviour can be
+found. Paths are relative to ``src/main/java/app/freerouting``.
+Settings are given with their name from ``docs/settings.md``.
+
+The requirements describe behaviour. They do not take over any source code.
+Freerouting is licensed under the GPLv3.
+
+Where Freerouting has only prepared a feature, ORIGIN says so. This
+concerns differential pairs, length matching and decoupling capacitors.
+<<<
+COMMENT: >>>
+[DE] Dieses Dokument beschreibt das Verhalten des Routing-Kerns im Detail. Die
+Anforderungen sind aus dem Verhalten von Freerouting abgeleitet
+(https://github.com/freerouting/freerouting, Commit ``779e271`` vom 25.11.2026).
+
+Das Feld HERKUNFT nennt die Stelle in Freerouting, an der das Verhalten zu
+finden ist. Pfade beziehen sich auf ``src/main/java/app/freerouting``.
+Einstellungen sind mit ihrem Namen aus ``docs/settings.md`` genannt.
+
+Die Anforderungen beschreiben Verhalten. Sie übernehmen keinen Quellcode.
+Freerouting steht unter der GPLv3.
+
+Wo Freerouting eine Funktion nur vorbereitet hat, steht das in HERKUNFT. Das
+betrifft Differenzialpaare, den Längenabgleich und Entkopplungskondensatoren.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 3a6fef95113a46b89765a75846c9a5c3
+TITLE: Path search and geometry
+
+[REQUIREMENT]
+MID: 117efcdc95fa4ef5b590d0fe1ab5af95
+UID: RK-001
+STATUS: Verified
+MILESTONE: Base
+TITLE: Gridless routing
+STATEMENT: >>>
+The routing core shall lay tracks without a fixed grid. Only the design rules and the coordinate resolution of KiCad may limit the position of a track.
+<<<
+RATIONALE: >>>
+A grid wastes space between closely spaced pads and does not suit components with different pin pitches.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/expansion`` (free spaces and doors instead of grid cells), ``autoroute/maze/MazeSearchEngine.java``.
+<<<
+COMMENT: >>>
+[DE] Routing ohne Raster
+
+Der Routing-Kern muss Leiterbahnen ohne festes Raster verlegen. Die Lage einer Leiterbahn dürfen nur die Design Rules und die Koordinatenauflösung von KiCad begrenzen.
+
+Begründung: Ein Raster verschenkt Platz zwischen eng stehenden Pads und passt nicht zu Bauteilen mit unterschiedlichem Pinabstand.
+
+Herkunft: Freerouting: ``autoroute/expansion`` (Freiräume und Türen statt Rasterzellen), ``autoroute/maze/MazeSearchEngine.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+
+[REQUIREMENT]
+MID: 1558fd4ed28f4df68c44d1b4f26bd830
+UID: RK-002
+STATUS: Verified
+MILESTONE: Base
+TITLE: Angles of the tracks
+STATEMENT: >>>
+The user shall be able to choose whether the routing core lays tracks only in 45° steps, only in 90° steps or at any angle. The user shall be able to override the choice for individual nets and net classes. The routing core shall keep to the choice.
+<<<
+ORIGIN: >>>
+Freerouting: ``board/model/structure/AngleRestriction.java``, ``autoroute/path/FoundConnectionLocator45Degree.java``, ``FoundConnectionLocatorAnyAngle.java``.
+<<<
+COMMENT: >>>
+[DE] Winkel der Leiterbahnen
+
+Der Nutzer muss wählen können, ob der Routing-Kern Leiterbahnen nur in 45°-Schritten, nur in 90°-Schritten oder in beliebigen Winkeln verlegt. Der Nutzer muss die Wahl für einzelne Netze und Netzklassen überschreiben können. Der Routing-Kern muss die Wahl einhalten.
+
+Herkunft: Freerouting: ``board/model/structure/AngleRestriction.java``, ``autoroute/path/FoundConnectionLocator45Degree.java``, ``FoundConnectionLocatorAnyAngle.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-016
+
+[REQUIREMENT]
+MID: 9ddb2f5a9d0a4a67b44de82fdd1354c5
+UID: RK-090
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Arc-shaped tracks with a minimum radius
+STATEMENT: >>>
+The user shall be able to specify for individual nets and net classes that the routing core lays their tracks in arcs instead of with bends. The user shall be able to set a smallest radius for this. The routing core shall not go below this radius.
+<<<
+RATIONALE: >>>
+RF signals need a smooth course without bends.
+<<<
+ORIGIN: >>>
+Review comment by the78mole on RK-002 of 2026-12-01.
+<<<
+COMMENT: >>>
+[DE] Bogenförmige Leiterbahnen mit Mindestradius
+
+Der Nutzer muss für einzelne Netze und Netzklassen festlegen können, dass der Routing-Kern ihre Leiterbahnen in Bögen statt mit Knicken verlegt. Der Nutzer muss dafür einen kleinsten Radius vorgeben können. Der Routing-Kern darf diesen Radius nicht unterschreiten.
+
+Begründung: HF-Signale brauchen einen fließenden Verlauf ohne Knicke.
+
+Herkunft: Review-Anmerkung von the78mole zu RK-002 vom 01.12.2026.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: a05f021834f242ea87693fd7befad53f
+UID: RK-003
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Path choice by cost
+STATEMENT: >>>
+Among the rule-compliant paths, the routing core shall choose the one with the lowest cost. The cost is made up of the length, the number of vias, the number of bends and the deviation from the preferred direction of the layer.
+<<<
+ORIGIN: >>>
+Freerouting: ``settings/RoutingCostSettings.java``, settings ``via_costs``, ``default_bend_cost``, ``default_preferred_direction_trace_cost``, ``default_undesired_direction_trace_cost``.
+<<<
+COMMENT: >>>
+[DE] Wegwahl nach Kosten
+
+Der Routing-Kern muss unter den regelkonformen Wegen den mit den geringsten Kosten wählen. Die Kosten setzen sich zusammen aus der Länge, der Zahl der Vias, der Zahl der Knicke und der Abweichung von der Vorzugsrichtung der Lage.
+
+Herkunft: Freerouting: ``settings/RoutingCostSettings.java``, Einstellungen ``via_costs``, ``default_bend_cost``, ``default_preferred_direction_trace_cost``, ``default_undesired_direction_trace_cost``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-016
+- TYPE: Parent
+  VALUE: UR-012
+
+[REQUIREMENT]
+MID: be7e322e95954719a4674cb0bbc3e865
+UID: RK-004
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Connection to any copper of the net
+STATEMENT: >>>
+The routing core shall be able to end a new connection at any copper of the same net: at a pad, a via, an existing track or a copper zone.
+<<<
+RATIONALE: >>>
+A branch from an existing track is often shorter than a path to the nearest pad.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/expansion/TargetItemExpansionDoor.java``, ``autoroute/maze/DestinationDistance.java``.
+<<<
+COMMENT: >>>
+[DE] Anschluss an beliebiges Kupfer des Netzes
+
+Der Routing-Kern muss eine neue Verbindung an jedem Kupfer desselben Netzes enden lassen können: an einem Pad, einem Via, einer vorhandenen Leiterbahn oder einer Kupferfläche.
+
+Begründung: Ein Abzweig von einer vorhandenen Leiterbahn ist oft kürzer als ein Weg bis zum nächsten Pad.
+
+Herkunft: Freerouting: ``autoroute/expansion/TargetItemExpansionDoor.java``, ``autoroute/maze/DestinationDistance.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+- TYPE: Parent
+  VALUE: UR-016
+
+[REQUIREMENT]
+MID: 8568f28f1ade4d3eac75a7e161ceaa0e
+UID: RK-005
+STATUS: Implemented
+MILESTONE: Base
+TITLE: No violation through rounding
+STATEMENT: >>>
+The routing core shall compute so that the result keeps all clearances even after rounding to the coordinates of KiCad.
+<<<
+ORIGIN: >>>
+Freerouting: ``geometry/planar`` (exact integer and fraction arithmetic), settings ``clearance_tolerance_um``, ``drc_epsilon_um``.
+<<<
+COMMENT: >>>
+[DE] Keine Verletzung durch Rundung
+
+Der Routing-Kern muss so rechnen, dass das Ergebnis auch nach der Rundung auf die Koordinaten von KiCad alle Abstände einhält.
+
+Herkunft: Freerouting: ``geometry/planar`` (exakte Ganzzahl- und Bruchrechnung), Einstellungen ``clearance_tolerance_um``, ``drc_epsilon_um``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-009
+
+[REQUIREMENT]
+MID: 4ab9a3fd06384bc088952ab4b3547ef8
+UID: RK-092
+STATUS: Verified
+MILESTONE: Base
+TITLE: Up to 32 copper layers
+STATEMENT: >>>
+The plugin and the routing core shall process boards with up to 32 copper layers. The routing core shall be able to use each of these layers for routing, and the user shall be able to configure each one individually. The routing core shall reject a board with more copper layers with a message.
+<<<
+RATIONALE: >>>
+KiCad manages at most 32 copper layers: F.Cu, 30 inner layers and B.Cu. Every board that KiCad opens should be routable.
+<<<
+ORIGIN: >>>
+User, 2026-12-04.
+<<<
+COMMENT: >>>
+[DE] Bis zu 32 Kupferlagen
+
+Das Plugin und der Routing-Kern müssen Platinen mit bis zu 32 Kupferlagen verarbeiten. Der Routing-Kern muss jede dieser Lagen zum Routen nutzen können, und der Nutzer muss jede einzeln einstellen können. Eine Platine mit mehr Kupferlagen muss der Routing-Kern mit einer Meldung ablehnen.
+
+Begründung: KiCad verwaltet höchstens 32 Kupferlagen: F.Cu, 30 Innenlagen und B.Cu. Jede Platine, die KiCad öffnet, soll sich routen lassen.
+
+Herkunft: Nutzer, 04.12.2026.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 7ca403beefab4932aea377352a1d264a
+TITLE: Pads and pins
+
+[REQUIREMENT]
+MID: 319cbdda7b41433a959b92837cdd23c3
+UID: RK-010
+STATUS: Verified
+MILESTONE: Base
+TITLE: Exit direction at oblong pads
+STATEMENT: >>>
+The routing core shall lead a track out of an oblong rectangular pad through one of the narrow sides.
+<<<
+RATIONALE: >>>
+An exit through the long side narrows the clearance to the neighbouring pad and makes soldering harder.
+<<<
+ORIGIN: >>>
+Freerouting: ``board/model/items/Pin.java``, ``getTraceExitRestrictions``.
+<<<
+COMMENT: >>>
+[DE] Austrittsrichtung an länglichen Pads
+
+Der Routing-Kern muss eine Leiterbahn aus einem länglichen rechteckigen Pad über eine der schmalen Seiten herausführen.
+
+Begründung: Ein seitlicher Austritt verengt den Abstand zum Nachbarpad und erschwert das Löten.
+
+Herkunft: Freerouting: ``board/model/items/Pin.java``, ``getTraceExitRestrictions``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-016
+
+[REQUIREMENT]
+MID: 3d93660727c446abbe1c61827e31b5f8
+UID: RK-011
+STATUS: Verified
+MILESTONE: Base
+TITLE: Neck-down at the pad
+STATEMENT: >>>
+If the track is wider than the pad, the routing core shall neck it down to the pad width at the pad. The neck-down shall not go below the smallest permitted track width.
+<<<
+ORIGIN: >>>
+Freerouting: ``Pin.getTraceNeckdownHalfwidth``, settings ``automatic_neckdown``, ``neck_width_um``.
+<<<
+COMMENT: >>>
+[DE] Verjüngung am Pad
+
+Ist die Leiterbahn breiter als das Pad, muss der Routing-Kern sie am Pad auf die Padbreite verjüngen. Die Verjüngung darf die kleinste erlaubte Leiterbahnbreite nicht unterschreiten.
+
+Herkunft: Freerouting: ``Pin.getTraceNeckdownHalfwidth``, Einstellungen ``automatic_neckdown``, ``neck_width_um``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-009
+- TYPE: Parent
+  VALUE: UR-015
+
+[REQUIREMENT]
+MID: 5b9c99cb3fb2458e90fed9703c75f320
+UID: RK-012
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Direct connection before via
+STATEMENT: >>>
+The routing core shall first try to connect pads that lie on the same layer without a via.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/pipeline/DirectPinRouting.java``.
+<<<
+COMMENT: >>>
+[DE] Direkte Verbindung vor Via
+
+Der Routing-Kern muss Pads, die auf derselben Lage liegen, zuerst ohne Via zu verbinden versuchen.
+
+Herkunft: Freerouting: ``autoroute/pipeline/DirectPinRouting.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-016
+
+[REQUIREMENT]
+MID: 1ce18061b43e4d258a6ae161e91906bd
+UID: RK-013
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Fanout of SMD pads
+STATEMENT: >>>
+If the routing core cannot connect an SMD pad on its layer, it shall lead it to another layer through a short escape track with a via. The smallest and the largest length of the escape track shall be configurable.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/pipeline/BatchFanout.java``, settings ``fanout.min_escape_length_mm`` (2.5 mm), ``fanout.max_escape_length_mm`` (4.5 mm).
+<<<
+COMMENT: >>>
+[DE] Fanout von SMD-Pads
+
+Kann der Routing-Kern ein SMD-Pad auf seiner Lage nicht anschließen, muss er es über eine kurze Stichleitung mit einem Via auf eine andere Lage führen. Die kleinste und die größte Länge der Stichleitung müssen einstellbar sein.
+
+Herkunft: Freerouting: ``autoroute/pipeline/BatchFanout.java``, Einstellungen ``fanout.min_escape_length_mm`` (2,5 mm), ``fanout.max_escape_length_mm`` (4,5 mm).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+
+[REQUIREMENT]
+MID: d643f81f090849fe8361eb2390ef43a8
+UID: RK-014
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Escape routing of BGA components
+STATEMENT: >>>
+The routing core shall recognise components with pads in an area grid and lead their pads out ring by ring from the outside to the inside.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/fanout/BgaFootprintDetector.java``, ``BgaEscapeSolver.java``, ``autoroute/pipeline/BallEscapeOrder.java``, settings ``fanout.bga_escape_enabled``, ``fanout.bga_escape_min_pins`` (9).
+<<<
+COMMENT: >>>
+[Claude] Freerouting treats boards with exactly two signal layers separately (``TwoLayerBga.java``): there it leads the pads out row by row on the top side, because every via occupies both layers.
+<<<
+COMMENT: >>>
+[DE] Entflechtung von BGA-Bauteilen
+
+Der Routing-Kern muss Bauteile mit Pads im Flächenraster erkennen und ihre Pads ringweise von außen nach innen herausführen.
+
+Herkunft: Freerouting: ``autoroute/fanout/BgaFootprintDetector.java``, ``BgaEscapeSolver.java``, ``autoroute/pipeline/BallEscapeOrder.java``, Einstellungen ``fanout.bga_escape_enabled``, ``fanout.bga_escape_min_pins`` (9).
+
+Kommentar: [Claude] Freerouting behandelt Platinen mit genau zwei Signallagen gesondert (``TwoLayerBga.java``): Dort führt es die Pads reihenweise auf der Oberseite heraus, weil jedes Via beide Lagen belegt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+
+[REQUIREMENT]
+MID: 45886b106c9d4be7a54ac51b0eb06240
+UID: RK-015
+STATUS: Verified
+MILESTONE: Base
+TITLE: Straight exit at a narrow pin pitch
+STATEMENT: >>>
+If the clearance to the neighbouring pads leaves only a single rule-compliant exit at a pad, the routing core shall lay this exit before all other tracks.
+<<<
+RATIONALE: >>>
+If the routing core first lays another track through this exit, the pad can no longer be reached.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/pipeline/ExitStubs.java``, setting ``autorouter.exit_stubs``.
+<<<
+COMMENT: >>>
+[DE] Gerader Austritt bei engem Pinabstand
+
+Lässt der Abstand zu den Nachbarpads an einem Pad nur einen einzigen regelkonformen Austritt zu, muss der Routing-Kern diesen Austritt vor allen anderen Leiterbahnen verlegen.
+
+Begründung: Verlegt der Routing-Kern zuerst eine andere Leiterbahn durch diesen Austritt, ist das Pad nicht mehr erreichbar.
+
+Herkunft: Freerouting: ``autoroute/pipeline/ExitStubs.java``, Einstellung ``autorouter.exit_stubs``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+
+[REQUIREMENT]
+MID: 030f8d6b5682471ca551f47a987472a4
+UID: RK-016
+STATUS: Verified
+MILESTONE: Base
+TITLE: Via in pad
+STATEMENT: >>>
+The user shall be able to configure whether the routing core may place a via in an SMD pad of the same net. The default shall forbid it. In large thermal pads a via shall always be allowed.
+<<<
+RATIONALE: >>>
+A via in a pad draws solder away during soldering if it is not filled.
+<<<
+ORIGIN: >>>
+Freerouting: ``AutorouteControl.viaInPad``, ``viaTouchingPad``, ``Pin.viaMayAttach``, ``rules/ViaInfo.java`` (``attachSmdAllowed``).
+<<<
+COMMENT: >>>
+[DE] Via im Pad
+
+Der Nutzer muss einstellen können, ob der Routing-Kern ein Via in ein SMD-Pad des eigenen Netzes setzen darf. Die Voreinstellung muss das verbieten. In großflächigen thermischen Pads muss ein Via immer erlaubt sein.
+
+Begründung: Ein Via im Pad zieht beim Löten Lot ab, wenn es nicht gefüllt ist.
+
+Herkunft: Freerouting: ``AutorouteControl.viaInPad``, ``viaTouchingPad``, ``Pin.viaMayAttach``, ``rules/ViaInfo.java`` (``attachSmdAllowed``).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-009
+
+[REQUIREMENT]
+MID: e52281e234364fd5a8916c50b3ba841c
+UID: RK-017
+STATUS: Verified
+MILESTONE: Base
+TITLE: Through-hole pads as layer changes
+STATEMENT: >>>
+The routing core shall be able to connect a plated through-hole pad on every copper layer and use it as a layer change of the net.
+<<<
+ORIGIN: >>>
+Freerouting: ``Pin.firstLayer``, ``Pin.lastLayer``, ``Pin.drillAllowed``.
+<<<
+COMMENT: >>>
+[DE] Durchsteck-Pads als Lagenwechsel
+
+Der Routing-Kern muss ein durchkontaktiertes Pad auf jeder Kupferlage anschließen können und es als Lagenwechsel des Netzes nutzen.
+
+Herkunft: Freerouting: ``Pin.firstLayer``, ``Pin.lastLayer``, ``Pin.drillAllowed``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-016
+
+[REQUIREMENT]
+MID: 9a296ab8279a4466955d54c549e2f5da
+UID: RK-018
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Net ties
+STATEMENT: >>>
+At a net-tie component, the routing core shall allow the tracks of the connected nets to touch at its pads. It shall not treat this as a short circuit.
+<<<
+ORIGIN: >>>
+Freerouting: ``board/model/items/Item.java`` (net-tie cluster), ``Pin.getNetTieClusterId``.
+<<<
+COMMENT: >>>
+[DE] Net-Ties
+
+Der Routing-Kern muss an einem Net-Tie-Bauteil zulassen, dass sich die Leiterbahnen der verbundenen Netze an dessen Pads berühren. Er darf das nicht als Kurzschluss werten.
+
+Herkunft: Freerouting: ``board/model/items/Item.java`` (Net-Tie-Cluster), ``Pin.getNetTieClusterId``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-009
+- TYPE: Parent
+  VALUE: UR-017
+
+[REQUIREMENT]
+MID: 0532b0a882fa4b418e6ffe7d9be0c750
+UID: RK-019
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Pads at the board edge
+STATEMENT: >>>
+The routing core shall be able to connect pads that extend beyond the board outline, for example edge connectors and castellated holes. For foreign nets it shall treat them as an obstacle.
+<<<
+ORIGIN: >>>
+Freerouting: ``Item.java`` (handling of pads outside the outline).
+<<<
+COMMENT: >>>
+[DE] Pads am Platinenrand
+
+Der Routing-Kern muss Pads anschließen können, die über den Platinenumriss hinausragen, zum Beispiel Randstecker und halbe Durchkontaktierungen. Für fremde Netze muss er sie als Hindernis werten.
+
+Herkunft: Freerouting: ``Item.java`` (Behandlung von Pads außerhalb des Umrisses).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: e54986b477394746b89ae05cc6861613
+TITLE: Vias
+
+[REQUIREMENT]
+MID: 2e5abef711134bb0a45169f1eed77e94
+UID: RK-020
+STATUS: Verified
+MILESTONE: Base
+TITLE: Via types of the net class
+STATEMENT: >>>
+The routing core may use for a net only the via types that its net class allows. If several are allowed, it shall prefer them in the given order.
+<<<
+ORIGIN: >>>
+Freerouting: ``rules/ViaRule.java``, ``NetClass.getViaRule``.
+<<<
+COMMENT: >>>
+[DE] Via-Typen der Netzklasse
+
+Der Routing-Kern darf für ein Netz nur die Via-Typen verwenden, die dessen Netzklasse erlaubt. Sind mehrere erlaubt, muss er sie in der vorgegebenen Reihenfolge bevorzugen.
+
+Herkunft: Freerouting: ``rules/ViaRule.java``, ``NetClass.getViaRule``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-009
+
+[REQUIREMENT]
+MID: 9671dbd3dff54485b0cec20938e1e50d
+UID: RK-021
+STATUS: Verified
+MILESTONE: Later
+TITLE: Blind vias, buried vias and microvias
+STATEMENT: >>>
+The routing core may place blind vias, buried vias and microvias only if the board allows them. It may use such a via only between the layers that its type connects.
+<<<
+ORIGIN: >>>
+Freerouting: ``AutorouteControl.viaLowerBound``, ``viaUpperBound``, ``ViaMask``, setting ``allowed_via_types``.
+<<<
+COMMENT: >>>
+[DE] Blind Vias, Buried Vias und Microvias
+
+Der Routing-Kern darf Blind Vias, Buried Vias und Microvias nur setzen, wenn die Platine sie erlaubt. Er darf ein solches Via nur zwischen den Lagen einsetzen, die sein Typ verbindet.
+
+Herkunft: Freerouting: ``AutorouteControl.viaLowerBound``, ``viaUpperBound``, ``ViaMask``, Einstellung ``allowed_via_types``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-009
+
+[REQUIREMENT]
+MID: 2c618f7ff9a64859994abc55016994ca
+UID: RK-022
+STATUS: Verified
+MILESTONE: Base
+TITLE: Cost of a via
+STATEMENT: >>>
+The user shall be able to configure how expensive the routing core rates a via compared with track length. The user shall be able to set the cost separately for each via type.
+<<<
+ORIGIN: >>>
+Freerouting: settings ``via_costs``, ``plane_via_costs``, ``autorouter.priority_via_costs``.
+<<<
+COMMENT: >>>
+[DE] Kosten eines Vias
+
+Der Nutzer muss einstellen können, wie teuer der Routing-Kern ein Via gegenüber Leiterbahnlänge wertet. Die Kosten muss er für jeden Via-Typ getrennt einstellen können.
+
+Herkunft: Freerouting: Einstellungen ``via_costs``, ``plane_via_costs``, ``autorouter.priority_via_costs``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-016
+
+[REQUIREMENT]
+MID: 86145cb7d85945458f2fd8a46717199c
+UID: RK-091
+STATUS: Verified
+MILESTONE: Base
+TITLE: Hint on the cost of a via
+STATEMENT: >>>
+When the user enters the via cost, the plugin shall show in which range of numbers the cost sensibly lies and what a value does. It shall state the effect in relation to the cost of track length.
+<<<
+RATIONALE: >>>
+Without a reference the user cannot judge a cost value.
+<<<
+ORIGIN: >>>
+Review comment by the78mole on RK-021 of 2026-12-01.
+<<<
+COMMENT: >>>
+[DE] Hinweis zu den Kosten eines Vias
+
+Das Plugin muss dem Nutzer bei der Eingabe der Via-Kosten zeigen, in welchem Zahlenbereich die Kosten sinnvoll liegen und was ein Wert bewirkt. Die Wirkung muss es im Verhältnis zu den Kosten der Leiterbahnlänge angeben.
+
+Begründung: Ohne Bezugsgröße kann der Nutzer einen Kostenwert nicht einschätzen.
+
+Herkunft: Review-Anmerkung von the78mole zu RK-021 vom 01.12.2026.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-016
+
+[REQUIREMENT]
+MID: 22b6fa4e9fee44bc8061e10f05c2f9ce
+UID: RK-023
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Distance between holes
+STATEMENT: >>>
+The routing core shall keep the smallest distance between two holes, also between vias of the same net.
+<<<
+RATIONALE: >>>
+Within a net there is no copper clearance. The distance of the holes is the only limit there.
+<<<
+ORIGIN: >>>
+Freerouting: ``rules/HoleSpacing.java``, settings ``hole_to_hole_um``, ``hole_clearance_um``.
+<<<
+COMMENT: >>>
+[DE] Abstand zwischen Bohrungen
+
+Der Routing-Kern muss den kleinsten Abstand zwischen zwei Bohrungen einhalten, auch zwischen Vias desselben Netzes.
+
+Begründung: Innerhalb eines Netzes gibt es keinen Kupferabstand. Der Abstand der Bohrungen ist dort die einzige Grenze.
+
+Herkunft: Freerouting: ``rules/HoleSpacing.java``, Einstellungen ``hole_to_hole_um``, ``hole_clearance_um``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-009
+
+[REQUIREMENT]
+MID: cc66f9d4453d47cf80e5d59618b1551f
+UID: RK-024
+STATUS: Verified
+MILESTONE: Base
+TITLE: Routing without vias
+STATEMENT: >>>
+The user shall be able to forbid the routing core to place vias.
+<<<
+ORIGIN: >>>
+Freerouting: ``AutorouteControl.viasAllowed``.
+<<<
+COMMENT: >>>
+[DE] Routing ohne Vias
+
+Der Nutzer muss dem Routing-Kern das Setzen von Vias verbieten können.
+
+Herkunft: Freerouting: ``AutorouteControl.viasAllowed``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-012
+
+[REQUIREMENT]
+MID: e73a06ba050e4d7989a3f955c4dd98c9
+UID: RK-025
+STATUS: Verified
+MILESTONE: Base
+TITLE: No vias without function
+STATEMENT: >>>
+The routing core shall remove every via it placed to which copper of the net connects on only one layer.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/pipeline/DanglingCopper.java``, ``AutorouteControl.removeUnconnectedVias``.
+<<<
+COMMENT: >>>
+[DE] Keine Vias ohne Funktion
+
+Der Routing-Kern muss jedes von ihm gesetzte Via entfernen, an dem nur auf einer Lage Kupfer des Netzes anschließt.
+
+Herkunft: Freerouting: ``autoroute/pipeline/DanglingCopper.java``, ``AutorouteControl.removeUnconnectedVias``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-016
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: f8147832f49446bf98deb81f8ff914c8
+TITLE: Keepout areas, board edge and copper zones
+
+[REQUIREMENT]
+MID: 00021f609540454b837e5cf29fa3f112
+UID: RK-030
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Keepout areas
+STATEMENT: >>>
+The routing core shall respect keepout areas. It shall distinguish whether a keepout area forbids tracks, vias or both. This also applies to keepout areas in footprints.
+<<<
+ORIGIN: >>>
+Freerouting: ``board/model/items/ObstacleArea.java``, ``ViaObstacleArea.java``, ``WireObstacleArea.java``, ``ComponentObstacleArea.java``.
+<<<
+COMMENT: >>>
+[DE] Sperrflächen
+
+Der Routing-Kern muss Sperrflächen beachten. Er muss dabei unterscheiden, ob eine Sperrfläche Leiterbahnen, Vias oder beides verbietet. Das gilt auch für Sperrflächen in Footprints.
+
+Herkunft: Freerouting: ``board/model/items/ObstacleArea.java``, ``ViaObstacleArea.java``, ``WireObstacleArea.java``, ``ComponentObstacleArea.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-009
+
+[REQUIREMENT]
+MID: 38542bc3669e4ee48f2c2ab38d064cdb
+UID: RK-031
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Clearance to the board edge
+STATEMENT: >>>
+With tracks and vias, the routing core shall keep the specified clearance to the board edge and to cutouts.
+<<<
+ORIGIN: >>>
+Freerouting: ``board/model/structure/BoardOutline.java``, setting ``copper_to_edge_clearance_um``.
+<<<
+COMMENT: >>>
+[DE] Abstand zum Platinenrand
+
+Der Routing-Kern muss mit Leiterbahnen und Vias den vorgegebenen Abstand zum Platinenrand und zu Ausschnitten einhalten.
+
+Herkunft: Freerouting: ``board/model/structure/BoardOutline.java``, Einstellung ``copper_to_edge_clearance_um``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-009
+
+[REQUIREMENT]
+MID: 097ca17e44834a7d99749d78aea3677d
+UID: RK-032
+STATUS: Verified
+MILESTONE: Base
+TITLE: Connection to a copper zone
+STATEMENT: >>>
+If a net has a copper zone on another layer, the routing core shall be able to connect a pad of this net to the zone through a via instead of laying a track to the nearest pad.
+<<<
+ORIGIN: >>>
+Freerouting: settings ``autorouter.plane_as_priority``, ``plane_nets``, ``plane_via_costs``, ``autorouter.plane_share_gap_um`` (500 µm).
+<<<
+COMMENT: >>>
+[Claude] Freerouting lets two closely neighbouring pads of the same net share a via if there is no room for another via between them.
+<<<
+COMMENT: >>>
+[DE] Anschluss an eine Kupferfläche
+
+Hat ein Netz eine Kupferfläche auf einer anderen Lage, muss der Routing-Kern ein Pad dieses Netzes über ein Via an die Fläche anschließen können, statt eine Leiterbahn zum nächsten Pad zu verlegen.
+
+Herkunft: Freerouting: Einstellungen ``autorouter.plane_as_priority``, ``plane_nets``, ``plane_via_costs``, ``autorouter.plane_share_gap_um`` (500 µm).
+
+Kommentar: [Claude] Freerouting lässt zwei eng benachbarte Pads desselben Netzes ein Via teilen, wenn zwischen ihnen kein Platz für ein weiteres Via ist.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-017
+
+[REQUIREMENT]
+MID: 1f4e5b7f10054d2a83e3d951ecd9b2ef
+UID: RK-033
+STATUS: Verified
+MILESTONE: Base
+TITLE: Tracks through foreign copper zones
+STATEMENT: >>>
+The user shall be able to set a cost factor for tracks that run through the copper zone of a foreign net. The user shall be able to set the cost factor on the foreign net or on the individual zone. The user shall also be able to declare a zone an obstacle altogether.
+<<<
+RATIONALE: >>>
+KiCad refills a zone around foreign tracks. Every track weakens the zone, however.
+<<<
+ORIGIN: >>>
+Freerouting: setting ``plane_as_obstacle`` (default: no obstacle).
+<<<
+COMMENT: >>>
+[DE] Leiterbahnen durch fremde Kupferflächen
+
+Der Nutzer muss einen Kostenfaktor für Leiterbahnen festlegen können, die durch die Kupferfläche eines fremden Netzes führen. Er muss den Kostenfaktor am fremden Netz oder an der einzelnen Fläche einstellen können. Er muss eine Fläche auch ganz zum Hindernis erklären können.
+
+Begründung: KiCad füllt eine Zone um fremde Leiterbahnen herum neu. Jede Leiterbahn schwächt aber die Fläche.
+
+Herkunft: Freerouting: Einstellung ``plane_as_obstacle`` (Voreinstellung: kein Hindernis).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-017
+
+[REQUIREMENT]
+MID: 1c4ec806cf924d399a78864e8355c402
+UID: RK-034
+STATUS: Verified
+MILESTONE: Base
+TITLE: Do not split copper zones
+STATEMENT: >>>
+The routing core shall not cut through a copper zone in such a way that pads of its net are separated from the zone. If a separated island arises nevertheless, it shall report it.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/plane/FastPlaneConnectivityGrid.java``, ``drc/ZoneIslandViolation.java``.
+<<<
+COMMENT: >>>
+[DE] Kupferflächen nicht zerteilen
+
+Der Routing-Kern darf eine Kupferfläche nicht so durchschneiden, dass Pads ihres Netzes von der Fläche abgetrennt werden. Entsteht dennoch eine abgetrennte Insel, muss er sie melden.
+
+Herkunft: Freerouting: ``autoroute/plane/FastPlaneConnectivityGrid.java``, ``drc/ZoneIslandViolation.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-017
+- TYPE: Parent
+  VALUE: UR-011
+
+[REQUIREMENT]
+MID: 3741c9680adb4fea8afc8bb8b2d19cf8
+UID: RK-035
+STATUS: Verified
+MILESTONE: Base
+TITLE: Connection type of pads to zones
+STATEMENT: >>>
+When judging whether a pad is connected to a copper zone, the routing core shall respect the connection type of the pad: solid, through thermal reliefs or none.
+<<<
+ORIGIN: >>>
+Freerouting: ``board/model/items/PadPlaneConnection.java``.
+<<<
+COMMENT: >>>
+[DE] Anschlussart von Pads an Flächen
+
+Der Routing-Kern muss bei der Wertung, ob ein Pad an eine Kupferfläche angeschlossen ist, die Anschlussart des Pads beachten: vollflächig, über Wärmefallen oder gar nicht.
+
+Herkunft: Freerouting: ``board/model/items/PadPlaneConnection.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-017
+
+[REQUIREMENT]
+MID: 3791cb7054294d3da2217a3bdc4ec6ca
+UID: RK-036
+STATUS: Verified
+MILESTONE: Base
+TITLE: Loops across copper zones
+STATEMENT: >>>
+The routing core shall allow, configurable per net class, a track to connect two points that are already connected through a copper zone.
+<<<
+RATIONALE: >>>
+Without this setting the routing core removes such a track as a redundant loop.
+<<<
+ORIGIN: >>>
+Freerouting: ``NetClass.getIgnoreCyclesWithAreas``, ``board/trace/PolylineTrace.java``.
+<<<
+COMMENT: >>>
+[DE] Schleifen über Kupferflächen
+
+Der Routing-Kern muss je Netzklasse einstellbar zulassen, dass eine Leiterbahn zwei Punkte verbindet, die schon über eine Kupferfläche verbunden sind.
+
+Begründung: Ohne diese Einstellung entfernt der Routing-Kern eine solche Leiterbahn als überflüssige Schleife.
+
+Herkunft: Freerouting: ``NetClass.getIgnoreCyclesWithAreas``, ``board/trace/PolylineTrace.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-017
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: d1492b11cbe5402cb38fc0ba28d40070
+TITLE: Net classes and special nets
+
+[REQUIREMENT]
+MID: 2dcfb6aabc204fbcbb89435394261962
+UID: RK-040
+STATUS: Verified
+MILESTONE: Base
+TITLE: Track width per net class and layer
+STATEMENT: >>>
+The routing core shall lay every track in the width that its net class specifies for the respective layer.
+<<<
+ORIGIN: >>>
+Freerouting: ``NetClass.getTraceHalfWidth(layer)``, ``traceWidthIsLayerDependent``.
+<<<
+COMMENT: >>>
+[Claude] KiCad knows only one width per net class. A different width on individual layers is specified by the user there through custom rules (``.kicad_dru``, constraint ``track_width``). The plugin reads from it the rules that distinguish by layer and net class. It names rules with other conditions after routing and does not apply them.
+<<<
+COMMENT: >>>
+[DE] Leiterbahnbreite je Netzklasse und Lage
+
+Der Routing-Kern muss jede Leiterbahn in der Breite verlegen, die ihre Netzklasse für die jeweilige Lage vorgibt.
+
+Herkunft: Freerouting: ``NetClass.getTraceHalfWidth(layer)``, ``traceWidthIsLayerDependent``.
+
+Kommentar: [Claude] KiCad kennt je Netzklasse nur eine Breite. Eine andere Breite auf einzelnen Lagen gibt der Nutzer dort über eigene Regeln vor (``.kicad_dru``, Vorgabe ``track_width``). Das Plugin liest daraus die Regeln, die nach Lage und Netzklasse unterscheiden. Regeln mit anderen Bedingungen nennt es nach dem Routen und wendet sie nicht an.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-009
+
+[REQUIREMENT]
+MID: de50341522f94bd5b6852b04e1e3d985
+UID: RK-041
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Clearances between net classes
+STATEMENT: >>>
+The routing core shall keep, for every pair of net classes, the clearance specified for it.
+<<<
+ORIGIN: >>>
+Freerouting: ``rules/ClearanceMatrix.java``.
+<<<
+COMMENT: >>>
+[DE] Abstände zwischen Netzklassen
+
+Der Routing-Kern muss für jedes Paar von Netzklassen den dafür vorgegebenen Abstand einhalten.
+
+Herkunft: Freerouting: ``rules/ClearanceMatrix.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-009
+
+[REQUIREMENT]
+MID: 6902f6bc168346a4acc19943d3845867
+UID: RK-042
+STATUS: Verified
+MILESTONE: Base
+TITLE: Priority for net classes
+STATEMENT: >>>
+The user shall be able to give net classes priority. The routing core shall route nets with priority first and may rip them up in favour of other nets only at a very high cost that the user can configure.
+<<<
+RATIONALE: >>>
+Nets that have to stay short and direct get the best path this way.
+<<<
+ORIGIN: >>>
+Freerouting: setting ``autorouter.priority_net_classes``.
+<<<
+COMMENT: >>>
+[DE] Vorrang für Netzklassen
+
+Der Nutzer muss Netzklassen Vorrang geben können. Der Routing-Kern muss Netze mit Vorrang zuerst routen und darf sie nur zu sehr hohen, vom Nutzer einstellbaren Kosten zugunsten anderer Netze auflösen.
+
+Begründung: Netze, die kurz und direkt bleiben müssen, bekommen so den besten Weg.
+
+Herkunft: Freerouting: Einstellung ``autorouter.priority_net_classes``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-017
+
+[REQUIREMENT]
+MID: d752f589a3dc4462997f13d223c1c4d4
+UID: RK-043
+STATUS: Verified
+MILESTONE: Base
+TITLE: Exclude net classes
+STATEMENT: >>>
+The user shall be able to exclude net classes from routing.
+<<<
+ORIGIN: >>>
+Freerouting: setting ``autorouter.ignore_net_classes``.
+<<<
+COMMENT: >>>
+[DE] Netzklassen ausschließen
+
+Der Nutzer muss Netzklassen vom Routing ausschließen können.
+
+Herkunft: Freerouting: Einstellung ``autorouter.ignore_net_classes``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-002
+
+[REQUIREMENT]
+MID: 766601af0b2e4b9e94f1ff3f42704754
+UID: RK-044
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Recognise differential pairs
+STATEMENT: >>>
+The routing core shall recognise differential pairs by the net names (suffixes ``+`` and ``-`` as well as ``_P`` and ``_N``). It shall not treat supply nets as a pair.
+<<<
+ORIGIN: >>>
+Freerouting: ``rules/DifferentialPairDetector.java``.
+<<<
+COMMENT: >>>
+[DE] Differenzialpaare erkennen
+
+Der Routing-Kern muss Differenzialpaare an den Netznamen erkennen (Endungen ``+`` und ``-`` sowie ``_P`` und ``_N``). Versorgungsnetze darf er nicht als Paar werten.
+
+Herkunft: Freerouting: ``rules/DifferentialPairDetector.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: 14627e2304be4227b4a977a637e8ba38
+UID: RK-045
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Route differential pairs coupled
+STATEMENT: >>>
+The routing core shall lay the two nets of a differential pair side by side at the specified pair gap and keep the largest permitted length difference.
+<<<
+ORIGIN: >>>
+Freerouting: ``rules/DifferentialPair.java`` (``coupledSpacing``, ``maxSkew``). Freerouting only reads these values. The autorouter routes both nets individually.
+<<<
+COMMENT: >>>
+[DE] Differenzialpaare gekoppelt routen
+
+Der Routing-Kern muss die beiden Netze eines Differenzialpaars nebeneinander im vorgegebenen Paarabstand verlegen und den größten erlaubten Längenunterschied einhalten.
+
+Herkunft: Freerouting: ``rules/DifferentialPair.java`` (``coupledSpacing``, ``maxSkew``). Freerouting liest diese Werte nur ein. Der Autorouter routet beide Netze einzeln.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: 9e00365269c9457480cf3c25b5977834
+UID: RK-046
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Check length constraints
+STATEMENT: >>>
+For every net with a smallest or largest track length, the routing core shall check whether the result keeps the constraint and report deviations.
+<<<
+ORIGIN: >>>
+Freerouting: ``rules/NetLengthConstraint.java``, ``drc/NetIncompletes.java``.
+<<<
+COMMENT: >>>
+[DE] Längenvorgaben prüfen
+
+Der Routing-Kern muss für jedes Netz mit einer kleinsten oder größten Leiterbahnlänge prüfen, ob das Ergebnis die Vorgabe einhält, und Abweichungen melden.
+
+Herkunft: Freerouting: ``rules/NetLengthConstraint.java``, ``drc/NetIncompletes.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+- TYPE: Parent
+  VALUE: UR-011
+
+[REQUIREMENT]
+MID: c37292db53614a55b5f68ac50993793f
+UID: RK-047
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Length matching through meanders
+STATEMENT: >>>
+The routing core shall be able to bring a track that is too short to the specified length through meanders. Amplitude, spacing and corner style of the meanders shall be configurable.
+<<<
+ORIGIN: >>>
+Freerouting: ``rules/NetMeanderConstraint.java``, settings ``meander_min_amplitude_mm``, ``meander_max_amplitude_mm``, ``meander_spacing_mm``, ``meander_corner_style``. Freerouting only reads these values. The autorouter does not create meanders.
+<<<
+COMMENT: >>>
+[DE] Längenabgleich durch Mäander
+
+Der Routing-Kern muss eine zu kurze Leiterbahn durch Mäander auf die vorgegebene Länge bringen können. Amplitude, Abstand und Eckenform der Mäander müssen einstellbar sein.
+
+Herkunft: Freerouting: ``rules/NetMeanderConstraint.java``, Einstellungen ``meander_min_amplitude_mm``, ``meander_max_amplitude_mm``, ``meander_spacing_mm``, ``meander_corner_style``. Freerouting liest diese Werte nur ein. Der Autorouter erzeugt keine Mäander.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: 5ddd47bf9fa94d2b9eaaa7b369041ddb
+UID: RK-048
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Decoupling capacitors
+STATEMENT: >>>
+The routing core shall recognise decoupling capacitors and connect them to the associated supply pin on a short path.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/decoupling/DecouplingIdentifier.java``. Freerouting only recognises the capacitors and does not change the routing for them.
+<<<
+COMMENT: >>>
+[DE] Entkopplungskondensatoren
+
+Der Routing-Kern muss Entkopplungskondensatoren erkennen und sie auf kurzem Weg an den zugehörigen Versorgungspin anschließen.
+
+Herkunft: Freerouting: ``autoroute/decoupling/DecouplingIdentifier.java``. Freerouting erkennt die Kondensatoren nur und ändert das Routing dafür nicht.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: b2358e103e6f478386594c70efdc413e
+UID: RK-089
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Track resistance
+STATEMENT: >>>
+The user shall be able to set, for a particular signal, a maximum permitted resistance for the longest track of the signal. The router should use wider tracks if the resistance is not reached despite efficient routing and with the minimum width kept. Clearances are to be respected here as well.
+<<<
+ORIGIN: >>>
+the78mole
+<<<
+COMMENT: >>>
+[DE] Leiterbahnwiderstand
+
+Der Nutzer muss für ein bestimmtes Signal einen maximal zulässigen Widerstand für die längste Leiterbahn des Signals festlegen können. Der Router sollte dickere Leiterbahnen verwenden, wenn trotz effizientem Routing und mit eingehaltener Mindestbreite der Widerstand nicht erreicht wird. Auf Abstände ist auch dabei zu achten.
+
+Herkunft: the78mole
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-017
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 5dbfd7ca554e46138c6dca3098a90d46
+TITLE: Run: passes, ripping up, shoving
+
+[REQUIREMENT]
+MID: 337d3814979f4566a4de7fc9acea4cb0
+UID: RK-050
+STATUS: Verified
+MILESTONE: Base
+TITLE: Several passes
+STATEMENT: >>>
+The routing core shall retry connections that stay open in one pass in further passes.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/pipeline/BatchAutorouter.java``, ``AutoroutePassRunner.java``.
+<<<
+COMMENT: >>>
+[DE] Mehrere Durchgänge
+
+Der Routing-Kern muss Verbindungen, die in einem Durchgang offen bleiben, in weiteren Durchgängen erneut versuchen.
+
+Herkunft: Freerouting: ``autoroute/pipeline/BatchAutorouter.java``, ``AutoroutePassRunner.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+
+[REQUIREMENT]
+MID: d133058469fc40a28b6e5fc78d2f4374
+UID: RK-051
+STATUS: Verified
+MILESTONE: Base
+TITLE: Order of the connections
+STATEMENT: >>>
+The routing core shall route connections with few alternatives before connections with many alternatives.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/ItemSelectionStrategy.java``, ``BallEscapeOrder.java``, setting ``fanout.pin_sorting_order``.
+<<<
+COMMENT: >>>
+[DE] Reihenfolge der Verbindungen
+
+Der Routing-Kern muss Verbindungen mit wenigen Ausweichmöglichkeiten vor Verbindungen mit vielen Ausweichmöglichkeiten routen.
+
+Herkunft: Freerouting: ``autoroute/ItemSelectionStrategy.java``, ``BallEscapeOrder.java``, Einstellung ``fanout.pin_sorting_order``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+
+[REQUIREMENT]
+MID: 32c8a3bcaa9f4835a0cd29e5b0e17c6a
+UID: RK-052
+STATUS: Verified
+MILESTONE: Base
+TITLE: Rising cost for ripping up
+STATEMENT: >>>
+At the level "rip up", the routing core shall put a cost on removing foreign tracks that rises from pass to pass.
+<<<
+RATIONALE: >>>
+At first the routing core quickly finds a rough solution this way. Later, finished connections stay in place.
+<<<
+ORIGIN: >>>
+Freerouting: ``AutoroutePassRunner.java`` (``startRipupCosts * passNo``), setting ``start_ripup_costs``.
+<<<
+COMMENT: >>>
+[DE] Steigende Kosten für das Auflösen
+
+In der Stufe "auflösen" muss der Routing-Kern das Entfernen fremder Leiterbahnen mit Kosten belegen, die von Durchgang zu Durchgang steigen.
+
+Begründung: Anfangs findet der Routing-Kern so schnell eine grobe Lösung. Später bleiben fertige Verbindungen bestehen.
+
+Herkunft: Freerouting: ``AutoroutePassRunner.java`` (``startRipupCosts * passNo``), Einstellung ``start_ripup_costs``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-014
+
+[REQUIREMENT]
+MID: 5b309244f8914d85b9dda419151cecf3
+UID: RK-053
+STATUS: Verified
+MILESTONE: Base
+TITLE: No mutual ripping up
+STATEMENT: >>>
+If two nets repeatedly rip each other up, the routing core shall detect this and forbid one of the two nets to rip up the other.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/pipeline/RipupMemory.java``.
+<<<
+COMMENT: >>>
+[DE] Kein wechselseitiges Auflösen
+
+Lösen zwei Netze einander wiederholt auf, muss der Routing-Kern das erkennen und einem der beiden Netze das Auflösen des anderen verbieten.
+
+Herkunft: Freerouting: ``autoroute/pipeline/RipupMemory.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+
+[REQUIREMENT]
+MID: b3a8e6b43f73417394cc6e4c1352893a
+UID: RK-054
+STATUS: Verified
+MILESTONE: Base
+TITLE: Limited depth when shoving
+STATEMENT: >>>
+At the level "shove", the routing core shall be able to move tracks and vias. If further copper has to give way for this, this chain shall not exceed a configurable depth.
+<<<
+ORIGIN: >>>
+Freerouting: ``board/optimize/TraceShover.java``, ``board/actions/ForcedViaInserter.java``, ``AutorouteControl.maxShoveTraceRecursionDepth``, ``maxShoveViaRecursionDepth``.
+<<<
+COMMENT: >>>
+[DE] Begrenzte Tiefe beim Schieben
+
+In der Stufe "schieben" muss der Routing-Kern Leiterbahnen und Vias verschieben können. Muss dafür weiteres Kupfer weichen, darf diese Kette eine einstellbare Tiefe nicht überschreiten.
+
+Herkunft: Freerouting: ``board/optimize/TraceShover.java``, ``board/actions/ForcedViaInserter.java``, ``AutorouteControl.maxShoveTraceRecursionDepth``, ``maxShoveViaRecursionDepth``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-014
+
+[REQUIREMENT]
+MID: 199c5a46b32a4d0b84d508a5eaea12ee
+UID: RK-055
+STATUS: Verified
+MILESTONE: Base
+TITLE: Protect net classes from shoving
+STATEMENT: >>>
+The user shall be able to mark net classes whose tracks the routing core must not move.
+<<<
+ORIGIN: >>>
+Freerouting: ``NetClass.isShoveFixed``, ``board/model/structure/FixedState.java``.
+<<<
+COMMENT: >>>
+[DE] Netzklassen vor dem Schieben schützen
+
+Der Nutzer muss Netzklassen kennzeichnen können, deren Leiterbahnen der Routing-Kern nicht verschieben darf.
+
+Herkunft: Freerouting: ``NetClass.isShoveFixed``, ``board/model/structure/FixedState.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-004
+- TYPE: Parent
+  VALUE: UR-014
+
+[REQUIREMENT]
+MID: 0faa96f385724555b753d29d1921d271
+UID: RK-056
+STATUS: Verified
+MILESTONE: Base
+TITLE: Pull tracks tight
+STATEMENT: >>>
+After laying or moving, the routing core shall pull the affected tracks tight: it shall remove unnecessary bends and detours. It shall be possible to switch this off for individual net classes.
+<<<
+ORIGIN: >>>
+Freerouting: ``board/optimize/TraceTightener.java``, ``TraceTightener45.java``, ``TraceTightener90.java``, ``TraceTightenerAnyAngle.java``, ``NetClass.getPullTight``, setting ``trace_pull_tight_accuracy``.
+<<<
+COMMENT: >>>
+[DE] Leiterbahnen straffen
+
+Nach dem Verlegen oder Verschieben muss der Routing-Kern die betroffenen Leiterbahnen straffen: Er muss unnötige Knicke und Umwege entfernen. Für einzelne Netzklassen muss sich das abschalten lassen.
+
+Herkunft: Freerouting: ``board/optimize/TraceTightener.java``, ``TraceTightener45.java``, ``TraceTightener90.java``, ``TraceTightenerAnyAngle.java``, ``NetClass.getPullTight``, Einstellung ``trace_pull_tight_accuracy``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-016
+
+[REQUIREMENT]
+MID: 5f2ef50690124021af75297d2ea3862e
+UID: RK-057
+STATUS: Verified
+MILESTONE: Base
+TITLE: Post-optimisation
+STATEMENT: >>>
+After routing, the routing core shall be able to improve the result in further passes: fewer vias, shorter tracks, fewer bends. It may keep a change only if afterwards no more connections are open and no more rules are violated than before.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/pipeline/BatchOptimizer.java``, ``board/optimize/ViaNudger.java``, ``StepSlider.java``, settings ``optimizer.*``.
+<<<
+COMMENT: >>>
+[DE] Nachoptimierung
+
+Nach dem Routen muss der Routing-Kern das Ergebnis in weiteren Durchgängen verbessern können: weniger Vias, kürzere Leiterbahnen, weniger Knicke. Er darf eine Änderung nur behalten, wenn danach nicht mehr Verbindungen offen sind und nicht mehr Regeln verletzt sind als vorher.
+
+Herkunft: Freerouting: ``autoroute/pipeline/BatchOptimizer.java``, ``board/optimize/ViaNudger.java``, ``StepSlider.java``, Einstellungen ``optimizer.*``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-016
+
+[REQUIREMENT]
+MID: 47697dcdefc64fef9ee0770563f465fe
+UID: RK-058
+STATUS: Verified
+MILESTONE: Base
+TITLE: Remove copper remnants
+STATEMENT: >>>
+The routing core shall remove track segments it laid that connect nowhere at one end. Copper laid by the user shall stay.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/pipeline/DanglingCopper.java``, ``RoutingBoard.removeTraceTails``.
+<<<
+COMMENT: >>>
+[DE] Kupferreste entfernen
+
+Der Routing-Kern muss von ihm verlegte Leiterbahnstücke entfernen, die an einem Ende nirgends anschließen. Vom Nutzer verlegtes Kupfer muss bleiben.
+
+Herkunft: Freerouting: ``autoroute/pipeline/DanglingCopper.java``, ``RoutingBoard.removeTraceTails``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-016
+- TYPE: Parent
+  VALUE: UR-004
+
+[REQUIREMENT]
+MID: 603910f953a64003b5374d40b5ce71e0
+UID: RK-059
+STATUS: Verified
+MILESTONE: Base
+TITLE: Fallback strategies on stagnation
+STATEMENT: >>>
+If connections stay open and a further pass brings no improvement, the routing core shall repeat the routing with changed settings and keep the best result.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/pipeline/RoutingFallback.java``, ``RoutingSupervisor.java``, ``RetryNeighbourhood.java``, ``LastMileBlockerRipup.java``.
+<<<
+COMMENT: >>>
+[Claude] Among other things, Freerouting clears the copper of foreign nets around the open connections and enlarges this area from attempt to attempt. This requires the level "rip up".
+<<<
+COMMENT: >>>
+[DE] Ausweichstrategien bei Stillstand
+
+Bleiben Verbindungen offen und bringt ein weiterer Durchgang keine Verbesserung, muss der Routing-Kern das Routing mit geänderten Einstellungen wiederholen und das beste Ergebnis behalten.
+
+Herkunft: Freerouting: ``autoroute/pipeline/RoutingFallback.java``, ``RoutingSupervisor.java``, ``RetryNeighbourhood.java``, ``LastMileBlockerRipup.java``.
+
+Kommentar: [Claude] Freerouting räumt dabei unter anderem das Kupfer fremder Netze im Umfeld der offenen Verbindungen ab und vergrößert diesen Bereich von Versuch zu Versuch. Das setzt die Stufe "auflösen" voraus.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 44e063999ce84ca990d0b2ff24c2fc10
+TITLE: EMC and protection circuits
+
+[REQUIREMENT]
+MID: e19d251e36f84c779d092efef6ed41ce
+UID: RK-060
+STATUS: Agreed
+MILESTONE: Later
+TITLE: TVS diodes in the signal path
+STATEMENT: >>>
+The routing core shall connect a TVS diode so that the track of the protected signal runs across the pad of the diode or the diode hangs on this track through a short stub.
+<<<
+RATIONALE: >>>
+A long stub has inductance. The diode then limits a transient too late and too high.
+<<<
+ORIGIN: >>>
+Request of the user of 2026-11-27. Freerouting knows no protection circuits.
+<<<
+COMMENT: >>>
+[DE] TVS-Dioden im Signalweg
+
+Der Routing-Kern muss eine TVS-Diode so anschließen, dass die Leiterbahn des geschützten Signals über das Pad der Diode führt oder die Diode über einen kurzen Stub an dieser Leiterbahn hängt.
+
+Begründung: Ein langer Stub hat Induktivität. Die Diode begrenzt einen Störimpuls dann zu spät und zu hoch.
+
+Herkunft: Wunsch des Nutzers vom 27.11.2026. Freerouting kennt keine Schutzbeschaltung.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: 9f6067c728b64c949738b3682069cdfe
+UID: RK-061
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Recognise protection components
+STATEMENT: >>>
+The routing core shall treat a component as a protection component if its field ``DR_Role`` has the value ``PROT``. This applies to TVS diodes, ESD protection arrays, varistors and gas discharge tubes.
+<<<
+ORIGIN: >>>
+Request of the user of 2026-11-27, see ARCH-008. The field name is a proposal by Claude.
+<<<
+COMMENT: >>>
+[DE] Schutzbauteile erkennen
+
+Der Routing-Kern muss ein Bauteil als Schutzbauteil behandeln, wenn sein Feld ``DR_Role`` den Wert ``PROT`` hat. Das gilt für TVS-Dioden, ESD-Schutzarrays, Varistoren und Gasableiter.
+
+Herkunft: Wunsch des Nutzers vom 27.11.2026, siehe ARCH-008. Der Feldname ist ein Vorschlag von Claude.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: 466487d812c5446c9e42b04bdfb1c2d5
+UID: RK-062
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Order on the protected net
+STATEMENT: >>>
+The routing core shall lay a net with a protection component so that the signal from the connector reaches the protection component first and only then the protected device.
+<<<
+RATIONALE: >>>
+The transient comes from outside. It should be diverted before it reaches the device.
+<<<
+ORIGIN: >>>
+Derived from RK-060, not from Freerouting.
+<<<
+COMMENT: >>>
+[DE] Reihenfolge am geschützten Netz
+
+Der Routing-Kern muss ein Netz mit Schutzbauteil so verlegen, dass das Signal vom Steckverbinder zuerst das Schutzbauteil erreicht und erst danach den geschützten Baustein.
+
+Begründung: Der Störimpuls kommt von außen. Er soll abgeleitet sein, bevor er den Baustein erreicht.
+
+Herkunft: Abgeleitet aus RK-060, nicht aus Freerouting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: fa3f76b8cedc4c468112ac73da1f030a
+UID: RK-063
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Largest stub length configurable
+STATEMENT: >>>
+The user shall be able to configure the largest permitted length of a stub to a protection component.
+<<<
+ORIGIN: >>>
+Derived from RK-060, not from Freerouting.
+<<<
+COMMENT: >>>
+[DE] Größte Stublänge einstellbar
+
+Der Nutzer muss die größte erlaubte Länge eines Stubs zu einem Schutzbauteil einstellen können.
+
+Herkunft: Abgeleitet aus RK-060, nicht aus Freerouting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: 2ea300a1d319461ca7f4ecbcaf0894cc
+UID: RK-064
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Short path to ground
+STATEMENT: >>>
+The routing core shall connect the ground terminal of a protection component to the ground zone or the ground net on a short path, and for a ground zone on another layer with a via directly at the pad.
+<<<
+RATIONALE: >>>
+The inductance of the ground path acts like that of a stub in the signal.
+<<<
+ORIGIN: >>>
+Derived from RK-060, not from Freerouting.
+<<<
+COMMENT: >>>
+[DE] Kurzer Weg zur Masse
+
+Der Routing-Kern muss den Masseanschluss eines Schutzbauteils auf kurzem Weg an die Massefläche oder das Massenetz anschließen, bei einer Massefläche auf einer anderen Lage mit einem Via direkt am Pad.
+
+Begründung: Die Induktivität des Massewegs wirkt wie die eines Stubs im Signal.
+
+Herkunft: Abgeleitet aus RK-060, nicht aus Freerouting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: 2f73081064e143bbb61c2907dd057ccd
+UID: RK-065
+STATUS: Agreed
+MILESTONE: Later
+TITLE: No layer change before the protection component
+STATEMENT: >>>
+The routing core should not place vias between connector and protection component as long as a path without a via is possible.
+<<<
+RATIONALE: >>>
+A via before the protection component carries the transient to further layers.
+<<<
+ORIGIN: >>>
+Derived from RK-060, not from Freerouting.
+<<<
+COMMENT: >>>
+[DE] Kein Lagenwechsel vor dem Schutzbauteil
+
+Der Routing-Kern soll zwischen Steckverbinder und Schutzbauteil keine Vias setzen, solange ein Weg ohne Via möglich ist.
+
+Begründung: Ein Via vor dem Schutzbauteil bringt den Störimpuls auf weitere Lagen.
+
+Herkunft: Abgeleitet aus RK-060, nicht aus Freerouting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-019
+
+[REQUIREMENT]
+MID: 5433935115994b628c2da13e1b89cd96
+UID: RK-066
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Message when the protection circuit is not kept
+STATEMENT: >>>
+The routing core shall report when it could not connect a protection component according to RK-060 to RK-065, and name the affected net.
+<<<
+ORIGIN: >>>
+Derived from RK-060, not from Freerouting.
+<<<
+COMMENT: >>>
+[DE] Meldung bei nicht eingehaltener Schutzbeschaltung
+
+Der Routing-Kern muss melden, wenn er ein Schutzbauteil nicht nach RK-060 bis RK-065 anschließen konnte, und das betroffene Netz nennen.
+
+Herkunft: Abgeleitet aus RK-060, nicht aus Freerouting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-019
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 1425b9f6032b455b8c6e8530ee2483af
+TITLE: Decoupling capacitors and cascades
+
+[REQUIREMENT]
+MID: 6e9db0f1482a44b6929ec77f06ef0a8b
+UID: RK-080
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Field on the decoupling capacitor
+STATEMENT: >>>
+The routing core shall treat a capacitor as a decoupling capacitor if its field ``DR_Decouples`` names the component and the pin whose supply it decouples, for example ``U3.7``. The entry in the field takes precedence over the automatic recognition according to RK-048.
+<<<
+ORIGIN: >>>
+Request of the user of 2026-11-27. The field name and the notation are a proposal by Claude.
+<<<
+COMMENT: >>>
+[DE] Feld am Stützkondensator
+
+Der Routing-Kern muss einen Kondensator als Stützkondensator behandeln, wenn sein Feld ``DR_Decouples`` das Bauteil und den Pin nennt, dessen Versorgung er stützt, zum Beispiel ``U3.7``. Die Angabe im Feld hat Vorrang vor der automatischen Erkennung nach RK-048.
+
+Herkunft: Wunsch des Nutzers vom 27.11.2026. Der Feldname und die Schreibweise sind ein Vorschlag von Claude.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: 060a9790d21448f38bb3ad0b20cf3115
+UID: RK-081
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Several decoupled pins
+STATEMENT: >>>
+The field shall be able to hold several targets, separated by commas, for example ``U3.7, U3.12``. If the field names only a component without a pin, the capacitor applies to all pins of this component on the same net.
+<<<
+RATIONALE: >>>
+A large capacitor often decouples several supply pins or the whole device.
+<<<
+ORIGIN: >>>
+Proposal by Claude on the user's question about cascades of 2026-11-27. Not from Freerouting.
+<<<
+COMMENT: >>>
+[DE] Mehrere gestützte Pins
+
+Das Feld muss mehrere Ziele aufnehmen können, getrennt durch Komma, zum Beispiel ``U3.7, U3.12``. Nennt das Feld nur ein Bauteil ohne Pin, gilt der Kondensator für alle Pins dieses Bauteils am selben Netz.
+
+Begründung: Ein großer Kondensator stützt oft mehrere Versorgungspins oder den ganzen Baustein.
+
+Herkunft: Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht aus Freerouting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: 2dd7a3ac8fc440c8b9fb7510a131fdc4
+UID: RK-082
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Recognise a cascade
+STATEMENT: >>>
+The routing core shall treat all decoupling capacitors that name the same pin as one cascade.
+<<<
+RATIONALE: >>>
+This way the user does not have to describe the cascade separately. Every capacitor carries the same entry.
+<<<
+ORIGIN: >>>
+Proposal by Claude on the user's question about cascades of 2026-11-27. Not from Freerouting.
+<<<
+COMMENT: >>>
+[DE] Kaskade erkennen
+
+Der Routing-Kern muss alle Stützkondensatoren, die denselben Pin nennen, als eine Kaskade behandeln.
+
+Begründung: Der Nutzer muss die Kaskade so nicht eigens beschreiben. Jeder Kondensator trägt dieselbe Angabe.
+
+Herkunft: Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht aus Freerouting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: 179648f74c724e7f993a885a71f1cff7
+UID: RK-083
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Rank in the cascade
+STATEMENT: >>>
+The routing core shall order the capacitors of a cascade by their capacitance. The smallest value has rank 1. It reads the capacitance from the field Value. The user shall be able to specify the rank in the field itself, for example ``U3.7#2``. This entry takes precedence.
+<<<
+RATIONALE: >>>
+The smallest capacitor acts at the highest frequencies and tolerates the least inductance in its lead. The specified rank helps with equal values and with a value that the plugin cannot read.
+<<<
+ORIGIN: >>>
+Proposal by Claude on the user's question about cascades of 2026-11-27. Not from Freerouting.
+<<<
+COMMENT: >>>
+[DE] Rang in der Kaskade
+
+Der Routing-Kern muss die Kondensatoren einer Kaskade nach ihrer Kapazität ordnen. Der kleinste Wert hat Rang 1. Die Kapazität liest er aus dem Feld Wert. Der Nutzer muss den Rang im Feld selbst vorgeben können, zum Beispiel ``U3.7#2``. Diese Angabe hat Vorrang.
+
+Begründung: Der kleinste Kondensator wirkt bei den höchsten Frequenzen und verträgt die geringste Induktivität in der Zuleitung. Der vorgegebene Rang hilft bei gleichen Werten und bei einem Wert, den das Plugin nicht lesen kann.
+
+Herkunft: Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht aus Freerouting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: 880edac6dcd9437e889c164b1cc41cd1
+UID: RK-084
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Cascade on a supply through a track
+STATEMENT: >>>
+If the supply reaches the pin through a track, the routing core shall lay the cascade as a chain: from the source to the capacitor with the highest rank, then onwards in falling rank and from the capacitor with rank 1 to the pin. It shall not connect the pin bypassing the capacitors. Exception: if the supply arrives through a via directly at the pin, for example under the device from a supply layer or from a track on the back side, the routing core may also connect the capacitors on the other side of the pad on a short path.
+<<<
+RATIONALE: >>>
+The current to the pin then passes every capacitor.
+<<<
+ORIGIN: >>>
+Proposal by Claude on the user's question about cascades of 2026-11-27. Not from Freerouting.
+<<<
+COMMENT: >>>
+[DE] Kaskade an einer Versorgung über Leiterbahn
+
+Führt die Versorgung über eine Leiterbahn zum Pin, muss der Routing-Kern die Kaskade als Kette verlegen: von der Quelle zum Kondensator mit dem höchsten Rang, dann in fallendem Rang weiter und vom Kondensator mit Rang 1 zum Pin. Er darf den Pin nicht an den Kondensatoren vorbei anschließen. Ausnahme: Kommt die Versorgung über ein Via direkt am Pin an, zum Beispiel unter dem Baustein aus einer Versorgungslage oder von einer Leiterbahn auf der Rückseite, darf der Routing-Kern die Kondensatoren auch auf der anderen Seite des Pads auf kurzem Weg anschließen.
+
+Begründung: Der Strom zum Pin läuft so an jedem Kondensator vorbei.
+
+Herkunft: Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht aus Freerouting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: efd525692e8f48839280238e9beaed87
+UID: RK-085
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Cascade on a supply zone
+STATEMENT: >>>
+If the supply is on a copper zone, the routing core should connect every capacitor of the cascade to the zone with vias of its own and additionally connect the capacitor with rank 1 directly to the pin. If there is not enough room for all, the lower rank has priority for the shortest path.
+<<<
+ORIGIN: >>>
+Proposal by Claude on the user's question about cascades of 2026-11-27. Not from Freerouting.
+<<<
+COMMENT: >>>
+[Claude] Review comment by the78mole of 2026-12-01: not strictly necessary if RK-084 applies. Therefore weakened from "shall" to "should".
+<<<
+COMMENT: >>>
+[DE] Kaskade an einer Versorgungsfläche
+
+Liegt die Versorgung auf einer Kupferfläche, sollte der Routing-Kern jeden Kondensator der Kaskade mit eigenen Vias an die Fläche anschließen und den Kondensator mit Rang 1 zusätzlich direkt mit dem Pin verbinden. Reicht der Platz nicht für alle, hat der niedrigere Rang Vorrang beim kürzesten Weg.
+
+Herkunft: Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht aus Freerouting.
+
+Kommentar: [Claude] Review-Anmerkung von the78mole vom 01.12.2026: nicht unbedingt nötig, wenn RK-084 Anwendung findet. Deshalb von „muss“ auf „sollte“ abgeschwächt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: b88c05c87d0e4a12b3db00be9a95f8a6
+UID: RK-086
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Ground side of the decoupling capacitor
+STATEMENT: >>>
+The routing core shall connect the ground terminal of a decoupling capacitor on a short path to the ground zone or to the ground pin of the decoupled device.
+<<<
+ORIGIN: >>>
+Proposal by Claude on the user's question about cascades of 2026-11-27. Not from Freerouting.
+<<<
+COMMENT: >>>
+[DE] Masseseite des Stützkondensators
+
+Der Routing-Kern muss den Masseanschluss eines Stützkondensators auf kurzem Weg an die Massefläche oder an den Massepin des gestützten Bausteins anschließen.
+
+Herkunft: Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht aus Freerouting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: dec15aeb69cc4764b62125ad2e453942
+UID: RK-087
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Placement does not match the rank
+STATEMENT: >>>
+The routing core shall report when a capacitor with a higher rank lies closer to the decoupled pin than one with a lower rank. In this case it routes according to the position of the components.
+<<<
+RATIONALE: >>>
+The plugin does not move components. The user should see the contradiction, however.
+<<<
+ORIGIN: >>>
+Proposal by Claude on the user's question about cascades of 2026-11-27. Not from Freerouting.
+<<<
+COMMENT: >>>
+[DE] Platzierung passt nicht zum Rang
+
+Der Routing-Kern muss melden, wenn ein Kondensator mit höherem Rang näher am gestützten Pin liegt als einer mit niedrigerem Rang. Er routet in diesem Fall nach der Lage der Bauteile.
+
+Begründung: Das Plugin verschiebt keine Bauteile. Der Nutzer soll den Widerspruch aber sehen.
+
+Herkunft: Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht aus Freerouting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: 964afbcf262e4c9181c8a85ee96f966b
+UID: RK-088
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Unknown target in the field
+STATEMENT: >>>
+The routing core shall report when the field names a component or a pin that does not exist on the board, or when capacitor and pin are on different nets.
+<<<
+ORIGIN: >>>
+Proposal by Claude on the user's question about cascades of 2026-11-27. Not from Freerouting.
+<<<
+COMMENT: >>>
+[DE] Unbekanntes Ziel im Feld
+
+Der Routing-Kern muss melden, wenn das Feld ein Bauteil oder einen Pin nennt, den es auf der Platine nicht gibt, oder wenn Kondensator und Pin an verschiedenen Netzen liegen.
+
+Herkunft: Vorschlag von Claude zur Frage des Nutzers nach Kaskaden vom 27.11.2026. Nicht aus Freerouting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[[/SECTION]]
+
+[[SECTION]]
+MID: 37c0f3025e814a4a8ede0c39abca164f
+TITLE: End, cancel and error cases
+
+[REQUIREMENT]
+MID: 4650ef1ee4f8408daca597d03dee3c3d
+UID: RK-070
+STATUS: Verified
+MILESTONE: Base
+TITLE: End of routing
+STATEMENT: >>>
+The routing core shall end the routing as soon as one of these conditions
+occurs:
+
+- All connections are made.
+- The configured largest number of passes is reached.
+- A configured number of passes in a row has brought no
+  improvement.
+- The configured time limit has expired.
+- The user cancels.
+<<<
+ORIGIN: >>>
+Freerouting: settings ``autorouter.max_passes``, ``autorouter.stagnation_pass_limit`` (10), ``job_timeout``; ``autoroute/pipeline/AutorouteBatchLoop.java``.
+<<<
+COMMENT: >>>
+[DE] Ende des Routings
+
+Der Routing-Kern muss das Routing beenden, sobald eine dieser Bedingungen
+eintritt:
+
+- Alle Verbindungen sind hergestellt.
+- Die eingestellte größte Zahl von Durchgängen ist erreicht.
+- Eine eingestellte Zahl von Durchgängen in Folge hat keine Verbesserung
+  gebracht.
+- Das eingestellte Zeitlimit ist abgelaufen.
+- Der Nutzer bricht ab.
+
+Herkunft: Freerouting: Einstellungen ``autorouter.max_passes``, ``autorouter.stagnation_pass_limit`` (10), ``job_timeout``; ``autoroute/pipeline/AutorouteBatchLoop.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-011
+- TYPE: Parent
+  VALUE: UR-008
+
+[REQUIREMENT]
+MID: d35ede184bc346969e0676f3a1fc7061
+UID: RK-071
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Best intermediate result
+STATEMENT: >>>
+If the routing ends without all connections being made, the routing core shall deliver the best state it reached.
+<<<
+RATIONALE: >>>
+A later pass can be worse than an earlier one.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/BoardHistory.java``, ``BoardHistoryEntry.java``.
+<<<
+COMMENT: >>>
+[DE] Bestes Zwischenergebnis
+
+Endet das Routing, ohne dass alle Verbindungen hergestellt sind, muss der Routing-Kern den besten Stand liefern, den er erreicht hat.
+
+Begründung: Ein späterer Durchgang kann schlechter sein als ein früherer.
+
+Herkunft: Freerouting: ``autoroute/BoardHistory.java``, ``BoardHistoryEntry.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+
+[REQUIREMENT]
+MID: 8d0aa6059b694bec9f959d1c86440077
+UID: RK-072
+STATUS: Verified
+MILESTONE: Base
+TITLE: Report on open connections
+STATEMENT: >>>
+For every open connection, the routing core shall report the net and the two endpoints with component and pin.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/pipeline/AutorouteUnroutedReport.java``.
+<<<
+COMMENT: >>>
+[DE] Bericht über offene Verbindungen
+
+Der Routing-Kern muss für jede offene Verbindung das Netz und die beiden Endpunkte mit Bauteil und Pin melden.
+
+Herkunft: Freerouting: ``autoroute/pipeline/AutorouteUnroutedReport.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-011
+
+[REQUIREMENT]
+MID: 898ec0742b1747329aaf4b14f82b5d98
+UID: RK-073
+STATUS: Verified
+MILESTONE: Base
+TITLE: Repeated failures
+STATEMENT: >>>
+The routing core shall detect when it tries the same connection repeatedly without success, and limit further attempts for this connection.
+<<<
+ORIGIN: >>>
+Freerouting: ``autoroute/RoutingFailureLog.java``.
+<<<
+COMMENT: >>>
+[DE] Wiederholte Fehlschläge
+
+Der Routing-Kern muss erkennen, wenn er dieselbe Verbindung wiederholt ohne Erfolg versucht, und weitere Versuche für diese Verbindung begrenzen.
+
+Herkunft: Freerouting: ``autoroute/RoutingFailureLog.java``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-015
+- TYPE: Parent
+  VALUE: UR-011
+
+[REQUIREMENT]
+MID: aea46d7fddc24b70b3fe4b5ea0a09a84
+UID: RK-074
+STATUS: Verified
+MILESTONE: Base
+TITLE: Existing rule violations
+STATEMENT: >>>
+If the board already contains rule violations before routing, the routing core shall report them. It shall not count them as its own errors and shall not increase their number.
+<<<
+ORIGIN: >>>
+Freerouting: ``drc/ClearanceBaseline.java``, ``board/optimize/ViaNudger.java``.
+<<<
+COMMENT: >>>
+[Claude] Implemented for the clearance rules, as in Freerouting: clearance between copper of different nets and clearance to the board edge. Holes, widths, copper zones and custom rules from ``.kicad_dru`` are checked by the DRC of KiCad.
+<<<
+COMMENT: >>>
+[DE] Vorhandene Regelverletzungen
+
+Enthält die Platine schon vor dem Routen Regelverletzungen, muss der Routing-Kern sie melden. Er darf sie nicht als eigene Fehler werten und ihre Zahl nicht erhöhen.
+
+Herkunft: Freerouting: ``drc/ClearanceBaseline.java``, ``board/optimize/ViaNudger.java``.
+
+Kommentar: [Claude] Umgesetzt für die Abstandsregeln, wie in Freerouting: Abstand zwischen Kupfer verschiedener Netze und Abstand zum Platinenrand. Bohrungen, Breiten, Kupferflächen und eigene Regeln aus ``.kicad_dru`` prüft der DRC von KiCad.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-011
+- TYPE: Parent
+  VALUE: UR-009
+
+[REQUIREMENT]
+MID: f1b8f80c25584d1cb9e65811fc8fa955
+UID: RK-075
+STATUS: Implemented
+MILESTONE: Base
+TITLE: Comparable result for the same input
+STATEMENT: >>>
+For the same board and the same settings, the routing core shall deliver a result of comparable quality. The numerical values of the quality criteria shall not differ between two runs by more than a defined threshold. This also applies if KiCad delivers components and nets in a different order.
+<<<
+ORIGIN: >>>
+Freerouting: ``docs/settings.md``, section "Reproducible placement import", setting ``autorouter.item_order_seed``. Adapted according to the review comments by the78mole of 2026-12-01.
+<<<
+COMMENT: >>>
+[Claude] Open: the quality criteria and the threshold are only defined once non-deterministic methods are introduced (decision by the78mole of 2026-12-01).
+<<<
+COMMENT: >>>
+[DE] Vergleichbares Ergebnis bei gleicher Eingabe
+
+Der Routing-Kern muss bei gleicher Platine und gleichen Einstellungen ein Ergebnis vergleichbarer Qualität liefern. Die Zahlenwerte der Qualitätskriterien dürfen zwischen zwei Läufen um nicht mehr als eine festgelegte Schwelle abweichen. Das gilt auch, wenn KiCad Bauteile und Netze in anderer Reihenfolge liefert.
+
+Herkunft: Freerouting: ``docs/settings.md``, Abschnitt "Reproducible placement import", Einstellung ``autorouter.item_order_seed``. Angepasst nach den Review-Anmerkungen von the78mole vom 01.12.2026.
+
+Kommentar: [Claude] Offen: Die Qualitätskriterien und die Schwelle werden erst festgelegt, wenn nicht-deterministische Verfahren eingeführt werden (Entscheidung von the78mole vom 01.12.2026).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-018
+
+[[/SECTION]]

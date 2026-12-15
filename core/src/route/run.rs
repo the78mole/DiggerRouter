@@ -1,4 +1,4 @@
-//! Ein Lauf des Kerns und die Ausweichstrategien für Wiederholungsläufe.
+//! A run of the core and the fallback strategies for repeated runs.
 //!
 //! @relation(RK-059, RTE-030, scope=file)
 
@@ -20,29 +20,29 @@ use crate::planes;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
-/// Eine Ausweichstrategie (RK-059): Was ein Wiederholungslauf anders macht
-/// als der Lauf mit den Einstellungen des Nutzers.
+/// A fallback strategy (RK-059): what a repeated run does differently from
+/// the run with the settings of the user.
 ///
 /// @relation(RK-059, scope=function)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Fallback {
-    /// Die Netze, die bisher offen geblieben sind, kommen zuerst an die
-    /// Reihe: Sie finden die Platine so frei vor, wie es geht.
+    /// The nets that have stayed open so far get their turn first: they find
+    /// the board as free as possible.
     FailedFirst,
-    /// Zusätzlich gelten die Vorzugsrichtungen der Lagen nicht, und ein Via
-    /// kostet die Hälfte: Die Wege werden kürzer und versperren weniger.
+    /// Additionally the preferred directions of the layers do not apply, and
+    /// a via costs half: the paths get shorter and block less.
     Relaxed,
 }
 
-/// Die Ausweichstrategien in der Reihenfolge, in der der Kern sie versucht.
+/// The fallback strategies in the order in which the core tries them.
 pub(super) const FALLBACKS: [Fallback; 2] = [Fallback::FailedFirst, Fallback::Relaxed];
 
-// Die Vorgabe der Einstellungen nutzt jede Strategie einmal.
+// The default of the settings uses every strategy once.
 const _: () = assert!(FALLBACKS.len() == DEFAULT_FALLBACK_RUNS as usize);
 
 impl Fallback {
-    /// Stellt den Lauf ein. `false`, wenn die Strategie an ihm nichts
-    /// ändern würde.
+    /// Sets up the run. `false` if the strategy would change nothing about
+    /// it.
     pub(super) fn apply(self, run: &mut Options, reorders: bool) -> bool {
         match self {
             Fallback::FailedFirst => reorders,
@@ -65,7 +65,7 @@ impl Fallback {
     }
 }
 
-/// Ein Lauf mit genau der Eingriffstiefe der Einstellungen.
+/// A run with exactly the intervention level of the settings.
 ///
 /// @relation(RK-033, RK-055, RTE-034, RK-042, RK-057, scope=function)
 pub(super) fn route_once<'a>(
@@ -78,7 +78,7 @@ pub(super) fn route_once<'a>(
 ) -> Result<RouteResult, ModelError> {
     connectivity::check_layers(board)?;
     let layers = Layers::of(board);
-    // Das Zeitlimit gilt für den ganzen Lauf, auch für die Vorbereitung.
+    // The time limit applies to the whole run, also to the preparation.
     let deadline = options
         .time_limit_ms
         .map(|ms| Instant::now() + Duration::from_millis(ms));
@@ -93,8 +93,8 @@ pub(super) fn route_once<'a>(
         direction[i] = layer.direction;
     }
     let count = board.layers.len();
-    // Typen, die die Platine nicht erlaubt, zählen nicht zur unteren
-    // Schranke der Suche: Sie kosten so viel wie das durchgehende Via.
+    // Types that the board does not allow do not count towards the lower
+    // bound of the search: they cost as much as the through via.
     let dearer = options.vias.cost.saturating_add(options.vias.cost / 2);
     let kind_cost = |allowed: bool, cost: Option<u64>| {
         if allowed {
@@ -132,8 +132,8 @@ pub(super) fn route_once<'a>(
             )
         })
         .collect();
-    // Die Anteile der Kosten (ARCH-012): Lagen, Vorzugsrichtung und fremde
-    // Kupferflächen mit Aufschlag (RK-033).
+    // The terms of the cost (ARCH-012): layers, preferred direction and
+    // foreign copper zones with a surcharge (RK-033).
     let foreign = ForeignPlanes {
         board,
         planes: &planes,
@@ -158,12 +158,12 @@ pub(super) fn route_once<'a>(
         let terms: [&dyn CostTerm; 3] = [&layer_usage(true), &preferred, &foreign];
         Tune::from_terms(count, via_costs, &terms)
     });
-    // Fremde Flächen, die der Nutzer zum Hindernis erklärt hat (RK-033).
+    // Foreign zones that the user has declared an obstacle (RK-033).
     let mut octs = Vec::new();
     for (plane, &(net, _)) in planes.iter().zip(&plane_rules) {
         if foreign.cost(plane).extra().is_none() {
             octs.clear();
-            // Was die Füllung ausspart, bleibt frei.
+            // What the fill leaves out stays free.
             let polygon = &plane.polygon;
             area_octs_with_holes(&polygon.outline(), polygon.hole_edges(), &mut octs);
             for &oct in &octs {
@@ -177,7 +177,7 @@ pub(super) fn route_once<'a>(
             }
         }
     }
-    // Name und Vorgaben je Netz, auch für Netze, die nur weichen müssen.
+    // Name and constraints per net, also for nets that only have to give way.
     let mut net_names = vec![String::new(); nets.params.len()];
     for (name, &id) in &nets.ids {
         net_names[id as usize] = name.clone();
@@ -215,8 +215,8 @@ pub(super) fn route_once<'a>(
         })
         .map(|(id, _)| id as u32)
         .collect();
-    // Was beim Schieben liegen bleibt (RK-055): geschützte und
-    // ausgeschlossene Netzklassen, Paare und Netze ohne gültiges Via.
+    // What stays in place when shoving (RK-055): protected and excluded net
+    // classes, pairs and nets without a valid via.
     for unit in &mut world.units {
         let Some(name) = net_names.get(unit.net as usize) else {
             continue;
@@ -265,7 +265,7 @@ pub(super) fn route_once<'a>(
         names: net_names,
         net_params,
     };
-    // Je Name der Eingabe ein Netz zum Routen oder gleich seine Meldung.
+    // Per name of the input a net to route or its message right away.
     let mut jobs: Vec<Job> = Vec::new();
     let mut slots: Vec<Result<usize, NetReport>> = Vec::new();
     for name in names {
@@ -297,8 +297,8 @@ pub(super) fn route_once<'a>(
             }
             _ => Err(NetReport {
                 name: name.clone(),
-                // Ein Netz ohne Kupfer hat nichts zu verbinden. Ein Name, den
-                // die Platine nicht kennt, ist dagegen nicht geroutet.
+                // A net without copper has nothing to connect. A name that
+                // the board does not know, by contrast, is not routed.
                 found: nets.ids.contains_key(name),
                 complete: nets.ids.contains_key(name),
                 search_limit: false,
@@ -323,8 +323,7 @@ pub(super) fn route_once<'a>(
         end: None,
         progress: control.progress,
     };
-    // Nach Abschnitten geordnet, innerhalb eines Abschnitts in der
-    // Reihenfolge der Liste.
+    // Ordered by sections, within a section in the order of the list.
     let mut order: Vec<&dyn Stage> = stages.iter().map(|stage| stage.as_ref()).collect();
     order.sort_by_key(|stage| stage.phase());
     let mut prepared = false;

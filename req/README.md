@@ -1,109 +1,128 @@
-# Anforderungen
+# Requirements
 
-Die Anforderungen an DiggerRouter stehen als [StrictDoc](https://github.com/the78mole/strictdoc)-Dokumente
-in `req/sdoc`.
+**English** | [Deutsch](README_de.md)
 
-| Datei | Inhalt | UIDs |
+The requirements for DiggerRouter are [StrictDoc](https://github.com/the78mole/strictdoc)
+documents in `req/sdoc`.
+
+| File | Content | UIDs |
 | --- | --- | --- |
-| `01_nutzeranforderungen.sdoc` | Was der Nutzer erreichen will | `UR-` |
-| `02_architektur.sdoc` | Aufbau des Plugins, unterstützte KiCad-Versionen | `ARCH-` |
-| `03_pcb_editor.sdoc` | Knöpfe im PCB-Editor | `PCB-` |
-| `04_signalliste.sdoc` | Signallisten-Fenster | `SIG-` |
-| `05_routing.sdoc` | Routen, Auflösen, Verbindungsstand, Lagen, Eingriffstiefe, Rückgängig und Abbruch | `RTE-` |
-| `06_vorschlaege.sdoc` | Vorschläge ohne Themendokument, noch nicht bestätigt (derzeit leer) | `VOR-` |
-| `07_routing_kern.sdoc` | Verhalten des Routing-Kerns im Detail, abgeleitet aus Freerouting | `RK-` |
-| `09_bereitstellung.sdoc` | Paket und Repository für den Plugin-Manager, Projektseite auf GitHub Pages | `BER-` |
-| `grammar.sgra` | Gemeinsame Grammatik aller Dokumente | |
+| `01_user_requirements.sdoc` | What the user wants to achieve | `UR-` |
+| `02_architecture.sdoc` | Structure of the plugin, supported KiCad versions | `ARCH-` |
+| `03_pcb_editor.sdoc` | Buttons in the PCB editor | `PCB-` |
+| `04_signal_list.sdoc` | Signal list window | `SIG-` |
+| `05_routing.sdoc` | Routing, ripping up, connection state, layers, intervention level, undo and cancel | `RTE-` |
+| `06_proposals.sdoc` | Proposals without a topic document, not confirmed yet (currently empty) | `VOR-` |
+| `07_routing_core.sdoc` | Behaviour of the routing core in detail, derived from Freerouting | `RK-` |
+| `09_deployment.sdoc` | Package and repository for the plugin manager, project site on GitHub Pages | `BER-` |
+| `grammar.sgra` | Shared grammar of all documents | |
 
-Jede Systemanforderung verweist mit einer `Parent`-Relation auf die
-Nutzeranforderung, aus der sie folgt.
+The UID prefixes come from the German names of the documents (`VOR-` for
+"Vorschläge", `RK-` for "Routing-Kern", `BER-` for "Bereitstellung"). They
+stay as they are, because code and tests refer to them.
 
-Das Feld `STATUS` zeigt den Stand einer Anforderung: `Vorschlag`, `Abgestimmt`,
-`Umgesetzt` oder `Verifiziert`. `Umgesetzt` heißt, dass der Code auf `main` die ganze Aussage
-erfüllt, `Verifiziert`, dass ein automatischer Test sie nachweist. Jeder Pull Request zieht den
-Status der Anforderungen nach, die er betrifft (siehe [CONTRIBUTING.md](../CONTRIBUTING.md#anforderungen)). Das Feld `AUSBAUSTUFE` hat den Wert `Basis`, wenn eine Anforderung
-zum ersten Umfang gehört, und `Später`, wenn sie bewusst später kommt. `KiCad 11` kennzeichnet
-Anforderungen, die eine Schnittstelle brauchen, die es erst ab KiCad 11 gibt. Jede Anforderung trägt den Wert ausdrücklich, damit die
-Auswahl-Statistik sie zählt. Das Feld `HERKUNFT` nennt die Quelle, aus der eine
-Anforderung abgeleitet ist. Ein bestätigter Vorschlag aus
-`06_vorschlaege.sdoc` wandert mit neuer UID in das Dokument seines
-Themengebiets.
+Every system requirement refers with a `Parent` relation to the user
+requirement it follows from.
 
-## HTML erzeugen
+The field `STATUS` shows the state of a requirement: `Proposed`, `Agreed`,
+`Implemented` or `Verified`. `Implemented` means that the code on `main`
+fulfils the whole statement, `Verified` that an automated test proves it.
+Every pull request updates the status of the requirements it affects (see
+[CONTRIBUTING.md](../CONTRIBUTING.md#requirements)). The field `MILESTONE`
+has the value `Base` if a requirement belongs to the first scope, and `Later`
+if it deliberately comes later. `KiCad 11` marks requirements that need an
+interface that only exists from KiCad 11 on. Every requirement carries the
+value explicitly so that the choice statistics count it. The field `ORIGIN`
+names the source from which a requirement is derived. A confirmed proposal
+from `06_proposals.sdoc` moves into the document of its topic with a new UID.
 
-StrictDoc kommt aus dem Fork `the78mole/strictdoc`. `req/requirements.txt`
-legt den Commit des Branch `integration/all-features` fest. Der Branch vereint
-`STATIC_EDITING`, den Single-File-Export und `CHOICE_STATISTICS_SCREEN`. Die Befehle laufen im Wurzelverzeichnis des Repos. Dort
-liegt die Konfiguration `strictdoc_config.py`.
+## Languages
+
+English is the primary language of the requirements. Every requirement keeps
+its German version in a `COMMENT` that starts with `[DE]`: the title in the
+first line, then the statement, then `Begründung:` (rationale), `Herkunft:`
+(origin) and `Kommentar:` (comment) where they exist. Text nodes keep their
+German version the same way. Other comments, for example notes that start
+with `[Claude]` or review notes, are separate `COMMENT` fields in English.
+
+If you change the English text of a requirement, update its `[DE]` comment in
+the same pull request.
+
+## Generating HTML
+
+StrictDoc comes from the fork `the78mole/strictdoc`. `req/requirements.txt`
+pins the commit of the branch `integration/all-features`. The branch combines
+`STATIC_EDITING`, the single-file export and `CHOICE_STATISTICS_SCREEN`. The
+commands run in the root directory of the repository. The configuration
+`strictdoc_config.py` is located there.
 
 ```sh
 pip install -r req/requirements.txt
 strictdoc export . --output-dir output
 ```
 
-Der Export liegt danach in `output/html/index.html`.
+After that the export is in `output/html/index.html`.
 
-## Veröffentlichung
+## Publication
 
-Der Workflow `Build` veröffentlicht den Export an zwei Stellen:
+The workflow `Build` publishes the export in two places:
 
-- **GitHub Pages:** Jeder Push auf `main` veröffentlicht den HTML-Export unter
-  <https://the78mole.github.io/DiggerRouter/anforderungen/>. Die
-  [Übersichtsseite](https://the78mole.github.io/DiggerRouter/) davor zeigt den
-  Stand der Umsetzung und den Anteil der Anforderungen mit Verweis im Code.
-- **Release:** Jeder Push auf `main` ergibt ein Release. Es erhält die Datei
-  `DiggerRouter-Anforderungen-<tag>.html`. Sie enthält den gesamten Export in
-  einer Datei. Mermaid, MathJax und PlantUML lädt sie vom CDN.
+- **GitHub Pages:** every push to `main` publishes the HTML export at
+  <https://the78mole.github.io/DiggerRouter/anforderungen/>. The
+  [overview page](https://the78mole.github.io/DiggerRouter/) in front of it
+  shows the state of implementation and the share of requirements with a
+  reference in the code.
+- **Release:** every push to `main` results in a release. It gets the file
+  `DiggerRouter-Anforderungen-<tag>.html`. It contains the whole export in
+  one file. It loads Mermaid, MathJax and PlantUML from the CDN.
 
-Bei einem Pull Request hängt der Export als Artefakt `anforderungen-html` am
-Lauf.
+For a pull request the export is attached to the run as the artifact
+`anforderungen-html`.
 
-Die Datei für ein Release entsteht lokal so:
+The file for a release is created locally like this:
 
 ```sh
 strictdoc export . --output-dir output --formats html-single --html-single-libraries cdn
 ```
 
-Sie liegt danach in `output/html-single/DiggerRouter.html`.
+After that it is in `output/html-single/DiggerRouter.html`.
 
-## Anforderungen im Browser ändern
+## Editing requirements in the browser
 
-Das Feature `STATIC_EDITING` ist eingeschaltet. Leser des HTML-Exports ändern
-Anforderungen direkt im Browser, ohne Server:
+The feature `STATIC_EDITING` is switched on. Readers of the HTML export edit
+requirements directly in the browser, without a server:
 
-1. Im Dokument auf den Bearbeiten-Knopf eines Knotens klicken, Felder ändern
-   und speichern.
-2. Unten rechts den Namen eintragen und "Export changes as JSON" wählen.
-3. Die JSON-Datei auf GitHub im Ordner `changes/` hochladen ("Add file",
-   "Upload files") und dabei einen neuen Branch `changes/<name>` anlegen.
+1. Click the edit button of a node in the document, change fields and save.
+2. Enter your name at the bottom right and choose "Export changes as JSON".
+3. Upload the JSON file on GitHub into the folder `changes/` ("Add file",
+   "Upload files") and create a new branch `changes/<name>` while doing so.
 
-Der Workflow `StrictDoc` wendet die Datei auf die SDoc-Dateien an, löscht sie
-aus dem Branch und öffnet einen Pull Request. Der Pull Request nennt das
-Ergebnis je Knoten. Bei einem Konflikt bleibt der betroffene Knoten
-unverändert. Der Workflow `Build` startet für diesen Pull Request nicht von
-selbst. Er lässt sich unter "Actions", "Build", "Run workflow" für den Branch
-starten.
+The workflow `StrictDoc` applies the file to the SDoc files, deletes it from
+the branch and opens a pull request. The pull request names the result per
+node. On a conflict the affected node stays unchanged. The workflow `Build`
+does not start for this pull request by itself. It can be started for the
+branch under "Actions", "Build", "Run workflow".
 
-Der Workflow braucht die Einstellung "Allow GitHub Actions to create and
-approve pull requests" unter "Settings", "Actions", "General".
+The workflow needs the setting "Allow GitHub Actions to create and approve
+pull requests" under "Settings", "Actions", "General".
 
-Lokal geht es so:
+Locally it works like this:
 
 ```sh
-strictdoc apply-changes . strictdoc-changes-<name>-<zeit>.json --dry-run
-strictdoc apply-changes . strictdoc-changes-<name>-<zeit>.json
+strictdoc apply-changes . strictdoc-changes-<name>-<time>.json --dry-run
+strictdoc apply-changes . strictdoc-changes-<name>-<time>.json
 ```
 
-Alle Knoten haben eine MID in der Quelldatei und sind damit änderbar. Neue
-Knoten erhalten ihre MID mit `strictdoc format .`.
+All nodes have a MID in the source file and can therefore be edited. New
+nodes get their MID with `strictdoc format .`.
 
-Die Dokumente nutzen kein `[DOCUMENT_FROM_FILE]`. Der statische Editor kann
-Knoten aus eingebundenen Dokumenten nicht ändern.
+The documents do not use `[DOCUMENT_FROM_FILE]`. The static editor cannot
+edit nodes from included documents.
 
-## Neue Anforderung anlegen
+## Creating a new requirement
 
-1. Die Anforderung mit der nächsten freien UID in das passende Dokument
-   schreiben.
-2. `strictdoc format .` ausführen. Der Befehl ergänzt die MID.
-3. `strictdoc export . --output-dir output` ausführen. Der Befehl bricht bei
-   unbekannten UIDs in Relationen und Links ab.
+1. Write the requirement with the next free UID into the matching document,
+   in English, with a `[DE]` comment for the German version.
+2. Run `strictdoc format .`. The command adds the MID.
+3. Run `strictdoc export . --output-dir output`. The command aborts on
+   unknown UIDs in relations and links.

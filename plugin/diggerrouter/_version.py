@@ -1,7 +1,8 @@
-"""Version des Plugins.
+"""Version of the plugin.
 
-Im Repository steht hier ein Platzhalter. ``tools/build_pcm.py`` schreibt beim
-Paketieren die Version hinein, die der Build-Workflow berechnet hat.
+In the repository this holds a placeholder. When packaging,
+``tools/build_pcm.py`` writes the version that the build workflow has
+computed.
 
 @relation(BER-003, scope=file)
 """

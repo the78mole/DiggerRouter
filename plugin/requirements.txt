@@ -1,5 +1,5 @@
-# KiCad installiert diese Pakete in die virtuelle Umgebung des Plugins.
+# KiCad installs these packages into the virtual environment of the plugin.
 kicad-python==0.9.3
-# Für Linux gibt es auf PyPI kein fertiges wxPython. Dort nutzt das Plugin das
-# wxPython der Distribution, siehe plugin/diggerrouter/wx_check.py.
+# For Linux there is no ready-made wxPython on PyPI. There the plugin uses the
+# wxPython of the distribution, see plugin/diggerrouter/wx_check.py.
 wxPython~=4.2; sys_platform != "linux"
