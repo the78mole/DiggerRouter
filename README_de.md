@@ -183,11 +183,16 @@ Statusleiste von KiCad den Grund und die Schritte zur Abhilfe. Die Aktion
 | --- | --- |
 | [`plugin/digger_route.py`](plugin/digger_route.py) | Knopf "Ausgewähltes Netz routen" |
 | [`plugin/digger_signals.py`](plugin/digger_signals.py) | Start des Fensters, nur ein Fenster je KiCad |
-| [`plugin/diggerrouter/signal_window.py`](plugin/diggerrouter/signal_window.py) | Fenster, Tabelle, Arbeits-Thread |
+| [`plugin/diggerrouter/signal_window.py`](plugin/diggerrouter/signal_window.py) | Fenster und Tabelle |
+| [`plugin/diggerrouter/window_worker.py`](plugin/diggerrouter/window_worker.py) | Arbeits-Thread für Abfragen und Aktionen |
+| [`plugin/diggerrouter/window_state.py`](plugin/diggerrouter/window_state.py) | Größe und Position des Fensters zwischen zwei Starts |
 | [`plugin/diggerrouter/signal_list.py`](plugin/diggerrouter/signal_list.py) | Zeilen, Sortierung, Filter, Häkchen, Texte (ohne Oberfläche) |
 | [`plugin/diggerrouter/wx_check.py`](plugin/diggerrouter/wx_check.py) | Prüfung und Hinweis, wenn wxPython fehlt |
 | [`plugin/diggerrouter/kicad_backend.py`](plugin/diggerrouter/kicad_backend.py) | Zugriff auf die offene Platine |
 | [`plugin/diggerrouter/actions.py`](plugin/diggerrouter/actions.py) | Routen und Auflösen, je ein Undo-Schritt |
+| [`plugin/diggerrouter/route_messages.py`](plugin/diggerrouter/route_messages.py) | Texte zu einem Lauf: Fortschritt, Rückfragen, Zusammenfassung, Hinweise |
+| [`plugin/diggerrouter/core_process.py`](plugin/diggerrouter/core_process.py) | Startet den Routing-Kern und spricht mit ihm |
+| [`plugin/diggerrouter/project_file.py`](plugin/diggerrouter/project_file.py) | Regeln der Platine und Custom Rules aus den Dateien des Projekts |
 | [`plugin/diggerrouter/kicad_theme.py`](plugin/diggerrouter/kicad_theme.py) | Farben aus dem Farbschema von KiCad |
 
 ## Routen

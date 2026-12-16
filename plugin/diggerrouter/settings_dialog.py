@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import wx
 
-from . import routing_options
+from . import option_hints, routing_options
 from .i18n import tr
 from .routing_options import ANGLES, DIRECTIONS, USAGES, LayerOption, RoutingOptions
 
@@ -505,12 +505,12 @@ class SettingsDialog(wx.Dialog):
         return routing_options.OBSTACLE if chosen == tr("obstacle") else None
 
     def _show_hint(self) -> None:
-        self.via_hint.SetLabel(routing_options.via_cost_hint(self.via_cost.GetValue()))
+        self.via_hint.SetLabel(option_hints.via_cost_hint(self.via_cost.GetValue()))
         self.via_hint.Wrap(self.FromDIP(380))
         value = ANGLES[self.angles.GetSelection()][0]
-        self.angles_hint.SetLabel(routing_options.angles_hint(value))
+        self.angles_hint.SetLabel(option_hints.angles_hint(value))
         self.angles_hint.Wrap(self.FromDIP(380))
-        shown = [f"{name} ({routing_options.angle_label(angle)})" for name, angle in sorted(self._net_angles.items())]
+        shown = [f"{name} ({option_hints.angle_label(angle)})" for name, angle in sorted(self._net_angles.items())]
         text = ""
         if shown:
             more = " …" if len(shown) > 6 else ""
@@ -525,9 +525,9 @@ class SettingsDialog(wx.Dialog):
         self.net_angles.SetLabel(text)
         self.net_angles.Wrap(self.FromDIP(380))
         self.net_angles.Show(bool(text))
-        self.zone_hint.SetLabel(routing_options.zone_cost_hint(self._zone_value(("", ""))))
+        self.zone_hint.SetLabel(option_hints.zone_cost_hint(self._zone_value(("", ""))))
         self.zone_hint.Wrap(self.FromDIP(380))
-        self.level_hint.SetLabel(routing_options.level_hint(routing_options.LEVELS[self.level.GetSelection()][0]))
+        self.level_hint.SetLabel(option_hints.level_hint(routing_options.LEVELS[self.level.GetSelection()][0]))
         self.level_hint.Wrap(self.FromDIP(380))
         self.Layout()
 

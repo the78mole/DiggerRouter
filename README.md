@@ -182,11 +182,16 @@ Python is running and whether wxPython was found.
 | --- | --- |
 | [`plugin/digger_route.py`](plugin/digger_route.py) | Button "Route selected net" |
 | [`plugin/digger_signals.py`](plugin/digger_signals.py) | Start of the window, only one window per KiCad |
-| [`plugin/diggerrouter/signal_window.py`](plugin/diggerrouter/signal_window.py) | Window, table, worker thread |
+| [`plugin/diggerrouter/signal_window.py`](plugin/diggerrouter/signal_window.py) | Window and table |
+| [`plugin/diggerrouter/window_worker.py`](plugin/diggerrouter/window_worker.py) | Worker thread for queries and actions |
+| [`plugin/diggerrouter/window_state.py`](plugin/diggerrouter/window_state.py) | Size and position of the window between two starts |
 | [`plugin/diggerrouter/signal_list.py`](plugin/diggerrouter/signal_list.py) | Rows, sorting, filter, checkboxes, texts (without user interface) |
 | [`plugin/diggerrouter/wx_check.py`](plugin/diggerrouter/wx_check.py) | Check and hint when wxPython is missing |
 | [`plugin/diggerrouter/kicad_backend.py`](plugin/diggerrouter/kicad_backend.py) | Access to the open board |
 | [`plugin/diggerrouter/actions.py`](plugin/diggerrouter/actions.py) | Routing and ripping up, one undo step each |
+| [`plugin/diggerrouter/route_messages.py`](plugin/diggerrouter/route_messages.py) | Texts about a run: progress, questions, summary, hints |
+| [`plugin/diggerrouter/core_process.py`](plugin/diggerrouter/core_process.py) | Starts the routing core and talks to it |
+| [`plugin/diggerrouter/project_file.py`](plugin/diggerrouter/project_file.py) | Rules of the board and custom rules from the files of the project |
 | [`plugin/diggerrouter/kicad_theme.py`](plugin/diggerrouter/kicad_theme.py) | Colours from the colour theme of KiCad |
 
 ## Routing

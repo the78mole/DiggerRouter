@@ -6,7 +6,7 @@ from typing import Callable
 
 import wx
 
-from . import actions
+from . import actions, route_messages
 from .i18n import tr
 
 
@@ -17,7 +17,7 @@ def ask_unlock(parent: wx.Window | None, count: int) -> bool:
     """
     dialog = wx.MessageDialog(
         parent,
-        actions.locked_question(count),
+        route_messages.locked_question(count),
         tr("DiggerRouter: Move locked items?"),
         wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING | wx.STAY_ON_TOP,
     )
@@ -30,7 +30,7 @@ def ask_unlock(parent: wx.Window | None, count: int) -> bool:
         dialog.Destroy()
 
 
-def ask_cancel_choice(parent: wx.Window | None, state: actions.Cancelled, display: Callable[[str], str] = str) -> str:
+def ask_cancel_choice(parent: wx.Window | None, state: actions.CancelledState, display: Callable[[str], str] = str) -> str:
     """Asks after a cancellation what shall happen to what was laid (RTE-042).
 
     Answers with ``actions.KEEP``, ``actions.DROP_ACTIVE`` or
@@ -40,7 +40,7 @@ def ask_cancel_choice(parent: wx.Window | None, state: actions.Cancelled, displa
     @relation(RTE-042, scope=function)
     """
     dialog = wx.Dialog(parent, title=tr("DiggerRouter: Routing cancelled"), style=wx.CAPTION | wx.STAY_ON_TOP)
-    text = wx.StaticText(dialog, label=actions.cancel_question(state, display))
+    text = wx.StaticText(dialog, label=route_messages.cancel_question(state, display))
     text.Wrap(dialog.FromDIP(480))
     choices = [(actions.KEEP, tr("Keep"), tr("Everything stays that was laid until the cancellation."))]
     if state.active:

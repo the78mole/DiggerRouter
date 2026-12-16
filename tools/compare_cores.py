@@ -169,7 +169,7 @@ def save_board(path: Path, options: dict) -> int:
     """Stores the request to route the board open in KiCad from empty."""
     from kipy import KiCad
 
-    from diggerrouter.core import SCHEMA
+    from diggerrouter.core_process import SCHEMA
     from diggerrouter.kicad_board import read_board
 
     model = read_board(KiCad(timeout_ms=300_000).get_board())

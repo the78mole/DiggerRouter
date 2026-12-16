@@ -103,7 +103,8 @@ def main() -> int:
 
     from diggerrouter.kicad_backend import KiCadBackend
     from diggerrouter.kicad_theme import config_dir_from_settings_path, load_theme
-    from diggerrouter.signal_window import Settings, SignalListWindow
+    from diggerrouter.signal_window import SignalListWindow
+    from diggerrouter.window_state import WindowState
 
     app = wx.App(False)
     app.SetAppName("DiggerRouter")
@@ -121,7 +122,7 @@ def main() -> int:
         window = SignalListWindow(
             KiCadBackend(),
             theme,
-            Settings(settings_file),
+            WindowState(settings_file),
             language_dir=settings_path,
             on_language=lambda: wx.CallAfter(reopen),
         )

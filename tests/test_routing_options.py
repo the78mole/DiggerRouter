@@ -10,8 +10,8 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "plugin"))
 
-from diggerrouter import actions, routing_options  # noqa: E402
-from diggerrouter.actions import RouteResult  # noqa: E402
+from diggerrouter import option_hints, actions, route_messages, routing_options  # noqa: E402
+from diggerrouter.actions import RouteSummary  # noqa: E402
 from diggerrouter.routing_options import LayerOption, RoutingOptions  # noqa: E402
 
 
@@ -187,7 +187,7 @@ def test_datei_liegt_neben_dem_projekt(tmp_path):
 
 def test_hinweis_nennt_die_wirkung_in_leiterbahnlaenge():
     """@relation(RK-091, scope=function)"""
-    hint = routing_options.via_cost_hint(7.5)
+    hint = option_hints.via_cost_hint(7.5)
     assert "Ein Via zählt wie 7,5 mm Leiterbahn." in hint
     assert "um mehr als 15 mm länger" in hint
     assert "Sinnvoll sind 1 bis 30 mm, die Vorgabe ist 5 mm" in hint
@@ -246,15 +246,15 @@ def test_ausgeschlossene_netze_sind_nicht_unvollstaendig():
         solve=lambda model, todo, options: solved,
     )
     assert again.attempts == 3
-    assert actions.route_summary(result) == (
+    assert route_messages.route_summary(result) == (
         "VCC gehört zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
     )
 
 
 def test_rueckmeldung_nennt_ausgeschlossene_netze():
     """@relation(RK-043, scope=function)"""
-    result = RouteResult(nets=["A", "B", "VCC", "VDD"], tracks=3, excluded=["VCC", "VDD"])
-    assert actions.route_summary(result) == (
+    result = RouteSummary(nets=["A", "B", "VCC", "VDD"], tracks=3, excluded=["VCC", "VDD"])
+    assert route_messages.route_summary(result) == (
         "2 Netze geroutet: 3 Leiterbahnen verlegt. Rückgängig mit Strg+Z im PCB-Editor. "
         "2 Netze (VCC, VDD) gehören zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
     )
@@ -306,8 +306,8 @@ def test_speichern_folgt_keinem_verweis(tmp_path):
 
 def test_verworfener_lauf_nennt_ausgeschlossene_netze():
     """@relation(RK-043, scope=function)"""
-    result = RouteResult(nets=["A", "VCC"], end="cancelled", discarded=3, excluded=["VCC"])
-    assert actions.route_summary(result) == (
+    result = RouteSummary(nets=["A", "VCC"], end="cancelled", discarded=3, excluded=["VCC"])
+    assert route_messages.route_summary(result) == (
         "Routen abgebrochen. Es wurde nichts verlegt, die Platine ist wie vor dem Routen. "
         "VCC gehört zu einer Netzklasse, die in den Einstellungen vom Routen ausgeschlossen ist."
     )
@@ -362,9 +362,9 @@ def test_kostenfaktor_fuer_fremde_kupferflaechen(tmp_path):
 
 def test_hinweis_zum_kostenfaktor_der_flaechen():
     """@relation(RK-033, scope=function)"""
-    assert "wie überall" in routing_options.zone_cost_hint(1.0)
-    assert "zählt wie 2,5 mm" in routing_options.zone_cost_hint(2.5)
-    assert "kein Via" in routing_options.zone_cost_hint("obstacle")
+    assert "wie überall" in option_hints.zone_cost_hint(1.0)
+    assert "zählt wie 2,5 mm" in option_hints.zone_cost_hint(2.5)
+    assert "kein Via" in option_hints.zone_cost_hint("obstacle")
 
 
 
@@ -383,7 +383,7 @@ def test_eingriffstiefe_aus_kaputter_datei():
     assert (options.level, options.shove_depth, options.fixed_classes) == ("shove", 9, ["A"])
     assert RoutingOptions.from_json({"shove_depth": 0}).shove_depth == 1
     for value, _ in routing_options.LEVELS:
-        assert routing_options.level_hint(value)
+        assert option_hints.level_hint(value)
 
 
 def test_ohne_projekt_gelten_die_vorgaben_des_plugins():
