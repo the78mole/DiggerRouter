@@ -497,7 +497,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: 13928247191345bea9616a75084ab384
 UID: ARCH-021
-STATUS: Proposed
+STATUS: Implemented
 MILESTONE: Later
 TITLE: Board model as a shared library
 STATEMENT: >>>
@@ -507,7 +507,7 @@ RATIONALE: >>>
 DenTiler places footprints and has to estimate how well a placement routes, up to a trial run of the routing core (DenTiler PLA-032). A shared board model avoids two diverging descriptions of the same board. Keeping routing and placement logic out of the model keeps both tools independent of each other.
 <<<
 COMMENT: >>>
-[Claude] Added on 2026-12-20 at the request of the78mole, counterpart of DenTiler ARCH-003. Publishing on crates.io is not required; ``cargo publish -p <crate>`` would be possible later from this repository.
+[Claude] Added on 2026-12-20 at the request of the78mole, counterpart of DenTiler ARCH-003. Publishing on crates.io is not required; ``cargo publish -p <crate>`` would be possible later from this repository. Implemented on 2026-12-21 as the library ``digger-board`` in ``board/`` with geometry, data model, connectivity, routing state per net and existing clearance violations. Path search, the prediction of split copper zones and the protocol between plugin and core stay in ``digger-core``. A test in ``board/tests/standalone.rs`` proves that the library does not depend on the routing core; that it holds no routing logic is a matter of review, hence ``Implemented`` and not ``Verified``. See [LINK: ARCH-022], [LINK: ARCH-023] and [LINK: ARCH-024].
 <<<
 COMMENT: >>>
 [DE] Platinenmodell als gemeinsame Bibliothek
@@ -516,7 +516,119 @@ Das Modell der Platine im Routing-Kern muss eine eigene Rust-Bibliothek (Crate) 
 
 Begründung: DenTiler platziert Bauteile und muss abschätzen, wie gut sich eine Platzierung routen lässt, bis hin zu einem Probelauf des Routing-Kerns (DenTiler PLA-032). Ein gemeinsames Platinenmodell vermeidet zwei auseinanderlaufende Beschreibungen derselben Platine. Dass Routing- und Platzierungslogik draußen bleiben, hält beide Werkzeuge unabhängig voneinander.
 
-Kommentar: [Claude] Am 20.12.2026 auf Wunsch von the78mole angelegt, Gegenstück zu DenTiler ARCH-003. Eine Veröffentlichung auf crates.io ist nicht nötig; ``cargo publish -p <crate>`` wäre später aus diesem Repository möglich.
+Kommentar: [Claude] Am 20.12.2026 auf Wunsch von the78mole angelegt, Gegenstück zu DenTiler ARCH-003. Eine Veröffentlichung auf crates.io ist nicht nötig; ``cargo publish -p <crate>`` wäre später aus diesem Repository möglich. Am 21.12.2026 umgesetzt als Bibliothek ``digger-board`` in ``board/`` mit Geometrie, Datenmodell, Konnektivität, Routing-Stand je Netz und vorhandenen Abstandsverletzungen. Wegsuche, die Vorhersage zerteilter Kupferflächen und das Protokoll zwischen Plugin und Kern bleiben in ``digger-core``. Ein Test in ``board/tests/standalone.rs`` weist nach, dass die Bibliothek nicht vom Routing-Kern abhängt; dass sie keine Routing-Logik enthält, ist Sache des Reviews, deshalb ``Implemented`` und nicht ``Verified``. Siehe [LINK: ARCH-022], [LINK: ARCH-023] und [LINK: ARCH-024].
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+
+[REQUIREMENT]
+MID: d4796e09e64a4114b7a8666f4f128a72
+UID: ARCH-022
+STATUS: Proposed
+MILESTONE: Later
+TITLE: Compatible format of the board model
+STATEMENT: >>>
+The board library shall read and write the board as JSON. When reading, it shall skip fields that it does not know and shall take the default for optional fields that are missing. It shall name a version number of the format, and this number shall rise only if a board written for the previous version would no longer be read with the same meaning.
+<<<
+RATIONALE: >>>
+Plugin, routing core and DenTiler are released separately, and DenTiler pins the library to a release tag. A writer that is newer than the reader must not make the reader fail because of a field that the reader does not need. The version number tells both sides when they really no longer fit together, and not at every addition.
+<<<
+COMMENT: >>>
+[Claude] Derived on 2026-12-21 from [LINK: ARCH-021], not yet confirmed by the78mole. The format is the one that the plugin already passes to the core ([LINK: ARCH-014]); this requirement only writes down how it may change. The number is ``SCHEMA`` in ``board/src/model.rs``. The code fulfils the statement, ``board/tests/standalone.rs`` proves reading with unknown and missing fields.
+<<<
+COMMENT: >>>
+[DE] Verträgliches Format des Platinenmodells
+
+Die Platinen-Bibliothek muss die Platine als JSON lesen und schreiben. Beim Lesen muss sie Felder überspringen, die sie nicht kennt, und für fehlende optionale Felder die Vorgabe nehmen. Sie muss eine Versionsnummer des Formats nennen, und diese Nummer darf nur steigen, wenn eine für die vorige Version geschriebene Platine nicht mehr mit derselben Bedeutung gelesen würde.
+
+Begründung: Plugin, Routing-Kern und DenTiler erscheinen getrennt, und DenTiler bindet die Bibliothek auf ein Release-Tag ein. Ein Schreiber, der neuer ist als der Leser, darf den Leser nicht an einem Feld scheitern lassen, das dieser nicht braucht. Die Versionsnummer sagt beiden Seiten, wann sie wirklich nicht mehr zusammenpassen, und nicht bei jeder Ergänzung.
+
+Kommentar: [Claude] Am 21.12.2026 aus [LINK: ARCH-021] abgeleitet, von the78mole noch nicht bestätigt. Das Format ist das, das das Plugin dem Kern schon übergibt ([LINK: ARCH-014]); diese Anforderung hält nur fest, wie es sich ändern darf. Die Nummer ist ``SCHEMA`` in ``board/src/model.rs``. Der Code erfüllt die Aussage, ``board/tests/standalone.rs`` weist das Lesen mit unbekannten und fehlenden Feldern nach.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+
+[REQUIREMENT]
+MID: 44a42d2c5e004144add3a875f10d3cda
+UID: ARCH-023
+STATUS: Proposed
+MILESTONE: Later
+TITLE: Board library usable on its own
+STATEMENT: >>>
+The board library shall be usable without KiCad, without the plugin and without the routing core. Besides the standard library of Rust it shall depend only on serde and serde_json. Its results shall depend only on the board passed to it, not on chance, on the clock or on the machine.
+<<<
+RATIONALE: >>>
+A tool that takes the library as a Git dependency builds it with its own toolchain and for its own targets, among them the statically linked Linux build. Every further dependency would have to build there as well and fit the licence of that tool. Results that depend only on the board make router and placer agree about the same board, and they keep the byte comparison of the routing core meaningful.
+<<<
+COMMENT: >>>
+[Claude] Derived on 2026-12-21 from [LINK: ARCH-021], not yet confirmed by the78mole. The code fulfils the statement. ``board/tests/standalone.rs`` uses the library without the core and checks the list of dependencies in ``board/Cargo.toml``.
+<<<
+COMMENT: >>>
+[DE] Platinen-Bibliothek für sich allein nutzbar
+
+Die Platinen-Bibliothek muss ohne KiCad, ohne das Plugin und ohne den Routing-Kern nutzbar sein. Außer der Standardbibliothek von Rust darf sie nur von serde und serde_json abhängen. Ihre Ergebnisse dürfen nur von der übergebenen Platine abhängen, nicht vom Zufall, von der Uhr oder vom Rechner.
+
+Begründung: Ein Werkzeug, das die Bibliothek als Git-Abhängigkeit einbindet, baut sie mit seiner eigenen Toolchain und für seine eigenen Ziele, darunter der statisch gelinkte Linux-Build. Jede weitere Abhängigkeit müsste dort ebenfalls bauen und zur Lizenz dieses Werkzeugs passen. Ergebnisse, die nur von der Platine abhängen, lassen Router und Placer über dieselbe Platine dasselbe sagen und halten den Byte-Vergleich des Routing-Kerns aussagekräftig.
+
+Kommentar: [Claude] Am 21.12.2026 aus [LINK: ARCH-021] abgeleitet, von the78mole noch nicht bestätigt. Der Code erfüllt die Aussage. ``board/tests/standalone.rs`` nutzt die Bibliothek ohne den Kern und prüft die Liste der Abhängigkeiten in ``board/Cargo.toml``.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+
+[REQUIREMENT]
+MID: 3e2e1f7ea7d841a3934d970e1fac4f0c
+UID: ARCH-024
+STATUS: Proposed
+MILESTONE: Later
+TITLE: Documented interface of the board library
+STATEMENT: >>>
+Every public part of the board library shall carry a description in the source code, for lengths with their unit. The build shall fail if a description is missing. The library shall come with a guide in English and German that shows how to include and use it, and the build workflow shall publish the documentation of the interface on the project page.
+<<<
+RATIONALE: >>>
+A second tool has only the interface to go by. A field without a description (nanometres or millimetres, name or number of a layer, with or without clearance) leads to two readings of the same board, which is exactly what the shared library is meant to prevent. A check in the build keeps the documentation complete when the model grows.
+<<<
+COMMENT: >>>
+[Claude] Derived on 2026-12-21 from [LINK: ARCH-021], not yet confirmed by the78mole. Implemented with ``deny(missing_docs)`` in ``board/src/lib.rs``, an example in the documentation that the workflow runs as a test, ``board/README.md`` and ``board/README_de.md``, and ``cargo doc`` in the workflow ``Build``, published under ``api/`` on the project page.
+<<<
+COMMENT: >>>
+[DE] Dokumentierte Schnittstelle der Platinen-Bibliothek
+
+Jeder öffentliche Teil der Platinen-Bibliothek muss im Quelltext eine Beschreibung tragen, bei Längen mit ihrer Einheit. Der Build muss scheitern, wenn eine Beschreibung fehlt. Zur Bibliothek muss eine Anleitung auf Englisch und Deutsch gehören, die zeigt, wie man sie einbindet und benutzt, und der Build-Workflow muss die Dokumentation der Schnittstelle auf der Projektseite veröffentlichen.
+
+Begründung: Ein zweites Werkzeug hat nur die Schnittstelle, an die es sich halten kann. Ein Feld ohne Beschreibung (Nanometer oder Millimeter, Name oder Nummer einer Lage, mit oder ohne Abstand) führt zu zwei Lesarten derselben Platine, und genau das soll die gemeinsame Bibliothek verhindern. Eine Prüfung im Build hält die Dokumentation vollständig, wenn das Modell wächst.
+
+Kommentar: [Claude] Am 21.12.2026 aus [LINK: ARCH-021] abgeleitet, von the78mole noch nicht bestätigt. Umgesetzt mit ``deny(missing_docs)`` in ``board/src/lib.rs``, einem Beispiel in der Dokumentation, das der Workflow als Test ausführt, ``board/README.md`` und ``board/README_de.md`` sowie ``cargo doc`` im Workflow ``Build``, veröffentlicht unter ``api/`` auf der Projektseite.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
+
+[REQUIREMENT]
+MID: bb3a2630958f46c9b235e60b2bd70766
+UID: ARCH-025
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Version and release of the board library
+STATEMENT: >>>
+The board library shall have a version of its own that is independent of the version of the plugin. A release of the library shall carry the tag ``digger-board/v<version>`` and shall appear as a release of its own, separate from the releases of the plugin. Two different states of the source of the library shall never carry the same version.
+<<<
+RATIONALE: >>>
+The plugin gets a new version with every push to ``main``, also when the library does not change. A tool that includes the library needs a number that says something about the library: whether its interface broke, grew or stayed. A tag of its own lets that tool pin exactly this, and a release of its own shows which versions exist without searching the releases of the plugin.
+<<<
+COMMENT: >>>
+[Claude] Requested by the78mole on 2026-12-21 (version of its own through the tag ``digger-board/vX.Y.Z``, release of its own). How it is done is a choice of Claude and not yet confirmed: the version is the ``version`` in ``board/Cargo.toml`` and is raised by hand in the pull request that changes the library, so that the number also stands in what Cargo shows and follows the kind of change (break, addition, fix). ``tools/board_version.py`` checks in every run of the workflow that the version rose if ``board/src`` or ``board/Cargo.toml`` differ from the newest release; on ``main`` the workflow sets the tag and creates the release. ``tests/test_board_version.py`` proves the check. Still ``Agreed``: the release job runs for the first time after the merge.
+<<<
+COMMENT: >>>
+[DE] Version und Release der Platinen-Bibliothek
+
+Die Platinen-Bibliothek muss eine eigene Version haben, die von der Version des Plugins unabhängig ist. Ein Release der Bibliothek muss das Tag ``digger-board/v<Version>`` tragen und als eigenes Release erscheinen, getrennt von den Releases des Plugins. Zwei verschiedene Stände des Quelltexts der Bibliothek dürfen nie dieselbe Version tragen.
+
+Begründung: Das Plugin bekommt mit jedem Push auf ``main`` eine neue Version, auch wenn sich die Bibliothek nicht ändert. Ein Werkzeug, das die Bibliothek einbindet, braucht eine Nummer, die etwas über die Bibliothek sagt: ob ihre Schnittstelle gebrochen, gewachsen oder gleich geblieben ist. Mit einem eigenen Tag kann dieses Werkzeug genau das festhalten, und ein eigenes Release zeigt, welche Versionen es gibt, ohne die Releases des Plugins zu durchsuchen.
+
+Kommentar: [Claude] Von the78mole am 21.12.2026 gewünscht (eigene Version über das Tag ``digger-board/vX.Y.Z``, eigenes Release). Wie es umgesetzt ist, ist eine Entscheidung von Claude und noch nicht bestätigt: Die Version ist die ``version`` in ``board/Cargo.toml`` und wird von Hand im Pull Request erhöht, der die Bibliothek ändert, damit die Nummer auch in dem steht, was Cargo anzeigt, und der Art der Änderung folgt (Bruch, Ergänzung, Korrektur). ``tools/board_version.py`` prüft in jedem Lauf des Workflows, dass die Version gestiegen ist, wenn ``board/src`` oder ``board/Cargo.toml`` vom neuesten Release abweichen; auf ``main`` setzt der Workflow das Tag und legt das Release an. ``tests/test_board_version.py`` weist die Prüfung nach. Noch ``Agreed``: Der Release-Job läuft erst nach dem Merge zum ersten Mal.
 <<<
 RELATIONS:
 - TYPE: Parent

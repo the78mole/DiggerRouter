@@ -4,20 +4,28 @@
 
 use crate::connectivity::MAX_LAYERS;
 
+/// What the library rejects in a board.
 #[derive(Debug)]
 pub enum ModelError {
+    /// An item names a layer that is not among the copper layers of the board.
     UnknownLayer {
+        /// The name of the layer as the item gives it.
         layer: String,
+        /// The ID of the item.
         item: String,
     },
     /// The board has more copper layers than the core manages.
     TooManyLayers {
+        /// The number of copper layers of the board.
         count: usize,
     },
     /// The drill hole of a via is not smaller than its diameter.
     InvalidVia {
+        /// The net whose net class names the via.
         net: String,
+        /// Diameter of the via in nanometres.
         diameter: i64,
+        /// Diameter of the drill hole in nanometres.
         drill: i64,
     },
 }

@@ -9,7 +9,7 @@ use super::obstacle_map::{FxMap, ObstacleMap, SurchargeZone};
 use super::oct::{coords, polygon_oct};
 use super::options::Angles;
 use super::{BEND_45, BEND_90, DIRS, MARGIN, MAX_LAYERS, NO_DIR};
-use crate::geom::{BBox, Polygon, Pt};
+use digger_board::geom::{BBox, Polygon, Pt};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 

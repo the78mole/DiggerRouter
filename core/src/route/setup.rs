@@ -9,10 +9,10 @@ use super::obstacle_map::{
 };
 use super::oct::{area_octs, capsules, polygon_oct, Oct};
 use super::{range_mask, ARC_ERROR_NM, MARGIN, NO_NET};
-use crate::connectivity;
-use crate::error::ModelError;
-use crate::geom::flatten_arc;
-use crate::model::Board;
+use digger_board::connectivity;
+use digger_board::error::ModelError;
+use digger_board::geom::flatten_arc;
+use digger_board::model::Board;
 use std::collections::HashMap;
 
 /// An SMD pad whose short side measures this many via diameters counts as
@@ -141,7 +141,7 @@ impl MapBuilder<'_> {
             // that is a thermal pad, a via is always allowed there (RK-016). Every
             // piece of copper is measured on its own, and only if it fills its
             // bounding rectangle: a narrow rotated pad is not large.
-            let large = |polygon: &crate::model::PolygonData| {
+            let large = |polygon: &digger_board::model::PolygonData| {
                 let via = nets
                     .rules
                     .get(net as usize)

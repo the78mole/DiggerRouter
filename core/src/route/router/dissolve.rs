@@ -3,11 +3,11 @@
 //! @relation(RTE-032, scope=file)
 
 use super::Router;
-use crate::geom::Pt;
 use crate::route::cost::MAX_VIA_COST;
 use crate::route::job::NetJob;
 use crate::route::obstacle_map::{rip_cost, ShoveSearch};
 use crate::route::options::InterventionLevel;
+use digger_board::geom::Pt;
 
 impl Router<'_> {
     /// Level "rip up" (RTE-032): if the group finds no path even with

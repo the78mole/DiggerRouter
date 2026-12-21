@@ -10,9 +10,9 @@ use super::result::{CutZone, EndReason, NetReport, RouteResult};
 use super::router::Router;
 use super::sweep::split_at_short_branches;
 use super::EXIT_BASE;
-use crate::connectivity::{self, build_polygons};
-use crate::error::ModelError;
-use crate::model::Board;
+use digger_board::connectivity::{self, build_polygons};
+use digger_board::error::ModelError;
+use digger_board::model::Board;
 use std::collections::BTreeSet;
 
 /// What `route_nets_with` specifies for a run.

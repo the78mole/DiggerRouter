@@ -3,7 +3,6 @@
 //! @relation(RK-057, scope=file)
 
 use super::Router;
-use crate::geom::Pt;
 use crate::route::anchors::CopperGroup;
 use crate::route::job::{regroup, NetJob};
 use crate::route::net_rules::NetRules;
@@ -11,6 +10,7 @@ use crate::route::obstacle_map::SurchargeZone;
 use crate::route::oct::octilinear;
 use crate::route::search::{direction, octile};
 use crate::route::{BEND_45, BEND_90, NO_DIR};
+use digger_board::geom::Pt;
 
 /// By this much a connection has to get better in the post-optimisation in
 /// order to replace the old one.

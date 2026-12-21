@@ -120,9 +120,17 @@ For development without a package, the environment variable
   belongs in the Python plugin.
 - **The core computes in nanometres with exact integer geometry.** No
   floating-point numbers for decisions about clearances or connections.
+- **The board model is a library of its own.** [`board`](board) describes the
+  board and answers questions about it: data model, geometry, connectivity,
+  routing state. It must not depend on the core and holds no routing or
+  placement logic. Other tools build on it, so every public part needs a
+  description (the build fails without one), and a change to its interface
+  is a change for them too. It has a version of its own: a pull request that
+  changes `board/src` raises `version` in `board/Cargo.toml` (the workflow
+  fails otherwise). See [`board/README.md`](board/README.md).
 - **The protocol is an interface.** A change to
   [`core/src/protocol.rs`](core/src/protocol.rs) or
-  [`core/src/model.rs`](core/src/model.rs) needs the matching change in the
+  [`board/src/model.rs`](board/src/model.rs) needs the matching change in the
   plugin and in the tests in the same pull request.
 - **Logic without a user interface stays without a user interface.**
   Sorting, filter and texts of the signal list are in `signal_list.py` and
@@ -208,7 +216,8 @@ pull request what you tested with and what you could not test.
 These are the commands that the workflow runs too. If they pass locally, the
 workflow should be green:
 
-- `cargo test --locked` passes
+- `cargo test --locked` passes, including the example in the documentation
+  of `digger-board`
 - `cargo build --locked` and then `pytest tests` pass
 - for changes to the window:
   `xvfb-run -a /usr/bin/python3 -m pytest tests/test_signal_window.py`

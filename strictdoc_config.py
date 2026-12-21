@@ -32,6 +32,8 @@ def create_config() -> ProjectConfig:
         ],
         # StrictDoc searches only these files for @relation markers.
         include_source_paths=[
+            "/board/src/**.rs",
+            "/board/tests/**.rs",
             "/core/src/**.rs",
             "/core/tests/**.rs",
             "/plugin/**.py",

@@ -2,7 +2,7 @@
 core.
 
 The result is a ``dict`` that can be passed to ``digger-core`` as JSON. The
-structure is described in ``core/src/model.rs``: lengths in nanometres, points
+structure is described in ``board/src/model.rs``: lengths in nanometres, points
 as ``[x, y]``, layers with their fixed name (``F.Cu``, ``In1.Cu``, ...). The
 fixed name does not change when the user renames a layer.
 

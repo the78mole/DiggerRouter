@@ -13,8 +13,8 @@ use super::net_rules::NetRules;
 use super::obstacle_map::ObstacleMap;
 use super::setup::{build_obstacle_map, Layers};
 use super::MARGIN;
-use crate::geom::Pt;
-use crate::model::Board;
+use digger_board::geom::Pt;
+use digger_board::model::Board;
 use serde_json::{json, Value};
 
 const MM: i64 = 1_000_000;

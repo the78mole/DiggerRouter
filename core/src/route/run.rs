@@ -12,10 +12,10 @@ use super::router::state::{IslandTracker, RipUpState, SearchSettings, ShoveState
 use super::router::Router;
 use super::setup::{build_obstacle_map, Layers};
 use super::stages::{default_stages, AttemptPlan, Phase, Stage, StageContext};
-use crate::connectivity;
-use crate::error::ModelError;
-use crate::model::Board;
 use crate::zone_islands;
+use digger_board::connectivity;
+use digger_board::error::ModelError;
+use digger_board::model::Board;
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 

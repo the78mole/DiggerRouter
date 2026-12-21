@@ -5,10 +5,15 @@ name: Build
 # Pull request:  tests, routing core for all platforms, PCM package,
 #                requirements and overview page as artifacts. Nothing is
 #                published.
+#                The board library digger-board has a version of its own in
+#                board/Cargo.toml: the run fails if its source changed
+#                without a new version.
 # Push to main:  additionally new version, tag, release and GitHub Pages
 #                (overview page in the root directory, requirements under
 #                /anforderungen/, test report under /tests/, coverage under
-#                /coverage/, PCM repository under /pcm/).
+#                /coverage/, PCM repository under /pcm/). A new version of
+#                digger-board gets the tag digger-board/v<version> and a
+#                release of its own.
 
 on:
   push:
@@ -62,6 +67,30 @@ jobs:
           PREVIOUS: ${{ steps.semver.outputs.previous_version }}
         run: echo "Version ${VERSION} (${TYPE}), previously ${PREVIOUS}" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  board-version:
+    name: Version of digger-board
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.board.outputs.version }}
+      tag: ${{ steps.board.outputs.tag }}
+      release: ${{ steps.board.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The check compares with the tags digger-board/v*.
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.15"
+      - name: Version from board/Cargo.toml
+        # Fails if the source of the library differs from its newest release
+        # while the version is still the same (ARCH-025).
+        id: board
+        # With "shell: bash" a failure of the script fails the step despite
+        # the pipe.
+        shell: bash
+        run: python tools/board_version.py --check | tee -a "$GITHUB_STEP_SUMMARY"
+
   test:
     name: Tests
     runs-on: ubuntu-latest
@@ -78,11 +107,23 @@ jobs:
           tool: cargo-llvm-cov,cargo-nextest
       - name: Rust tests
         # nextest writes the JUnit file for the test report (profile "ci" in
-        # .config/nextest.toml), llvm-cov measures the coverage meanwhile. The
-        # core has no doctests that nextest would leave out.
+        # .config/nextest.toml), llvm-cov measures the coverage meanwhile.
         run: |
           rustup component add llvm-tools-preview
           cargo llvm-cov nextest --locked --profile ci --no-report
+      - name: Examples in the documentation of the board library
+        # nextest leaves out doctests. The example in board/src/lib.rs has to
+        # stay correct (ARCH-024).
+        run: cargo test --locked --doc -p digger-board
+      - name: Documentation of the board library
+        # Fails on a broken link in the documentation. A public part without
+        # a description already fails the build (deny(missing_docs)).
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo doc --locked --no-deps -p digger-board
+          mkdir -p reports
+          cp -r target/doc reports/api
       - name: Coverage of the Rust tests
         if: ${{ !cancelled() }}
         run: |
@@ -343,6 +384,7 @@ jobs:
           --rust-coverage-html reports/coverage-rust/html
           --python-coverage-json reports/coverage-python.json
           --python-coverage-html reports/coverage-python
+          --api-docs reports/api
           --version "$VERSION" --commit "$GITHUB_SHA" --out site
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -393,6 +435,53 @@ jobs:
             dist/pcm-version.json \
             "DiggerRouter-Anforderungen-${TAG}.html"
 
+  board-release:
+    name: Release of digger-board
+    needs: [board-version, test]
+    # Only if board/Cargo.toml names a version that has no tag yet. A rerun
+    # therefore does not create a second release.
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      && needs.board-version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.board-version.outputs.tag }}
+      VERSION: ${{ needs.board-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Pack the library
+        # Builds the packed source once more on its own: the library has to
+        # build without the rest of the workspace (ARCH-023).
+        run: cargo package --locked -p digger-board
+      - name: Create release
+        # Not marked as the latest release: that stays the plugin, which the
+        # badge and the address /releases/latest point to.
+        run: |
+          if [ "$(gh release view "${TAG}" --json isDraft --jq .isDraft 2>/dev/null)" = "true" ]; then
+            gh release delete "${TAG}" --yes
+          fi
+          {
+            echo "Board model of DiggerRouter as a Rust library, version ${VERSION}."
+            echo
+            echo '```toml'
+            echo '[dependencies]'
+            echo "digger-board = { git = \"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}\", tag = \"${TAG}\" }"
+            echo '```'
+            echo
+            echo "- [Guide](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${TAG}/board/README.md)"
+            echo "- [Changes to the library up to this release](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commits/${TAG}/board)"
+          } > notes.md
+          gh release create "${TAG}" \
+            --target "${GITHUB_SHA}" \
+            --title "digger-board ${VERSION}" \
+            --latest=false \
+            --notes-file notes.md \
+            "target/package/digger-board-${VERSION}.crate"
+
   site:
     name: Site for GitHub Pages
     needs: [overview, release]
@@ -419,11 +508,13 @@ jobs:
         # The releases are the source for the version list in the PCM
         # repository. A release without pcm-version.json (created by hand) does
         # not count. A download that fails aborts the run so that no version
-        # drops out of the list.
+        # drops out of the list. The releases of the library digger-board
+        # (tag digger-board/v...) are left out before counting.
         run: |
           mkdir -p fragments
-          gh release list --limit "$PCM_MAX_VERSIONS" --exclude-drafts \
-            --json tagName --jq '.[].tagName' > tags.txt
+          gh release list --limit 200 --exclude-drafts \
+            --json tagName --jq '.[].tagName | select(startswith("v"))' \
+            | head -n "$PCM_MAX_VERSIONS" > tags.txt
           while read -r tag; do
             assets="$(gh release view "$tag" --json assets --jq '.assets[].name')"
             if ! grep -qxF pcm-version.json <<< "$assets"; then

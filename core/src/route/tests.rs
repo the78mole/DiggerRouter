@@ -10,10 +10,10 @@ use super::result::{NewTrack, NewVia, RouteResult, ViaKind};
 use super::run::{route_once, Fallback, FALLBACKS};
 use super::stages::{default_stages, AttemptPlan, Phase, Stage, StageContext};
 use super::sweep::{split_at_short_branches, sweep_net};
-use crate::connectivity;
-use crate::error::ModelError;
-use crate::geom::Pt;
-use crate::model::Board;
+use digger_board::connectivity;
+use digger_board::error::ModelError;
+use digger_board::geom::Pt;
+use digger_board::model::Board;
 use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
 

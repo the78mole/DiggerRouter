@@ -5,9 +5,6 @@
 
 use super::board_view::{board_track, board_via};
 use super::Router;
-use crate::connectivity::{self, CopperSource, NetCopper};
-use crate::geom::{BBox, Pt};
-use crate::model::Board;
 use crate::route::anchors::CopperGroup;
 use crate::route::job::NetJob;
 use crate::route::net_rules::NetRules;
@@ -15,6 +12,9 @@ use crate::route::obstacle_map::{Obstacle, ObstacleKind};
 use crate::route::oct::area_octs;
 use crate::route::NO_NET;
 use crate::zone_islands::{NewCopper, ZoneIsland};
+use digger_board::connectivity::{self, CopperSource, NetCopper};
+use digger_board::geom::{BBox, Pt};
+use digger_board::model::Board;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Margin with which a track end counts as lying completely in the copper of

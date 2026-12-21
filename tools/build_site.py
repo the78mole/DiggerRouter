@@ -61,9 +61,14 @@ STATUS_LABEL = {
 #: Value of the field MILESTONE for the first scope.
 BASE = "Base"
 
+#: Start page of the board library in the output of ``cargo doc``.
+API_START = "digger_board/index.html"
+
 #: Files in which references to requirements may appear. Corresponds to
 #: ``include_source_paths`` in ``strictdoc_config.py``.
 SOURCE_GLOBS = (
+    "board/src/**/*.rs",
+    "board/tests/**/*.rs",
     "core/src/**/*.rs",
     "core/tests/**/*.rs",
     "plugin/**/*.py",
@@ -514,6 +519,12 @@ def landing_page(metrics: dict, has: dict) -> str:
         ),
     ]
     logo = '<img class="logo" src="logo.png" alt="Logo von DiggerRouter">\n' if has.get("logo") else ""
+    api = (
+        f'<li><a href="api/{API_START}">Schnittstelle des Platinenmodells</a> '
+        "(Bibliothek <code>digger-board</code>, Doku von rustdoc)</li>\n"
+        if has.get("api")
+        else ""
+    )
     body = f"""<header>
 {logo}<h1>DiggerRouter</h1>
 <p>Plugin für KiCad, das Leiterbahnen direkt im PCB-Editor routet. Diese Seite zeigt
@@ -527,7 +538,7 @@ den Stand von <code>main</code>. Jede Kachel führt zu den Einzelheiten.</p>
 <li><a href="anforderungen/">Anforderungen</a> (Export von StrictDoc, mit
 <a href="anforderungen/source_coverage.html">Quelltext-Abdeckung</a> und
 <a href="anforderungen/tree_map.html">Tree Map</a>)</li>
-<li>Plugin-Manager von KiCad: <code>{PCM_URL}</code></li>
+{api}<li>Plugin-Manager von KiCad: <code>{PCM_URL}</code></li>
 <li><a href="{REPO_URL}">Quelltext auf GitHub</a>, <a href="{REPO_URL}/releases">Releases</a></li>
 <li><a href="metrics.json">Kennzahlen als JSON</a></li>
 </ul>
@@ -640,6 +651,18 @@ def copy_tree(source: Path | None, target: Path) -> bool:
     return True
 
 
+def copy_api_docs(source: Path | None, target: Path) -> bool:
+    """Copies the documentation of the board library as rustdoc wrote it
+    (ARCH-024). rustdoc puts the start page into a folder per crate.
+
+    @relation(ARCH-024, scope=function)
+    """
+    if not source or not (source / API_START).is_file():
+        return False
+    shutil.copytree(source, target)
+    return True
+
+
 def build(args: argparse.Namespace) -> dict:
     """Builds the page next to the target and replaces it only at the end
     (BER-023).
@@ -672,6 +695,7 @@ def build(args: argparse.Namespace) -> dict:
     has = {
         "rust_html": copy_tree(args.rust_coverage_html, out / "coverage" / "rust"),
         "python_html": copy_tree(args.python_coverage_html, out / "coverage" / "python"),
+        "api": copy_api_docs(args.api_docs, out / "api"),
         "logo": (args.root / LOGO).is_file(),
     }
     if has["logo"]:
@@ -712,6 +736,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--rust-coverage-json", type=Path)
     parser.add_argument("--rust-coverage-html", type=Path)
+    parser.add_argument("--api-docs", type=Path, help="output of cargo doc for the board library")
     parser.add_argument("--python-coverage-json", type=Path)
     parser.add_argument("--python-coverage-html", type=Path)
     parser.add_argument("--version", default="")

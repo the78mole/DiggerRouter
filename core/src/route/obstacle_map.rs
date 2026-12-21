@@ -8,7 +8,7 @@ use super::oct::{coords, octilinear, Oct};
 use super::range_mask;
 use super::result::ViaKind;
 use super::{MARGIN, NO_NET};
-use crate::geom::{BBox, Polygon, Pt};
+use digger_board::geom::{BBox, Polygon, Pt};
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{BuildHasherDefault, Hasher};
 

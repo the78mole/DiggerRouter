@@ -3,7 +3,7 @@
 <img src="docs/logo.png" alt="DiggerRouter logo" width="280" align="right">
 
 [![Build](https://github.com/the78mole/DiggerRouter/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/the78mole/DiggerRouter/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/the78mole/DiggerRouter?label=release)](https://github.com/the78mole/DiggerRouter/releases/latest)
+[![Release](https://img.shields.io/github/v/release/the78mole/DiggerRouter?label=release&filter=v*)](https://github.com/the78mole/DiggerRouter/releases/latest)
 [![GitHub Pages](https://img.shields.io/github/deployments/the78mole/DiggerRouter/github-pages?label=pages)](https://the78mole.github.io/DiggerRouter/)
 [![KiCad PCM](https://img.shields.io/badge/KiCad%20PCM-repository.json-314CB0)](https://the78mole.github.io/KiCAD-Mole-Library/repository.json)
 [![KiCad](https://img.shields.io/badge/KiCad-9%20%7C%2010-314CB0)](https://www.kicad.org/)
@@ -91,6 +91,7 @@ Three things are different:
 | --- | --- |
 | [`plugin`](plugin) | Python plugin for the IPC API, becomes `plugins/` in the package |
 | [`core`](core) | Routing core in Rust, the program `digger-core` |
+| [`board`](board) | Board model in Rust, the library `digger-board`: data model, geometry, connectivity, routing state. The core builds on it, other tools can use it on their own ([guide](board/README.md)) |
 | [`pcm`](pcm) | Metadata and icon for the plugin manager |
 | [`docs/logo.png`](docs/logo.png) | Logo, `pcm/resources/icon.png` and `plugin/icons/icon-*.png` are cut out of it |
 | [`tools/build_pcm.py`](tools/build_pcm.py) | Builds the package, `packages.json` and `repository.json` |
@@ -113,13 +114,20 @@ echo '{"schema": 1, "command": "route", "board": {...}, "nets": ["GND"]}' | digg
 
 | File | Content |
 | --- | --- |
-| [`core/src/model.rs`](core/src/model.rs) | Data model of the board: layers, nets, components, pads, tracks, vias, copper zones, graphics on copper |
+| [`board/src/model.rs`](board/src/model.rs) | Data model of the board: layers, nets, components, pads, tracks, vias, copper zones, graphics on copper |
 | [`core/src/protocol.rs`](core/src/protocol.rs) | Requests and responses |
-| [`core/src/connectivity.rs`](core/src/connectivity.rs) | Which copper of a net is connected, following the rules of the ratsnest of KiCad |
-| [`core/src/status.rs`](core/src/status.rs) | Routing state per net |
+| [`board/src/connectivity.rs`](board/src/connectivity.rs) | Which copper of a net is connected, following the rules of the ratsnest of KiCad |
+| [`board/src/status.rs`](board/src/status.rs) | Routing state per net |
 | [`core/src/route/`](core/src/route/mod.rs) | Gridless path search for new tracks and vias. The structure of the module is described at the top of `mod.rs` |
 | [`core/src/zone_islands.rs`](core/src/zone_islands.rs) | Predicts whether new copper cuts pads off from their copper zone |
-| [`core/src/geom.rs`](core/src/geom.rs) | Geometry |
+| [`board/src/geom.rs`](board/src/geom.rs) | Geometry |
+| [`board/src/violations.rs`](board/src/violations.rs) | Clearance violations that the board already contains |
+
+The files under `board/` form the library `digger-board`. It describes the
+board and answers questions about it, without routing logic and without a
+dependency on the core, so that other tools such as the placement core of
+DenTiler read boards the same way. [`board/README.md`](board/README.md) shows
+how to include and use it.
 
 A run of the command `route` consists of stages in four sections:
 preparation, path search, post-processing and checking. Every stage only works
@@ -499,6 +507,12 @@ GitHub Pages anew:
   lists the last 20 versions. The list is built from the `pcm-version.json`
   of the releases.
 
+The library [`digger-board`](board/README.md) has a version of its own. It is
+the `version` in `board/Cargo.toml` and is raised by hand when the library
+changes; the workflow checks that. On `main` a new version gets the tag
+`digger-board/v<version>` and a release of its own, independent of the
+releases of the plugin.
+
 For a pull request the workflow builds everything and checks the files
 against the schemas of KiCad, but publishes nothing. The package is attached
 to the run as the artifact `pcm-paket`, the overview page as the artifact
@@ -519,7 +533,9 @@ to the details:
 
 [`tools/build_site.py`](tools/build_site.py) builds the page from the export
 of StrictDoc, the JUnit files of the test runs and the coverage reports. The
-key figures are also available in `/metrics.json`. If tests fail on `main`,
+key figures are also available in `/metrics.json`. The documentation of the
+interface of the library `digger-board` (rustdoc) is under
+`/api/digger_board/`. If tests fail on `main`,
 there is no release, the page still appears and shows the failures.
 
 The export of StrictDoc used to be in the root directory. Old addresses

@@ -3,14 +3,14 @@
 //! @relation(RTE-031, scope=file)
 
 use super::{ends, Router};
-use crate::connectivity;
-use crate::geom::{point_near_segment, BBox, Pt};
 use crate::route::anchors::{without_zones, CopperGroup};
 use crate::route::job::NetJob;
 use crate::route::obstacle_map::{ShoveSearch, UnitOrigin, SHOVE_COST};
 use crate::route::options::InterventionLevel;
 use crate::route::range_mask;
 use crate::route::sweep::sweep_net;
+use digger_board::connectivity;
+use digger_board::geom::{point_near_segment, BBox, Pt};
 use std::collections::BTreeSet;
 
 impl Router<'_> {

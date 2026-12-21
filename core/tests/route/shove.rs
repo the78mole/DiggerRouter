@@ -243,7 +243,7 @@ fn via_height_counts_for_the_length_like_in_kicad() {
          "drill": 300_000, "layers": ["F.Cu", "B.Cu"]},
     ]);
     let parsed =
-        |b: &Value| serde_json::from_value::<digger_core::model::Board>(b.clone()).unwrap();
+        |b: &Value| serde_json::from_value::<digger_board::model::Board>(b.clone()).unwrap();
     // Without values for the stackup no via counts.
     assert_eq!(digger_core::route::via_heights(&parsed(&b), "A"), 0);
     let depths = [

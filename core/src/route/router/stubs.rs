@@ -3,13 +3,13 @@
 //! @relation(RK-011, RK-015, scope=file)
 
 use super::Router;
-use crate::geom::Pt;
 use crate::route::anchors::NECK_STEP;
 use crate::route::job::NetJob;
 use crate::route::net_rules::NetRules;
 use crate::route::options::Angles;
 use crate::route::search::{octile, Anchor, ANY};
 use crate::route::{DIRS, MARGIN, MAX_LAYERS};
+use digger_board::geom::Pt;
 
 /// A stub with taper does not get longer than this.
 const NECK_MAX: i64 = 5_000_000;

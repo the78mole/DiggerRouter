@@ -3,7 +3,7 @@
 //!
 //! @relation(RK-001, RK-005, scope=file)
 
-use crate::geom::{BBox, Pt};
+use digger_board::geom::{BBox, Pt};
 
 /// Slanted tracks at other angles fall into pieces of this length.
 const PIECE: i64 = 150_000;

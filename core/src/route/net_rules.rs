@@ -6,7 +6,7 @@
 use super::options::Angles;
 use super::result::ViaKind;
 use super::{MAX_LAYERS, NO_NET};
-use crate::model::Board;
+use digger_board::model::Board;
 use std::collections::HashMap;
 
 /// Defaults if neither the net class nor `Default` names a value.
@@ -104,7 +104,7 @@ pub(super) fn net_table(board: &Board) -> Nets {
     let board_rules = &board.rules;
     let resolve = |name: Option<&str>| {
         let own = name.and_then(class);
-        let pick = |get: fn(&crate::model::NetClass) -> Option<i64>, fallback: i64| {
+        let pick = |get: fn(&digger_board::model::NetClass) -> Option<i64>, fallback: i64| {
             own.and_then(get)
                 .or_else(|| default.and_then(get))
                 .filter(|&v| v > 0)
@@ -139,15 +139,16 @@ pub(super) fn net_table(board: &Board) -> Nets {
             widths: std::array::from_fn(|l| {
                 // The width of the layer from the own class, then the width
                 // of the class, then the same from `Default` (RK-040).
-                let on_layer = |c: &crate::model::NetClass| {
+                let on_layer = |c: &digger_board::model::NetClass| {
                     board
                         .layers
                         .get(l)
                         .and_then(|layer| c.layer_widths.get(&layer.name).copied())
                         .filter(|&w| w > 0)
                 };
-                let class_width =
-                    |c: &crate::model::NetClass| on_layer(c).or(c.track_width.filter(|&w| w > 0));
+                let class_width = |c: &digger_board::model::NetClass| {
+                    on_layer(c).or(c.track_width.filter(|&w| w > 0))
+                };
                 own.and_then(class_width)
                     .or_else(|| default.and_then(class_width))
                     .unwrap_or(DEFAULT_TRACK_WIDTH)

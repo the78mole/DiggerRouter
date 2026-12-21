@@ -120,9 +120,19 @@ Für die Entwicklung ohne Paket zeigt die Umgebungsvariable
   gehört in das Python-Plugin.
 - **Der Kern rechnet in Nanometern mit exakter Ganzzahl-Geometrie.** Keine
   Gleitkommazahlen für Entscheidungen über Abstände oder Verbindungen.
+- **Das Platinenmodell ist eine eigene Bibliothek.** [`board`](board)
+  beschreibt die Platine und beantwortet Fragen zu ihr: Datenmodell,
+  Geometrie, Konnektivität, Routing-Stand. Sie darf nicht vom Kern abhängen
+  und enthält keine Routing- und keine Platzierungslogik. Andere Werkzeuge
+  bauen darauf auf, deshalb braucht jeder öffentliche Teil eine Beschreibung
+  (ohne sie scheitert der Build), und eine Änderung an ihrer Schnittstelle
+  ist auch für sie eine Änderung. Sie hat eine eigene Version: Ein Pull
+  Request, der `board/src` ändert, erhöht `version` in `board/Cargo.toml`
+  (sonst scheitert der Workflow). Siehe
+  [`board/README_de.md`](board/README_de.md).
 - **Das Protokoll ist eine Schnittstelle.** Eine Änderung an
   [`core/src/protocol.rs`](core/src/protocol.rs) oder
-  [`core/src/model.rs`](core/src/model.rs) braucht die passende Änderung im
+  [`board/src/model.rs`](board/src/model.rs) braucht die passende Änderung im
   Plugin und in den Tests im selben Pull Request.
 - **Logik ohne Oberfläche bleibt ohne Oberfläche.** Sortierung, Filter und
   Texte der Signalliste stehen in `signal_list.py` und sind ohne wxPython
@@ -211,7 +221,8 @@ Request, womit du geprüft hast und was du nicht prüfen konntest.
 Das sind die Befehle, die auch der Workflow ausführt. Laufen sie lokal durch,
 sollte der Workflow grün sein:
 
-- `cargo test --locked` läuft durch
+- `cargo test --locked` läuft durch, samt dem Beispiel in der Dokumentation
+  von `digger-board`
 - `cargo build --locked` und danach `pytest tests` laufen durch
 - bei Änderungen am Fenster:
   `xvfb-run -a /usr/bin/python3 -m pytest tests/test_signal_window.py`

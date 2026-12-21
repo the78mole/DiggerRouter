@@ -180,6 +180,26 @@ def test_coverage_kacheln_zeigen_anteil_und_verlinken(repo: Path) -> None:
     assert (out / "coverage" / "rust" / "index.html").read_text(encoding="utf-8") == "rust-html"
 
 
+def test_api_docs_of_the_board_library_are_copied_and_linked(repo: Path) -> None:
+    """@relation(ARCH-024, scope=function)"""
+    docs = repo / "doc"
+    (docs / "digger_board").mkdir(parents=True)
+    (docs / "digger_board" / "index.html").write_text("rustdoc", encoding="utf-8")
+    out = build(repo, "--api-docs", str(docs))
+    index = (out / "index.html").read_text(encoding="utf-8")
+    assert 'href="api/digger_board/index.html"' in index
+    assert (out / "api" / "digger_board" / "index.html").read_text(encoding="utf-8") == "rustdoc"
+
+
+def test_without_api_docs_the_page_names_none(repo: Path) -> None:
+    """@relation(ARCH-024, BER-023, scope=function)"""
+    # A folder without the start page of the library counts as missing.
+    (repo / "doc").mkdir()
+    out = build(repo, "--api-docs", str(repo / "doc"))
+    assert 'href="api/' not in (out / "index.html").read_text(encoding="utf-8")
+    assert not (out / "api").exists()
+
+
 def test_fehlender_export_bricht_ab(repo: Path) -> None:
     """@relation(BER-023, scope=function)"""
     (repo / "export" / "index.html").unlink()

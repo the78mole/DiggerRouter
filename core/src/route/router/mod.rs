@@ -21,9 +21,9 @@ use super::options::InterventionLevel;
 use super::result::{EndReason, NetReport, OpenConnection, RouteResult};
 use super::sweep::{sweep_net, Swept};
 use super::{via_heights, DIRS};
-use crate::connectivity;
-use crate::geom::Pt;
-use crate::model::Board;
+use digger_board::connectivity;
+use digger_board::geom::Pt;
+use digger_board::model::Board;
 use state::{IslandTracker, RipUpState, SearchSettings, ShoveState, StopSignal};
 
 /// This far a track has to be able to run freely from an anchor point for the

@@ -15,10 +15,10 @@ use super::router::Router;
 use super::setup::Layers;
 use super::stages::in_classes;
 use super::NO_NET;
-use crate::connectivity::{self, CopperItem};
-use crate::error::ModelError;
-use crate::model::Board;
 use crate::zone_islands::ZoneIsland;
+use digger_board::connectivity::{self, CopperItem};
+use digger_board::error::ModelError;
+use digger_board::model::Board;
 use std::collections::BTreeMap;
 
 /// How the settings want every copper layer used, by index of the layer.
