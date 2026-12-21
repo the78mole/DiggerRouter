@@ -1,8 +1,11 @@
 [package]
 name = "digger-board"
-# Not published on crates.io. Other projects take the library as a Git
-# dependency pinned to a release tag of DiggerRouter (see README.md).
-version = "0.0.0"
+# The library has a version of its own, independent of the plugin. Raise it
+# in the pull request that changes board/src. On main the workflow then sets
+# the tag digger-board/v<version> and creates a release (see README.md).
+# Not published on crates.io: other projects take it as a Git dependency
+# pinned to such a tag.
+version = "0.1.0"
 edition = "2021"
 description = "Board model of DiggerRouter: data model, exact geometry, connectivity and routing state of a PCB"
 license = "MIT"

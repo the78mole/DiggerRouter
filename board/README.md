@@ -30,16 +30,16 @@ it is, and not if it decides what to change.
 ## Including it
 
 The library is not published on crates.io. Take it as a Git dependency pinned
-to a release tag of DiggerRouter:
+to one of its own release tags, `digger-board/v<version>`:
 
 ```toml
 [dependencies]
-digger-board = { git = "https://github.com/the78mole/DiggerRouter", tag = "vX.Y.Z" }
+digger-board = { git = "https://github.com/the78mole/DiggerRouter", tag = "digger-board/v0.1.0" }
 ```
 
-Cargo finds the package by its name in the repository. Every release from the
-first one that contains the folder `board/` on works. The version in
-`board/Cargo.toml` stays `0.0.0`: the tag says which state you have. Within
+Cargo finds the package by its name in the repository. The
+[releases](https://github.com/the78mole/DiggerRouter/releases) named
+"digger-board" list the versions, each with this line ready to copy. Within
 this repository, a crate of the workspace names the path instead:
 
 ```toml
@@ -125,8 +125,34 @@ reader. `model::SCHEMA` is the version of the format. It rises only if a board
 written for the previous version would no longer be read with the same meaning
 (ARCH-022).
 
-The Rust interface may still change between releases while DiggerRouter is at
-version 0. Pin a tag and move it on purpose.
+## Versions and releases
+
+The library has a version of its own, independent of the plugin (ARCH-025).
+It is the `version` in [`Cargo.toml`](Cargo.toml) and is raised by hand, in
+the pull request that changes the library:
+
+| Change | While at 0.x | From 1.0 on |
+| --- | --- | --- |
+| The interface or the format breaks: something public is removed, renamed or means something else, `SCHEMA` rises | middle digit | first digit |
+| Something is added | last digit | middle digit |
+| Fix or internal change without an effect on the interface | last digit | last digit |
+
+After changing the version, run `cargo build` so that `Cargo.lock` follows.
+
+The workflow [`Build`](../.github/workflows/build.yml) does the rest:
+
+- In every run it checks with
+  [`tools/board_version.py`](../tools/board_version.py) that the version was
+  raised if `board/src` or `board/Cargo.toml` differ from the newest release.
+  A tag therefore never stands for two different states. The guide and the
+  tests may change without a new version.
+- On `main` it sets the tag `digger-board/v<version>` for a version that has
+  no tag yet and creates a release named "digger-board <version>" with the
+  packed source (`digger-board-<version>.crate`). A merge that does not touch
+  the library creates no release of it.
+
+The plugin keeps its own tags `v<version>`, which rise with every push to
+`main`. They say nothing about the library.
 
 ## Documentation of the interface
 

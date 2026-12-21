@@ -126,7 +126,9 @@ Für die Entwicklung ohne Paket zeigt die Umgebungsvariable
   und enthält keine Routing- und keine Platzierungslogik. Andere Werkzeuge
   bauen darauf auf, deshalb braucht jeder öffentliche Teil eine Beschreibung
   (ohne sie scheitert der Build), und eine Änderung an ihrer Schnittstelle
-  ist auch für sie eine Änderung. Siehe
+  ist auch für sie eine Änderung. Sie hat eine eigene Version: Ein Pull
+  Request, der `board/src` ändert, erhöht `version` in `board/Cargo.toml`
+  (sonst scheitert der Workflow). Siehe
   [`board/README_de.md`](board/README_de.md).
 - **Das Protokoll ist eine Schnittstelle.** Eine Änderung an
   [`core/src/protocol.rs`](core/src/protocol.rs) oder

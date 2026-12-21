@@ -31,16 +31,17 @@ was geändert wird.
 ## Einbinden
 
 Die Bibliothek ist nicht auf crates.io veröffentlicht. Binde sie als
-Git-Abhängigkeit auf ein Release-Tag von DiggerRouter ein:
+Git-Abhängigkeit auf eines ihrer eigenen Release-Tags ein,
+`digger-board/v<Version>`:
 
 ```toml
 [dependencies]
-digger-board = { git = "https://github.com/the78mole/DiggerRouter", tag = "vX.Y.Z" }
+digger-board = { git = "https://github.com/the78mole/DiggerRouter", tag = "digger-board/v0.1.0" }
 ```
 
-Cargo findet das Paket über seinen Namen im Repository. Jedes Release ab dem
-ersten, das den Ordner `board/` enthält, funktioniert. Die Version in
-`board/Cargo.toml` bleibt `0.0.0`: Das Tag sagt, welchen Stand du hast.
+Cargo findet das Paket über seinen Namen im Repository. Die
+[Releases](https://github.com/the78mole/DiggerRouter/releases) mit dem Namen
+"digger-board" listen die Versionen, jeweils mit dieser Zeile zum Kopieren.
 Innerhalb dieses Repositorys nennt ein Crate des Workspace stattdessen den
 Pfad:
 
@@ -127,8 +128,36 @@ deshalb nicht zum Scheitern. `model::SCHEMA` ist die Version des Formats. Sie
 steigt nur, wenn eine für die vorige Version geschriebene Platine nicht mehr
 mit derselben Bedeutung gelesen würde (ARCH-022).
 
-Die Rust-Schnittstelle kann sich zwischen Releases noch ändern, solange
-DiggerRouter bei Version 0 steht. Binde ein Tag ein und zieh es bewusst nach.
+## Versionen und Releases
+
+Die Bibliothek hat eine eigene Version, unabhängig vom Plugin (ARCH-025). Sie
+ist die `version` in [`Cargo.toml`](Cargo.toml) und wird von Hand erhöht, im
+Pull Request, der die Bibliothek ändert:
+
+| Änderung | Solange 0.x | Ab 1.0 |
+| --- | --- | --- |
+| Schnittstelle oder Format bricht: etwas Öffentliches fällt weg, heißt anders oder bedeutet etwas anderes, `SCHEMA` steigt | mittlere Stelle | erste Stelle |
+| Etwas kommt hinzu | letzte Stelle | mittlere Stelle |
+| Korrektur oder interne Änderung ohne Wirkung auf die Schnittstelle | letzte Stelle | letzte Stelle |
+
+Nach dem Ändern der Version `cargo build` ausführen, damit `Cargo.lock`
+nachzieht.
+
+Der Workflow [`Build`](../.github/workflows/build.yml) erledigt den Rest:
+
+- In jedem Lauf prüft er mit
+  [`tools/board_version.py`](../tools/board_version.py), dass die Version
+  erhöht wurde, wenn `board/src` oder `board/Cargo.toml` vom neuesten Release
+  abweichen. Ein Tag steht deshalb nie für zwei verschiedene Stände. Die
+  Anleitung und die Tests dürfen sich ohne neue Version ändern.
+- Auf `main` setzt er für eine Version, die noch kein Tag hat, das Tag
+  `digger-board/v<Version>` und legt ein Release mit dem Namen
+  "digger-board <Version>" und dem gepackten Quelltext an
+  (`digger-board-<Version>.crate`). Ein Merge, der die Bibliothek nicht
+  berührt, erzeugt kein Release von ihr.
+
+Das Plugin behält seine eigenen Tags `v<Version>`, die mit jedem Push auf
+`main` steigen. Sie sagen nichts über die Bibliothek.
 
 ## Dokumentation der Schnittstelle
 

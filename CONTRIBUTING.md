@@ -125,7 +125,9 @@ For development without a package, the environment variable
   routing state. It must not depend on the core and holds no routing or
   placement logic. Other tools build on it, so every public part needs a
   description (the build fails without one), and a change to its interface
-  is a change for them too. See [`board/README.md`](board/README.md).
+  is a change for them too. It has a version of its own: a pull request that
+  changes `board/src` raises `version` in `board/Cargo.toml` (the workflow
+  fails otherwise). See [`board/README.md`](board/README.md).
 - **The protocol is an interface.** A change to
   [`core/src/protocol.rs`](core/src/protocol.rs) or
   [`board/src/model.rs`](board/src/model.rs) needs the matching change in the

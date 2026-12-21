@@ -3,7 +3,7 @@
 <img src="docs/logo.png" alt="DiggerRouter logo" width="280" align="right">
 
 [![Build](https://github.com/the78mole/DiggerRouter/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/the78mole/DiggerRouter/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/the78mole/DiggerRouter?label=release)](https://github.com/the78mole/DiggerRouter/releases/latest)
+[![Release](https://img.shields.io/github/v/release/the78mole/DiggerRouter?label=release&filter=v*)](https://github.com/the78mole/DiggerRouter/releases/latest)
 [![GitHub Pages](https://img.shields.io/github/deployments/the78mole/DiggerRouter/github-pages?label=pages)](https://the78mole.github.io/DiggerRouter/)
 [![KiCad PCM](https://img.shields.io/badge/KiCad%20PCM-repository.json-314CB0)](https://the78mole.github.io/KiCAD-Mole-Library/repository.json)
 [![KiCad](https://img.shields.io/badge/KiCad-9%20%7C%2010-314CB0)](https://www.kicad.org/)
@@ -506,6 +506,12 @@ GitHub Pages anew:
   (`repository.json`, `packages.json`, `resources.zip`). `packages.json`
   lists the last 20 versions. The list is built from the `pcm-version.json`
   of the releases.
+
+The library [`digger-board`](board/README.md) has a version of its own. It is
+the `version` in `board/Cargo.toml` and is raised by hand when the library
+changes; the workflow checks that. On `main` a new version gets the tag
+`digger-board/v<version>` and a release of its own, independent of the
+releases of the plugin.
 
 For a pull request the workflow builds everything and checks the files
 against the schemas of KiCad, but publishes nothing. The package is attached
