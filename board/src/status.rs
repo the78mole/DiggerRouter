@@ -10,6 +10,7 @@ use crate::model::Board;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// How far a net is routed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RoutingState {
@@ -17,13 +18,18 @@ pub enum RoutingState {
     ///
     /// @relation(SIG-011, scope=function)
     Single,
+    /// No endpoint is connected to another one.
     Unrouted,
+    /// Some endpoints are connected, but not all.
     Partial,
+    /// All endpoints are connected.
     Routed,
 }
 
+/// The routing state of one net.
 #[derive(Clone, Debug, Serialize)]
 pub struct NetStatus {
+    /// Name of the net.
     pub name: String,
     /// `y`: number of endpoints (RTE-010).
     ///
@@ -35,12 +41,15 @@ pub struct NetStatus {
     pub connected: usize,
     /// `k`: number of groups of endpoints connected among themselves.
     pub groups: usize,
+    /// The state that follows from `endpoints` and `connected`.
     pub state: RoutingState,
     /// Length of the minimum spanning tree over the endpoints in nanometres.
     pub min_length: i64,
     /// Sum of the lengths of all tracks in nanometres.
     pub routed_length: i64,
+    /// Number of tracks of the net.
     pub tracks: usize,
+    /// Number of vias of the net.
     pub vias: usize,
     /// Locked tracks and vias, for the question before ripping up.
     pub locked: usize,
@@ -64,10 +73,13 @@ pub struct NetStatus {
 /// The length of the tracks of a net on one layer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct LayerLength {
+    /// Name of the copper layer.
     pub name: String,
+    /// Length of the tracks on the layer in nanometres.
     pub length: i64,
 }
 
+/// The routing state of a board.
 #[derive(Clone, Debug, Serialize)]
 pub struct BoardStatus {
     /// Nets with at least one endpoint, sorted by name.

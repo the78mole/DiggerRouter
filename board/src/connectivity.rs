@@ -24,6 +24,7 @@ const ARC_ERROR_NM: f64 = 1_000.0;
 /// @relation(RK-092, scope=function)
 pub const MAX_LAYERS: usize = 32;
 
+/// Checks that the board has at most [`MAX_LAYERS`] copper layers (RK-092).
 pub fn check_layers(board: &Board) -> Result<(), ModelError> {
     match board.layers.len() {
         count if count > MAX_LAYERS => Err(ModelError::TooManyLayers { count }),
@@ -35,11 +36,15 @@ pub fn check_layers(board: &Board) -> Result<(), ModelError> {
 /// board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CopperSource {
+    /// A pad, index into `Board::pads`.
     Pad(usize),
+    /// A track, index into `Board::tracks`.
     Track(usize),
+    /// A via, index into `Board::vias`.
     Via(usize),
     /// An island of a copper zone.
     Zone(usize),
+    /// A graphic on a copper layer, index into `Board::graphics`.
     Graphic(usize),
 }
 
@@ -61,6 +66,7 @@ struct Part {
 
 /// A piece of copper of a net.
 pub struct CopperItem {
+    /// The item of the board this copper comes from.
     pub source: CopperSource,
     parts: Vec<Part>,
     /// Ends of a track. Only with them it connects to a copper zone.
@@ -76,6 +82,7 @@ pub struct CopperItem {
 }
 
 impl CopperItem {
+    /// The smallest rectangle around the copper of the item on all its layers.
     pub fn bbox(&self) -> BBox {
         self.bbox
     }
@@ -154,6 +161,7 @@ impl CopperItem {
 
 /// The copper of a net and its connected groups.
 pub struct NetCopper {
+    /// The pieces of copper of the net.
     pub items: Vec<CopperItem>,
     /// Group per item, the same number means electrically connected.
     pub group: Vec<usize>,
@@ -467,10 +475,12 @@ fn connected(a: &CopperItem, b: &CopperItem) -> bool {
 pub struct UnionFind(Vec<usize>);
 
 impl UnionFind {
+    /// `len` sets with one number each.
     pub fn new(len: usize) -> UnionFind {
         UnionFind((0..len).collect())
     }
 
+    /// The smallest number of the set that holds `i`.
     pub fn find(&mut self, mut i: usize) -> usize {
         while self.0[i] != i {
             self.0[i] = self.0[self.0[i]];
@@ -479,6 +489,7 @@ impl UnionFind {
         i
     }
 
+    /// Joins the sets of `a` and `b`.
     pub fn union(&mut self, a: usize, b: usize) {
         let (a, b) = (self.find(a), self.find(b));
         // The smaller number wins so that the result does not depend on the

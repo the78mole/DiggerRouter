@@ -92,6 +92,7 @@ Drei Dinge sind anders:
 | --- | --- |
 | [`plugin`](plugin) | Python-Plugin für die IPC-API, wird im Paket zu `plugins/` |
 | [`core`](core) | Routing-Kern in Rust, das Programm `digger-core` |
+| [`board`](board) | Platinenmodell in Rust, die Bibliothek `digger-board`: Datenmodell, Geometrie, Konnektivität, Routing-Stand. Der Kern baut darauf auf, andere Werkzeuge können sie für sich allein nutzen ([Anleitung](board/README_de.md)) |
 | [`pcm`](pcm) | Metadaten und Icon für den Plugin-Manager |
 | [`docs/logo.png`](docs/logo.png) | Logo, daraus sind `pcm/resources/icon.png` und `plugin/icons/icon-*.png` ausgeschnitten |
 | [`tools/build_pcm.py`](tools/build_pcm.py) | Baut Paket, `packages.json` und `repository.json` |
@@ -114,13 +115,20 @@ echo '{"schema": 1, "command": "route", "board": {...}, "nets": ["GND"]}' | digg
 
 | Datei | Inhalt |
 | --- | --- |
-| [`core/src/model.rs`](core/src/model.rs) | Datenmodell der Platine: Lagen, Netze, Bauteile, Pads, Leiterbahnen, Vias, Kupferflächen, Grafik auf Kupfer |
+| [`board/src/model.rs`](board/src/model.rs) | Datenmodell der Platine: Lagen, Netze, Bauteile, Pads, Leiterbahnen, Vias, Kupferflächen, Grafik auf Kupfer |
 | [`core/src/protocol.rs`](core/src/protocol.rs) | Anfragen und Antworten |
-| [`core/src/connectivity.rs`](core/src/connectivity.rs) | Welches Kupfer eines Netzes zusammenhängt, nach den Regeln des Ratsnests von KiCad |
-| [`core/src/status.rs`](core/src/status.rs) | Routing-Stand je Netz |
+| [`board/src/connectivity.rs`](board/src/connectivity.rs) | Welches Kupfer eines Netzes zusammenhängt, nach den Regeln des Ratsnests von KiCad |
+| [`board/src/status.rs`](board/src/status.rs) | Routing-Stand je Netz |
 | [`core/src/route/`](core/src/route/mod.rs) | Wegsuche ohne Raster für neue Leiterbahnen und Vias. Der Aufbau des Moduls steht am Anfang von `mod.rs` |
 | [`core/src/zone_islands.rs`](core/src/zone_islands.rs) | Sagt voraus, ob neues Kupfer Pads von ihrer Kupferfläche abtrennt |
-| [`core/src/geom.rs`](core/src/geom.rs) | Geometrie |
+| [`board/src/geom.rs`](board/src/geom.rs) | Geometrie |
+| [`board/src/violations.rs`](board/src/violations.rs) | Abstandsverletzungen, die die Platine schon enthält |
+
+Die Dateien unter `board/` bilden die Bibliothek `digger-board`. Sie
+beschreibt die Platine und beantwortet Fragen zu ihr, ohne Routing-Logik und
+ohne Abhängigkeit vom Kern, damit andere Werkzeuge wie der Platzierungs-Kern
+von DenTiler Platinen genauso lesen. [`board/README_de.md`](board/README_de.md)
+zeigt, wie man sie einbindet und benutzt.
 
 Ein Lauf des Kommandos `route` besteht aus Stufen in vier Abschnitten:
 Vorbereitung, Wegsuche, Nachbearbeitung und Prüfung. Jede Stufe arbeitet nur
@@ -526,7 +534,9 @@ zu den Einzelheiten:
 
 [`tools/build_site.py`](tools/build_site.py) baut die Seite aus dem Export von
 StrictDoc, den JUnit-Dateien der Testläufe und den Coverage-Berichten. Die
-Kennzahlen stehen auch in `/metrics.json`. Schlagen Tests auf `main` fehl, gibt
+Kennzahlen stehen auch in `/metrics.json`. Die Dokumentation der
+Schnittstelle der Bibliothek `digger-board` (rustdoc) liegt unter
+`/api/digger_board/`. Schlagen Tests auf `main` fehl, gibt
 es kein Release, die Seite erscheint trotzdem und zeigt die Fehlschläge.
 
 Der Export von StrictDoc lag früher im Wurzelverzeichnis. Alte Adressen leiten

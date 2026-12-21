@@ -13,7 +13,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 #[serde(from = "(i64, i64)", into = "(i64, i64)")]
 pub struct Pt {
+    /// To the right, in nanometres.
     pub x: i64,
+    /// Downwards as in KiCad, in nanometres.
     pub y: i64,
 }
 
@@ -30,6 +32,7 @@ impl From<Pt> for (i64, i64) {
 }
 
 impl Pt {
+    /// The point `x`, `y`.
     pub const fn new(x: i64, y: i64) -> Self {
         Pt { x, y }
     }
@@ -50,11 +53,14 @@ impl Pt {
 /// Axis-parallel rectangle, edges included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BBox {
+    /// The corner with the smallest coordinates.
     pub min: Pt,
+    /// The corner with the largest coordinates.
     pub max: Pt,
 }
 
 impl BBox {
+    /// The smallest rectangle around the points. `None` without a point.
     pub fn of_points<I: IntoIterator<Item = Pt>>(points: I) -> Option<BBox> {
         let mut iter = points.into_iter();
         let first = iter.next()?;
@@ -68,6 +74,7 @@ impl BBox {
         Some(bbox)
     }
 
+    /// Enlarges the rectangle so that it holds `p`.
     pub fn add(&mut self, p: Pt) {
         self.min.x = self.min.x.min(p.x);
         self.min.y = self.min.y.min(p.y);
@@ -75,6 +82,7 @@ impl BBox {
         self.max.y = self.max.y.max(p.y);
     }
 
+    /// The smallest rectangle around both rectangles.
     pub fn union(self, other: BBox) -> BBox {
         BBox {
             min: Pt::new(self.min.x.min(other.min.x), self.min.y.min(other.min.y)),
@@ -82,6 +90,7 @@ impl BBox {
         }
     }
 
+    /// The rectangle, larger by `by` on every side.
     pub fn expanded(self, by: i64) -> BBox {
         BBox {
             min: Pt::new(self.min.x - by, self.min.y - by),
@@ -89,10 +98,12 @@ impl BBox {
         }
     }
 
+    /// Does the point lie in the rectangle? The edge counts.
     pub fn contains(&self, p: Pt) -> bool {
         p.x >= self.min.x && p.x <= self.max.x && p.y >= self.min.y && p.y <= self.max.y
     }
 
+    /// Do the rectangles overlap? Touching counts.
     pub fn intersects(&self, other: &BBox) -> bool {
         self.min.x <= other.max.x
             && other.min.x <= self.max.x
@@ -263,6 +274,7 @@ impl Polygon {
         Some(polygon)
     }
 
+    /// The smallest rectangle around the polygon.
     pub fn bbox(&self) -> BBox {
         self.bbox
     }
@@ -295,6 +307,7 @@ impl Polygon {
         &self.edges[ring..]
     }
 
+    /// Number of edges of the outline and of all holes.
     pub fn edge_count(&self) -> usize {
         self.edges.len()
     }
@@ -475,6 +488,7 @@ impl Polygon {
 
 /// A circular arc through three points, approximated as a polyline.
 pub struct FlatArc {
+    /// The points of the polyline, from the start to the end of the arc.
     pub points: Vec<Pt>,
     /// Length of the arc in nanometres.
     pub length: f64,

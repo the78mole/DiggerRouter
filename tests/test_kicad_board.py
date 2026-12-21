@@ -414,7 +414,7 @@ def test_kern_nennt_den_stand_des_ablaufs(core_path):
 
 def test_schema_von_plugin_und_kern_stimmt_ueberein():
     """@relation(ARCH-016, scope=function)"""
-    model = (ROOT / "core" / "src" / "model.rs").read_text(encoding="utf-8")
+    model = (ROOT / "board" / "src" / "model.rs").read_text(encoding="utf-8")
     assert f"pub const SCHEMA: u32 = {core_process.SCHEMA};" in model
     assert kicad_board.SCHEMA == core_process.SCHEMA
 

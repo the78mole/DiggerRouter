@@ -78,11 +78,23 @@ jobs:
           tool: cargo-llvm-cov,cargo-nextest
       - name: Rust tests
         # nextest writes the JUnit file for the test report (profile "ci" in
-        # .config/nextest.toml), llvm-cov measures the coverage meanwhile. The
-        # core has no doctests that nextest would leave out.
+        # .config/nextest.toml), llvm-cov measures the coverage meanwhile.
         run: |
           rustup component add llvm-tools-preview
           cargo llvm-cov nextest --locked --profile ci --no-report
+      - name: Examples in the documentation of the board library
+        # nextest leaves out doctests. The example in board/src/lib.rs has to
+        # stay correct (ARCH-024).
+        run: cargo test --locked --doc -p digger-board
+      - name: Documentation of the board library
+        # Fails on a broken link in the documentation. A public part without
+        # a description already fails the build (deny(missing_docs)).
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo doc --locked --no-deps -p digger-board
+          mkdir -p reports
+          cp -r target/doc reports/api
       - name: Coverage of the Rust tests
         if: ${{ !cancelled() }}
         run: |
@@ -343,6 +355,7 @@ jobs:
           --rust-coverage-html reports/coverage-rust/html
           --python-coverage-json reports/coverage-python.json
           --python-coverage-html reports/coverage-python
+          --api-docs reports/api
           --version "$VERSION" --commit "$GITHUB_SHA" --out site
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

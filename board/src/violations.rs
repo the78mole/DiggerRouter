@@ -34,6 +34,7 @@ pub struct CopperRef {
     /// The ID of the item in the board, for a pad `<component>.<pin>` if both
     /// are known.
     pub id: String,
+    /// Name of the net of the copper.
     pub net: String,
 }
 
@@ -42,9 +43,11 @@ pub struct CopperRef {
 pub struct Violation {
     /// `clearance` between two nets, `edge` to the board edge.
     pub kind: &'static str,
+    /// The first piece of copper.
     pub a: CopperRef,
     /// The second piece of copper. Missing for the board edge.
     pub b: Option<CopperRef>,
+    /// Name of the copper layer on which the two are too close.
     pub layer: String,
     /// The clearance the two would have to keep, in nanometres. 0 in a
     /// differential pair: there the copper touches.

@@ -1,18 +1,29 @@
 //! Data model of the board as the plugin passes it to the core.
 //!
 //! Lengths are nanometres, points pairs `[x, y]`, layers are addressed by
-//! their name (`F.Cu`, `In1.Cu`, ...). The core skips fields it does not
+//! their name (`F.Cu`, `In1.Cu`, ...). Reading skips fields it does not
 //! know. New constraints can thus be added without the interface changing
 //! (ARCH-009, ARCH-010, ARCH-011).
 //!
-//! @relation(ARCH-009, ARCH-010, ARCH-011, scope=file)
+//! The model is plain data: every field is public, and every type reads from
+//! and writes to JSON through serde. [`Board::from_json`] and
+//! [`Board::to_json`] do both without the caller needing serde (ARCH-021).
+//!
+//! @relation(ARCH-009, ARCH-010, ARCH-011, ARCH-021, scope=file)
 
 use crate::geom::Pt;
 use serde::{Deserialize, Serialize};
 
-/// Version of the data model and of the protocol.
+/// Version of the data model and of the protocol between plugin and core.
+/// It rises when a board written for the previous version would no longer be
+/// read the same way. New optional fields do not raise it (ARCH-022).
+///
+/// @relation(ARCH-022, scope=function)
 pub const SCHEMA: u32 = 1;
 
+/// A board: stackup, design rules, nets, components and all copper.
+///
+/// In JSON only `layers` is required, every list may be missing.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Board {
     /// Copper layers in the order of the stackup, top first.
@@ -28,16 +39,22 @@ pub struct Board {
     /// Board edge and cutouts as polylines without width.
     #[serde(default)]
     pub outline: Vec<Stroke>,
+    /// The nets with their net class and their constraints. A net that only appears at a pad or at copper need not be listed.
     #[serde(default)]
     pub nets: Vec<Net>,
+    /// The components with their role and reference target (ARCH-011).
     #[serde(default)]
     pub components: Vec<Component>,
+    /// The pads of all footprints.
     #[serde(default)]
     pub pads: Vec<Pad>,
+    /// The tracks, straight ones and arcs.
     #[serde(default)]
     pub tracks: Vec<Track>,
+    /// The vias.
     #[serde(default)]
     pub vias: Vec<Via>,
+    /// The copper zones with their fill.
     #[serde(default)]
     pub zones: Vec<Zone>,
     /// Graphics on copper layers that belong to a net.
@@ -50,16 +67,36 @@ pub struct Board {
     pub keepouts: Vec<Keepout>,
 }
 
+impl Board {
+    /// Reads a board from JSON. Unknown fields are skipped, missing lists are
+    /// empty. The error names the place in the text that does not fit.
+    pub fn from_json(text: &str) -> Result<Board, serde_json::Error> {
+        serde_json::from_str(text)
+    }
+
+    /// Writes the board as JSON on one line. [`Board::from_json`] reads it
+    /// back unchanged.
+    pub fn to_json(&self) -> String {
+        // The model holds only numbers, texts and lists of them: writing
+        // cannot fail.
+        serde_json::to_string(self).expect("a board is always valid JSON")
+    }
+}
+
 /// A keepout area: on its layers tracks, vias or both are forbidden.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Keepout {
+    /// The ID of the keepout area in KiCad.
     pub id: String,
     /// Layers of the keepout area. The core skips layers that are not copper
     /// layers.
     pub layers: Vec<String>,
+    /// The area. The keepout applies inside these polygons.
     pub polygons: Vec<PolygonData>,
+    /// Tracks are forbidden in the area.
     #[serde(default)]
     pub tracks: bool,
+    /// Vias are forbidden in the area.
     #[serde(default)]
     pub vias: bool,
 }
@@ -68,11 +105,17 @@ pub struct Keepout {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Rules {
+    /// Smallest clearance between copper of different nets.
     pub min_clearance: i64,
+    /// Smallest clearance between copper and the board edge.
     pub min_copper_edge_clearance: i64,
+    /// Smallest distance between two drill holes.
     pub min_hole_to_hole: i64,
+    /// Smallest clearance between a drill hole and foreign copper.
     pub min_hole_clearance: i64,
+    /// Smallest width of a track.
     pub min_track_width: i64,
+    /// Smallest diameter of a via.
     pub min_via_diameter: i64,
     /// The board allows vias that do not connect all layers (RK-020).
     ///
@@ -82,6 +125,7 @@ pub struct Rules {
     ///
     /// @relation(RK-020, scope=function)
     pub allow_microvias: bool,
+    /// Smallest diameter of a microvia.
     pub min_microvia_diameter: i64,
 }
 
@@ -106,9 +150,12 @@ impl Default for Rules {
 /// `Default` applies and otherwise a fixed default of the core.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct NetClass {
+    /// Name of the net class. `Default` is the class of all nets without one.
     pub name: String,
+    /// Clearance to copper of other nets.
     #[serde(default)]
     pub clearance: Option<i64>,
+    /// Width of a track.
     #[serde(default)]
     pub track_width: Option<i64>,
     /// Width of the track on single layers, by the name of the layer
@@ -117,8 +164,10 @@ pub struct NetClass {
     /// @relation(RK-040, scope=function)
     #[serde(default)]
     pub layer_widths: std::collections::BTreeMap<String, i64>,
+    /// Diameter of a via.
     #[serde(default)]
     pub via_diameter: Option<i64>,
+    /// Diameter of the drill hole of a via.
     #[serde(default)]
     pub via_drill: Option<i64>,
     /// Dimensions of a microvia (RK-020).
@@ -126,12 +175,15 @@ pub struct NetClass {
     /// @relation(RK-020, scope=function)
     #[serde(default)]
     pub microvia_diameter: Option<i64>,
+    /// Diameter of the drill hole of a microvia.
     #[serde(default)]
     pub microvia_drill: Option<i64>,
 }
 
+/// A copper layer of the stackup.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Layer {
+    /// Name of the layer as in KiCad: `F.Cu`, `In1.Cu`, ..., `B.Cu`.
     pub name: String,
     /// Distance of the top side and the bottom side of the copper from the
     /// top side of the board in nanometres. From it follows the height of a
@@ -139,12 +191,15 @@ pub struct Layer {
     /// does not count towards the length.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub top: Option<i64>,
+    /// See `top`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bottom: Option<i64>,
 }
 
+/// A net with its net class and its constraints.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Net {
+    /// Name of the net.
     pub name: String,
     /// Name of the net class.
     #[serde(default)]
@@ -174,10 +229,13 @@ pub struct NetSpec {
     pub fixed: bool,
 }
 
+/// The length a net has to keep, in nanometres. Each bound may be missing.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct LengthSpec {
+    /// Smallest length.
     #[serde(default)]
     pub min: Option<i64>,
+    /// Largest length.
     #[serde(default)]
     pub max: Option<i64>,
 }
@@ -189,8 +247,10 @@ pub struct LengthSpec {
 pub struct Component {
     /// Reference designator, for example `U3`.
     pub reference: String,
+    /// Role of the component, for example protection or decoupling.
     #[serde(default)]
     pub role: Option<String>,
+    /// What the role refers to, for example the pin the capacitor decouples.
     #[serde(default)]
     pub target: Option<String>,
 }
@@ -198,7 +258,9 @@ pub struct Component {
 /// A polygon: outline and holes as closed polylines.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct PolygonData {
+    /// The outer boundary. The polyline closes by itself: the last point need not repeat the first.
     pub outline: Vec<Pt>,
+    /// Cutouts inside the outline, each a closed polyline.
     #[serde(default)]
     pub holes: Vec<Vec<Pt>>,
 }
@@ -206,12 +268,16 @@ pub struct PolygonData {
 /// Copper on one layer.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct LayerShape {
+    /// Name of the copper layer.
     pub layer: String,
+    /// The copper on this layer.
     pub polygons: Vec<PolygonData>,
 }
 
+/// A pad of a footprint.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Pad {
+    /// The ID of the pad in KiCad.
     pub id: String,
     /// Empty if the pad belongs to no net.
     #[serde(default)]
@@ -222,6 +288,7 @@ pub struct Pad {
     /// Number or name of the pin.
     #[serde(default)]
     pub number: String,
+    /// Position of the pad as KiCad names it.
     pub position: Pt,
     /// Marked as not connected in the schematic (RTE-010).
     ///
@@ -263,47 +330,67 @@ pub enum ZoneConnection {
     Solid,
 }
 
+/// A track: a straight segment or an arc with round ends.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Track {
+    /// The ID of the track in KiCad.
     pub id: String,
+    /// Name of the net, empty without a net.
     #[serde(default)]
     pub net: String,
+    /// Name of the copper layer.
     pub layer: String,
+    /// Start of the centre line.
     pub start: Pt,
+    /// End of the centre line.
     pub end: Pt,
     /// Middle point of an arc. Without it the track is straight.
     #[serde(default)]
     pub mid: Option<Pt>,
+    /// Width of the track.
     pub width: i64,
+    /// Locked in KiCad.
     #[serde(default)]
     pub locked: bool,
 }
 
+/// A via.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Via {
+    /// The ID of the via in KiCad.
     pub id: String,
+    /// Name of the net, empty without a net.
     #[serde(default)]
     pub net: String,
+    /// Centre of the via.
     pub position: Pt,
+    /// Diameter of the copper.
     pub diameter: i64,
+    /// Diameter of the drill hole.
     #[serde(default)]
     pub drill: i64,
     /// First and last layer that the via connects.
     pub layers: (String, String),
+    /// Locked in KiCad.
     #[serde(default)]
     pub locked: bool,
 }
 
+/// A copper zone with its fill as KiCad computed it last.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Zone {
+    /// The ID of the zone in KiCad.
     pub id: String,
+    /// Name of the net, empty without a net.
     #[serde(default)]
     pub net: String,
+    /// The name the user gave the zone, often empty.
     #[serde(default)]
     pub name: String,
     /// Filled copper per layer. Every polygon is an island of its own.
     #[serde(default)]
     pub fills: Vec<LayerShape>,
+    /// Locked in KiCad.
     #[serde(default)]
     pub locked: bool,
     /// Clearance that the zone keeps to foreign copper. Without a value that
@@ -323,16 +410,21 @@ pub struct Zone {
 /// A polyline with a width.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Stroke {
+    /// The points of the centre line.
     pub points: Vec<Pt>,
+    /// Width of the line. 0 for a line without width such as the board edge.
     pub width: i64,
 }
 
 /// Graphics on a copper layer: lines, arcs, circles, rectangles, polygons.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Graphic {
+    /// The ID of the graphic in KiCad.
     pub id: String,
+    /// Name of the net, empty without a net.
     #[serde(default)]
     pub net: String,
+    /// Name of the copper layer.
     pub layer: String,
     /// Filled areas.
     #[serde(default)]
@@ -340,6 +432,7 @@ pub struct Graphic {
     /// Lines and outlines.
     #[serde(default)]
     pub strokes: Vec<Stroke>,
+    /// Locked in KiCad.
     #[serde(default)]
     pub locked: bool,
 }
