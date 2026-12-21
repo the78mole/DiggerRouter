@@ -4,17 +4,17 @@
 //! @relation(RTE-001, RTE-002, scope=file)
 
 use super::Router;
-use crate::connectivity;
-use crate::error::ModelError;
-use crate::model::Board;
 use crate::route::anchors::{components, without_zones, CopperGroup};
 use crate::route::obstacle_map::UnitOrigin;
 use crate::route::result::{NewTrack, NewVia};
 use crate::route::setup::Layers;
+use digger_board::connectivity;
+use digger_board::error::ModelError;
+use digger_board::model::Board;
 
 /// The new track number `i` of the result as a track of the board.
-pub(in crate::route) fn board_track(i: usize, track: &NewTrack) -> crate::model::Track {
-    crate::model::Track {
+pub(in crate::route) fn board_track(i: usize, track: &NewTrack) -> digger_board::model::Track {
+    digger_board::model::Track {
         id: format!("new-track-{i}"),
         net: track.net.clone(),
         layer: track.layer.clone(),
@@ -26,8 +26,8 @@ pub(in crate::route) fn board_track(i: usize, track: &NewTrack) -> crate::model:
 }
 
 /// The new via number `i` of the result as a via of the board.
-pub(in crate::route) fn board_via(i: usize, via: &NewVia) -> crate::model::Via {
-    crate::model::Via {
+pub(in crate::route) fn board_via(i: usize, via: &NewVia) -> digger_board::model::Via {
+    digger_board::model::Via {
         id: format!("new-via-{i}"),
         net: via.net.clone(),
         position: via.position,
@@ -48,14 +48,14 @@ impl Router<'_> {
         let board = self.board;
         let units = &self.map.units;
         let gone = |unit: usize| units.get(unit).is_some_and(|unit| unit.gone.is_some());
-        let mut tracks: Vec<crate::model::Track> = board
+        let mut tracks: Vec<digger_board::model::Track> = board
             .tracks
             .iter()
             .enumerate()
             .filter(|&(i, track)| keep(&track.net) && !gone(i))
             .map(|(_, track)| track.clone())
             .collect();
-        let mut vias: Vec<crate::model::Via> = board
+        let mut vias: Vec<digger_board::model::Via> = board
             .vias
             .iter()
             .enumerate()

@@ -3,9 +3,18 @@
 version = 4
 
 [[package]]
+name = "digger-board"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "digger-core"
 version = "0.0.0"
 dependencies = [
+ "digger-board",
  "serde",
  "serde_json",
 ]

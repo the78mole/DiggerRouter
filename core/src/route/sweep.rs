@@ -3,9 +3,9 @@
 //! @relation(RK-058, scope=file)
 
 use super::result::RouteResult;
-use crate::connectivity;
-use crate::geom::{point_near_segment, Pt};
-use crate::model::Board;
+use digger_board::connectivity;
+use digger_board::geom::{point_near_segment, Pt};
+use digger_board::model::Board;
 
 /// What `sweep_net` has removed.
 pub(super) struct Swept {

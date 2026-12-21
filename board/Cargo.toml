@@ -1,0 +1,21 @@
+[package]
+name = "digger-board"
+# Not published on crates.io. Other projects take the library as a Git
+# dependency pinned to a release tag of DiggerRouter (see README.md).
+version = "0.0.0"
+edition = "2021"
+description = "Board model of DiggerRouter: data model, exact geometry, connectivity and routing state of a PCB"
+license = "MIT"
+repository = "https://github.com/the78mole/DiggerRouter"
+readme = "README.md"
+publish = false
+
+[lib]
+name = "digger_board"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"

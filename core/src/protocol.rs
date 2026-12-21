@@ -100,9 +100,9 @@
 //! @relation(RK-033, RK-056, RK-057, RTE-030, RTE-031, RTE-032, RTE-034, scope=file)
 //! @relation(RK-054, RK-055, RTE-035, RTE-041, RK-059, RK-074, scope=file)
 
-use crate::model::{Board, SCHEMA};
 use crate::route;
-use crate::status;
+use digger_board::model::{Board, SCHEMA};
+use digger_board::status;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::AtomicBool;

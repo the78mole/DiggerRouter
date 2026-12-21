@@ -73,9 +73,9 @@ pub use result::{
     CutZone, EndReason, NetReport, NewTrack, NewVia, OpenConnection, PadRef, RouteResult, ViaKind,
 };
 
-use crate::connectivity::{self, MAX_LAYERS};
-use crate::error::ModelError;
-use crate::model::Board;
+use digger_board::connectivity::{self, MAX_LAYERS};
+use digger_board::error::ModelError;
+use digger_board::model::Board;
 use net_rules::net_table;
 use run::best_attempt;
 use std::sync::atomic::AtomicBool;
@@ -179,10 +179,12 @@ pub fn route_nets_with(
 /// What violated the clearances already before routing (RK-074).
 ///
 /// @relation(RK-074, scope=function)
-fn existing_violations(board: &Board) -> Result<Vec<crate::violations::Violation>, ModelError> {
+fn existing_violations(
+    board: &Board,
+) -> Result<Vec<digger_board::violations::Violation>, ModelError> {
     let nets = net_table(board);
     let copper = connectivity::collect(board)?;
-    Ok(crate::violations::existing(board, &copper, |net| {
+    Ok(digger_board::violations::existing(board, &copper, |net| {
         nets.ids
             .get(net)
             .map_or(0, |&id| nets.rules[id as usize].clearance)

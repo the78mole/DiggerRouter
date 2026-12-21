@@ -6,8 +6,8 @@
 use super::obstacle_map::SurchargeZone;
 use super::options::{Direction, Usage, ZoneCost, ZoneOptions};
 use super::DIRS;
-use crate::model::Board;
 use crate::zone_islands::ZoneIsland;
+use digger_board::model::Board;
 
 /// Costs of the search, from the settings of the run.
 pub(super) struct SearchCosts {

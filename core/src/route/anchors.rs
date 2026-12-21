@@ -8,10 +8,10 @@ use super::range_mask;
 use super::search::{arrives, direction, exit_dirs, Anchor, TargetZone, ANY};
 use super::setup::Layers;
 use super::{ARC_ERROR_NM, NO_DIR};
-use crate::connectivity::{self, build_polygons, CopperSource, NetCopper};
-use crate::error::ModelError;
-use crate::geom::{flatten_arc, BBox, Polygon, Pt};
-use crate::model::Board;
+use digger_board::connectivity::{self, build_polygons, CopperSource, NetCopper};
+use digger_board::error::ModelError;
+use digger_board::geom::{flatten_arc, BBox, Polygon, Pt};
+use digger_board::model::Board;
 
 /// Maximum number of anchor points per search, the nearest ones win.
 const MAX_ANCHORS: usize = 96;
@@ -217,7 +217,7 @@ pub(super) fn without_zones(
 
 /// A point in the copper of a pad on one layer: its origin if that lies in
 /// the copper, otherwise the centre of a shape.
-fn pad_anchor(position: Pt, polygons: &[crate::model::PolygonData]) -> Option<Pt> {
+fn pad_anchor(position: Pt, polygons: &[digger_board::model::PolygonData]) -> Option<Pt> {
     let shapes: Vec<Polygon> = polygons
         .iter()
         .filter_map(|p| {
@@ -342,8 +342,8 @@ const ELONGATED: (i64, i64) = (3, 2);
 ///
 /// @relation(RK-010, RK-019, scope=function)
 fn pad_anchors(
-    pad: &crate::model::Pad,
-    shape: &crate::model::LayerShape,
+    pad: &digger_board::model::Pad,
+    shape: &digger_board::model::LayerShape,
     map: &ObstacleMap,
     rules: &NetRules,
     layer: usize,

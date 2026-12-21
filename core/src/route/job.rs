@@ -7,9 +7,9 @@ use super::net_rules::NetRules;
 use super::result::PadRef;
 use super::search::Anchor;
 use super::MAX_TRIES;
-use crate::connectivity::{self, UnionFind};
-use crate::geom::Pt;
-use crate::model::Board;
+use digger_board::connectivity::{self, UnionFind};
+use digger_board::geom::Pt;
+use digger_board::model::Board;
 use std::collections::BTreeMap;
 
 pub(super) fn pad_ref(board: &Board, index: usize) -> PadRef {

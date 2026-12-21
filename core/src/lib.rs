@@ -17,14 +17,8 @@
 //!
 //! @relation(ARCH-003, ARCH-014, scope=file)
 
-pub mod connectivity;
-pub mod error;
-pub mod geom;
-pub mod model;
 pub mod protocol;
 pub mod route;
-pub mod status;
-pub mod violations;
 pub mod zone_islands;
 
 /// Version of the core, fixed at build time (see `build.rs`).

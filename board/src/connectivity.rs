@@ -160,7 +160,7 @@ pub struct NetCopper {
 }
 
 /// The number of every copper layer of the board by its name.
-pub(crate) fn layer_map(board: &Board) -> HashMap<&str, usize> {
+pub fn layer_map(board: &Board) -> HashMap<&str, usize> {
     board
         .layers
         .iter()
@@ -171,7 +171,7 @@ pub(crate) fn layer_map(board: &Board) -> HashMap<&str, usize> {
 
 /// The number of the layer `name`. `item` names in the error the item that
 /// uses it.
-pub(crate) fn layer_index(
+pub fn layer_index(
     layers: &HashMap<&str, usize>,
     name: &str,
     item: &str,
@@ -186,7 +186,7 @@ pub(crate) fn layer_index(
 }
 
 /// The polygons of the board with their holes. Degenerate ones are dropped.
-pub(crate) fn build_polygons(data: &[PolygonData]) -> Vec<Polygon> {
+pub fn build_polygons(data: &[PolygonData]) -> Vec<Polygon> {
     data.iter()
         .filter_map(|p| {
             let mut rings = Vec::with_capacity(1 + p.holes.len());
@@ -464,14 +464,14 @@ fn connected(a: &CopperItem, b: &CopperItem) -> bool {
 }
 
 /// Disjoint sets over the numbers 0 to `len` - 1.
-pub(crate) struct UnionFind(Vec<usize>);
+pub struct UnionFind(Vec<usize>);
 
 impl UnionFind {
-    pub(crate) fn new(len: usize) -> UnionFind {
+    pub fn new(len: usize) -> UnionFind {
         UnionFind((0..len).collect())
     }
 
-    pub(crate) fn find(&mut self, mut i: usize) -> usize {
+    pub fn find(&mut self, mut i: usize) -> usize {
         while self.0[i] != i {
             self.0[i] = self.0[self.0[i]];
             i = self.0[i];
@@ -479,7 +479,7 @@ impl UnionFind {
         i
     }
 
-    pub(crate) fn union(&mut self, a: usize, b: usize) {
+    pub fn union(&mut self, a: usize, b: usize) {
         let (a, b) = (self.find(a), self.find(b));
         // The smaller number wins so that the result does not depend on the
         // order of the comparisons. During routing a group with copper of the

@@ -3,7 +3,7 @@
 //!
 //! @relation(RK-072, RK-073, scope=file)
 
-use crate::geom::Pt;
+use digger_board::geom::Pt;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize)]
@@ -155,7 +155,7 @@ pub struct RouteResult {
     /// clearance to these places too.
     ///
     /// @relation(RK-074, scope=function)
-    pub existing_violations: Vec<crate::violations::Violation>,
+    pub existing_violations: Vec<digger_board::violations::Violation>,
 }
 
 /// An island of a copper zone that falls apart after the next fill.

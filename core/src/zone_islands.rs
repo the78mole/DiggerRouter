@@ -10,9 +10,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::connectivity::{CopperItem, CopperSource};
-use crate::geom::{point_near_segment, BBox, Polygon, Pt};
-use crate::model::Board;
+use digger_board::connectivity::{CopperItem, CopperSource};
+use digger_board::geom::{point_near_segment, BBox, Polygon, Pt};
+use digger_board::model::Board;
 
 /// Finest edge length of a grid cell.
 const CELL: i64 = 100_000;

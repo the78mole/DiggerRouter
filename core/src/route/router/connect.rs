@@ -3,7 +3,6 @@
 //! @relation(RK-001, RK-003, scope=file)
 
 use super::Router;
-use crate::geom::{BBox, Pt};
 use crate::route::anchors::{
     anchor_bbox, nearest, track_anchors, trim, ConnectFailure, CopperGroup,
 };
@@ -16,6 +15,7 @@ use crate::route::range_mask;
 use crate::route::result::{NewTrack, NewVia, ViaKind};
 use crate::route::search::{direction, Anchor, Outcome, Search, TargetZone, ANY};
 use crate::route::{BEND_45, BEND_90, MAX_TRIES, NO_DIR, VIA_COST};
+use digger_board::geom::{BBox, Pt};
 
 /// Every how many-th piece of a new slanted track gives lines to the search.
 const LINE_EVERY: usize = 7;
