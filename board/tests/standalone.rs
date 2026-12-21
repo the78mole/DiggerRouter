@@ -152,17 +152,22 @@ fn spanning_tree_is_the_shortest_connection_of_all_points() {
 #[test]
 fn the_library_depends_only_on_serde() {
     let manifest = include_str!("../Cargo.toml");
-    let section = manifest
-        .split("[dependencies]")
-        .nth(1)
-        .expect("the manifest names its dependencies");
-    let section = section.split("\n[").next().unwrap();
-    let names: BTreeSet<&str> = section
-        .lines()
-        .filter_map(|line| line.split('=').next())
-        .map(str::trim)
-        .filter(|name| !name.is_empty() && !name.starts_with('#'))
-        .collect();
+    // Both ways to write the table count: `[dependencies]` with one line per
+    // library as in the repository, and `[dependencies.<name>]` as Cargo
+    // rewrites the manifest when it packs the library.
+    let mut names: BTreeSet<&str> = BTreeSet::new();
+    let mut in_table = false;
+    for line in manifest.lines().map(str::trim) {
+        if let Some(header) = line.strip_prefix('[') {
+            let header = header.trim_end_matches(']');
+            in_table = header == "dependencies";
+            if let Some(name) = header.strip_prefix("dependencies.") {
+                names.insert(name);
+            }
+        } else if in_table && !line.is_empty() && !line.starts_with('#') {
+            names.insert(line.split('=').next().unwrap().trim());
+        }
+    }
     assert_eq!(names, BTreeSet::from(["serde", "serde_json"]));
     assert!(!manifest.contains("digger-core"));
 
