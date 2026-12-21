@@ -493,3 +493,31 @@ Kommentar: [Claude] Am 15.12.2026 aus [LINK: UR-035] abgeleitet. Der Code dieser
 RELATIONS:
 - TYPE: Parent
   VALUE: UR-035
+
+[REQUIREMENT]
+MID: 13928247191345bea9616a75084ab384
+UID: ARCH-021
+STATUS: Proposed
+MILESTONE: Later
+TITLE: Board model as a shared library
+STATEMENT: >>>
+The model of the board in the routing core shall be a Rust library (crate) of its own in the Cargo workspace of DiggerRouter, so that the placement core of DenTiler can use it as a Git dependency pinned to a release tag. Following the single responsibility principle, the library shall contain only the description of the board (outline, layers, footprints, pads, nets, copper, design rules) with reading, writing and geometric queries, and no routing or placement logic. It shall not depend on the routing core.
+<<<
+RATIONALE: >>>
+DenTiler places footprints and has to estimate how well a placement routes, up to a trial run of the routing core (DenTiler PLA-032). A shared board model avoids two diverging descriptions of the same board. Keeping routing and placement logic out of the model keeps both tools independent of each other.
+<<<
+COMMENT: >>>
+[Claude] Added on 2026-12-20 at the request of the78mole, counterpart of DenTiler ARCH-003. Publishing on crates.io is not required; ``cargo publish -p <crate>`` would be possible later from this repository.
+<<<
+COMMENT: >>>
+[DE] Platinenmodell als gemeinsame Bibliothek
+
+Das Modell der Platine im Routing-Kern muss eine eigene Rust-Bibliothek (Crate) im Cargo-Workspace von DiggerRouter sein, damit der Platzierungs-Kern von DenTiler sie als Git-Abhängigkeit auf ein Release-Tag einbinden kann. Nach dem Single-Responsibility-Prinzip darf die Bibliothek nur die Beschreibung der Platine enthalten (Kontur, Lagen, Footprints, Pads, Netze, Kupfer, Design Rules) mit Lesen, Schreiben und geometrischen Abfragen, aber keine Routing- und keine Platzierungslogik. Sie darf nicht vom Routing-Kern abhängen.
+
+Begründung: DenTiler platziert Bauteile und muss abschätzen, wie gut sich eine Platzierung routen lässt, bis hin zu einem Probelauf des Routing-Kerns (DenTiler PLA-032). Ein gemeinsames Platinenmodell vermeidet zwei auseinanderlaufende Beschreibungen derselben Platine. Dass Routing- und Platzierungslogik draußen bleiben, hält beide Werkzeuge unabhängig voneinander.
+
+Kommentar: [Claude] Am 20.12.2026 auf Wunsch von the78mole angelegt, Gegenstück zu DenTiler ARCH-003. Eine Veröffentlichung auf crates.io ist nicht nötig; ``cargo publish -p <crate>`` wäre später aus diesem Repository möglich.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-001
