@@ -265,6 +265,35 @@ fn shortest_tree(points: &[Pt]) -> f64 {
     }
 }
 
+/// Coordinates at the ends of the range of `i64` must neither panic nor wrap
+/// around: the distance stays exact or saturates.
+///
+/// @relation(SIG-019, scope=function)
+#[test]
+fn spanning_tree_survives_extreme_coordinates() {
+    // Exact while the difference stays below 2^63.
+    assert_eq!(
+        Pt::new(i64::MIN, 0).dist2(Pt::new(-1, 0)),
+        (i64::MAX as i128) * (i64::MAX as i128)
+    );
+    // The widest difference of all: saturated, not negative or small.
+    let far = Pt::new(i64::MIN, i64::MIN).dist2(Pt::new(i64::MAX, i64::MAX));
+    assert_eq!(far, i128::MAX);
+
+    // 1.2e19 nm apart: more than `i64` holds as a difference, but the square
+    // still fits, so the comparison is exact.
+    let end = 6_000_000_000_000_000_000;
+    let points = [
+        Pt::new(-end, 0),
+        Pt::new(end, 0),
+        Pt::new(end - MM, 0),
+        Pt::new(-end + MM, 0),
+    ];
+    // Each end first takes its neighbour at 1 mm; one long edge joins them.
+    assert_eq!(spanning_tree(&points), [(0, 3), (3, 2), (2, 1)]);
+    assert!(spanning_tree_length(&points).is_finite());
+}
+
 /// The library must not depend on the routing core, and it gets by with
 /// serde for reading and writing (ARCH-021, ARCH-023).
 ///
