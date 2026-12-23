@@ -38,10 +38,15 @@ impl Pt {
     }
 
     /// Square of the distance to `other`.
+    ///
+    /// Exact for all points whose coordinates differ by less than 2^63, far
+    /// beyond any board. The differences are formed in `i128`, so the whole
+    /// range of `i64` is accepted without an overflow; beyond that limit the
+    /// result saturates at `i128::MAX` instead of wrapping around.
     pub fn dist2(self, other: Pt) -> i128 {
-        let dx = (self.x - other.x) as i128;
-        let dy = (self.y - other.y) as i128;
-        dx * dx + dy * dy
+        let dx = self.x as i128 - other.x as i128;
+        let dy = self.y as i128 - other.y as i128;
+        dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
     }
 
     /// Distance to `other` in nanometres.

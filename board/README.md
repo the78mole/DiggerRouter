@@ -17,7 +17,7 @@ board in the same way and compute the same clearances and connections
 | [`model`](src/model.rs) | The board as plain data, read from and written to JSON: stackup, design rules, net classes, nets, components, pads, tracks, vias, copper zones, graphics on copper, keepout areas, board edge |
 | [`geom`](src/geom.rs) | Exact geometry on integers in nanometres: points, bounding boxes, polygons with holes, distance predicates, arcs as polylines |
 | [`connectivity`](src/connectivity.rs) | The copper of every net and which of it is electrically connected, following the ratsnest of KiCad |
-| [`status`](src/status.rs) | Per net: endpoints, connected endpoints, length of the minimum spanning tree, routed length in total and per layer |
+| [`status`](src/status.rs) | Per net: endpoints, connected endpoints, length and edges of the minimum spanning tree (the lines of the ratsnest), routed length in total and per layer |
 | [`violations`](src/violations.rs) | Places where the copper of the board already violates a clearance, computed like the DRC of KiCad |
 | [`error`](src/error.rs) | What the library rejects in a board |
 
@@ -34,7 +34,7 @@ to one of its own release tags, `digger-board/v<version>`:
 
 ```toml
 [dependencies]
-digger-board = { git = "https://github.com/the78mole/DiggerRouter", tag = "digger-board/v0.1.0" }
+digger-board = { git = "https://github.com/the78mole/DiggerRouter", tag = "digger-board/v0.1.1" }
 ```
 
 Cargo finds the package by its name in the repository. The

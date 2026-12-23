@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use digger_board::connectivity;
 use digger_board::geom::Pt;
 use digger_board::model::Board;
-use digger_board::status::{board_status, spanning_tree_length, RoutingState};
+use digger_board::status::{board_status, spanning_tree, spanning_tree_length, RoutingState};
 use digger_board::violations;
 
 const MM: i64 = 1_000_000;
@@ -143,6 +143,155 @@ fn spanning_tree_is_the_shortest_connection_of_all_points() {
     // 3 mm along the bottom, 4 mm up, and nothing for the repeated point.
     assert_eq!(spanning_tree_length(&points), 7.0 * MM as f64);
     assert_eq!(spanning_tree_length(&points[..1]), 0.0);
+}
+
+/// The edges of the spanning tree are the lines of the ratsnest that a second
+/// tool draws and counts crossings of (issue #65).
+///
+/// @relation(SIG-019, ARCH-021, scope=function)
+#[test]
+fn spanning_tree_returns_its_edges_in_the_order_of_prim() {
+    let points = [
+        Pt::new(0, 0),
+        Pt::new(3 * MM, 4 * MM),
+        Pt::new(3 * MM, 0),
+        Pt::new(0, 0),
+    ];
+    // From point 0: the repeated point first (length 0), then 3 mm along the
+    // bottom, then 4 mm up from there.
+    assert_eq!(spanning_tree(&points), [(0, 3), (0, 2), (2, 1)]);
+    assert!(spanning_tree(&points[..1]).is_empty());
+    assert!(spanning_tree(&[]).is_empty());
+    assert_eq!(spanning_tree(&points[..2]), [(0, 1)]);
+}
+
+/// With equal distances the index decides, so two tools get the same lines
+/// for the same points.
+///
+/// @relation(SIG-019, ARCH-021, scope=function)
+#[test]
+fn spanning_tree_breaks_ties_by_the_index() {
+    // A square: four sides of 1 mm, every tree of three sides is minimal.
+    let square = [
+        Pt::new(0, 0),
+        Pt::new(MM, 0),
+        Pt::new(MM, MM),
+        Pt::new(0, MM),
+    ];
+    // 1 and 3 are equally near to 0: the lower index 1 comes first. Then 3
+    // (still 1 mm from 0) and 2 (1 mm from 1) are tied: 2 has the lower
+    // index. 3 is as near to 0 as to 2 and keeps 0, which was first.
+    assert_eq!(spanning_tree(&square), [(0, 1), (1, 2), (0, 3)]);
+
+    // Four points in a row at equal steps, given out of order.
+    let row = [
+        Pt::new(2 * MM, 0),
+        Pt::new(0, 0),
+        Pt::new(3 * MM, 0),
+        Pt::new(MM, 0),
+    ];
+    assert_eq!(spanning_tree(&row), [(0, 2), (0, 3), (3, 1)]);
+}
+
+/// The tree spans all points without a cycle, and its length is the sum of
+/// its edges, compared with the smallest sum over all spanning trees.
+///
+/// @relation(SIG-019, scope=function)
+#[test]
+fn spanning_tree_is_a_tree_of_minimal_length() {
+    // Deterministic pseudo-random points on a coarse raster, so that equal
+    // distances occur.
+    let mut seed: u64 = 0x2545_F491_4F6C_DD1D;
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % 6) as i64 * MM
+    };
+    for n in 2..=7 {
+        for _ in 0..20 {
+            let points: Vec<Pt> = (0..n).map(|_| Pt::new(next(), next())).collect();
+            let edges = spanning_tree(&points);
+            assert_eq!(edges.len(), n - 1);
+            // Every edge joins a point of the tree with a new one.
+            let mut inside = vec![false; n];
+            inside[0] = true;
+            for &(a, b) in &edges {
+                assert!(inside[a] && !inside[b], "{edges:?}");
+                inside[b] = true;
+            }
+            let length: f64 = edges.iter().map(|&(a, b)| points[a].dist(points[b])).sum();
+            assert_eq!(length, spanning_tree_length(&points));
+            assert!((length - shortest_tree(&points)).abs() < 1e-3, "{points:?}");
+        }
+    }
+}
+
+/// Length of the shortest spanning tree by trying every tree: every point
+/// but the first picks a partner, and the picks must not form a cycle.
+fn shortest_tree(points: &[Pt]) -> f64 {
+    let n = points.len();
+    let mut best = f64::INFINITY;
+    let mut partner = vec![0usize; n];
+    loop {
+        // A tree if every point reaches point 0 by following its partner.
+        let reaches_root = (1..n).all(|start| {
+            let mut at = start;
+            for _ in 0..n {
+                if at == 0 {
+                    return true;
+                }
+                at = partner[at];
+            }
+            at == 0
+        });
+        if reaches_root {
+            let length: f64 = (1..n).map(|i| points[i].dist(points[partner[i]])).sum();
+            best = best.min(length);
+        }
+        // Next combination of partners.
+        let mut i = 1;
+        loop {
+            if i == n {
+                return best;
+            }
+            partner[i] += 1;
+            if partner[i] < n {
+                break;
+            }
+            partner[i] = 0;
+            i += 1;
+        }
+    }
+}
+
+/// Coordinates at the ends of the range of `i64` must neither panic nor wrap
+/// around: the distance stays exact or saturates.
+///
+/// @relation(SIG-019, scope=function)
+#[test]
+fn spanning_tree_survives_extreme_coordinates() {
+    // Exact while the difference stays below 2^63.
+    assert_eq!(
+        Pt::new(i64::MIN, 0).dist2(Pt::new(-1, 0)),
+        (i64::MAX as i128) * (i64::MAX as i128)
+    );
+    // The widest difference of all: saturated, not negative or small.
+    let far = Pt::new(i64::MIN, i64::MIN).dist2(Pt::new(i64::MAX, i64::MAX));
+    assert_eq!(far, i128::MAX);
+
+    // 1.2e19 nm apart: more than `i64` holds as a difference, but the square
+    // still fits, so the comparison is exact.
+    let end = 6_000_000_000_000_000_000;
+    let points = [
+        Pt::new(-end, 0),
+        Pt::new(end, 0),
+        Pt::new(end - MM, 0),
+        Pt::new(-end + MM, 0),
+    ];
+    // Each end first takes its neighbour at 1 mm; one long edge joins them.
+    assert_eq!(spanning_tree(&points), [(0, 3), (3, 2), (2, 1)]);
+    assert!(spanning_tree_length(&points).is_finite());
 }
 
 /// The library must not depend on the routing core, and it gets by with

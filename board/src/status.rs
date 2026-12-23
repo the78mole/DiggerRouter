@@ -86,31 +86,75 @@ pub struct BoardStatus {
     pub nets: Vec<NetStatus>,
 }
 
-/// Length of the minimum spanning tree over the straight lines between the
-/// points.
-pub fn spanning_tree_length(points: &[Pt]) -> f64 {
+/// Edges of the minimum spanning tree over the straight lines between the
+/// points: the lines of the ratsnest of a net that has no copper yet.
+///
+/// Every edge is a pair of indices into `points`. The first index is the
+/// point that was already in the tree, the second the point that the edge
+/// adds. The edges come in the order in which Prim's algorithm adds them,
+/// starting from `points[0]`; there are `points.len() - 1` of them, none for
+/// fewer than two points.
+///
+/// The distances are compared exactly on integers, so the result does not
+/// depend on the machine. Ties are broken by the index: of several points
+/// that are equally near to the tree, the one with the lowest index is added
+/// next, and of several points of the tree that are equally near to it, the
+/// one that was added first becomes its partner. The same points in the same
+/// order therefore always give the same edges. Points that are repeated are
+/// joined by an edge of length 0.
+///
+/// [`spanning_tree_length`] is the sum over exactly these edges.
+///
+/// ```
+/// use digger_board::geom::Pt;
+/// use digger_board::status::spanning_tree;
+///
+/// let points = [Pt::new(0, 0), Pt::new(3, 4), Pt::new(3, 0)];
+/// assert_eq!(spanning_tree(&points), [(0, 2), (2, 1)]);
+/// ```
+///
+/// @relation(SIG-019, ARCH-021, scope=function)
+pub fn spanning_tree(points: &[Pt]) -> Vec<(usize, usize)> {
     if points.len() < 2 {
-        return 0.0;
+        return Vec::new();
     }
-    // Prim: faster for large nets than sorting all edges.
+    // Prim: faster for large nets than sorting all edges. `best[i]` is the
+    // square of the distance from point i to the tree, `from[i]` the point
+    // of the tree that is this near.
     let mut best: Vec<i128> = points.iter().map(|p| p.dist2(points[0])).collect();
+    let mut from = vec![0; points.len()];
     let mut done = vec![false; points.len()];
     done[0] = true;
-    let mut total = 0.0;
+    let mut edges = Vec::with_capacity(points.len() - 1);
     for _ in 1..points.len() {
+        // `min_by_key` returns the first of several minima: the lowest index.
         let next = (0..points.len())
             .filter(|&i| !done[i])
             .min_by_key(|&i| best[i])
             .expect("there are still open points");
         done[next] = true;
-        total += (best[next] as f64).sqrt();
+        edges.push((from[next], next));
         for i in 0..points.len() {
             if !done[i] {
-                best[i] = best[i].min(points[i].dist2(points[next]));
+                let d = points[i].dist2(points[next]);
+                // Only a strictly nearer point replaces the partner.
+                if d < best[i] {
+                    best[i] = d;
+                    from[i] = next;
+                }
             }
         }
     }
-    total
+    edges
+}
+
+/// Length of the minimum spanning tree over the straight lines between the
+/// points: the sum of the lengths of the edges of [`spanning_tree`].
+pub fn spanning_tree_length(points: &[Pt]) -> f64 {
+    spanning_tree(points)
+        .iter()
+        .map(|&(a, b)| points[a].dist(points[b]))
+        .sum()
 }
 
 /// @relation(RTE-014, scope=function)

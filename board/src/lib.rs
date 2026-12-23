@@ -18,7 +18,8 @@
 //! - [`connectivity`]: the copper of every net and which of it is
 //!   electrically connected, following the ratsnest of KiCad,
 //! - [`status`]: per net the endpoints, how many of them are connected, the
-//!   length of the minimum spanning tree and the routed length,
+//!   length and the edges of the minimum spanning tree and the routed
+//!   length,
 //! - [`violations`]: places where the copper of the board already violates a
 //!   clearance,
 //! - [`error`]: what the library rejects in a board.
