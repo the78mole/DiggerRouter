@@ -17,7 +17,7 @@ Weise und rechnen dieselben Abstände und Verbindungen (Anforderung ARCH-021).
 | [`model`](src/model.rs) | Die Platine als reine Daten, aus JSON gelesen und nach JSON geschrieben: Lagenaufbau, Design Rules, Netzklassen, Netze, Bauteile, Pads, Leiterbahnen, Vias, Kupferflächen, Grafik auf Kupfer, Sperrflächen, Platinenrand |
 | [`geom`](src/geom.rs) | Exakte Geometrie auf Ganzzahlen in Nanometern: Punkte, umschließende Rechtecke, Polygone mit Löchern, Abstandsprädikate, Bögen als Linienzüge |
 | [`connectivity`](src/connectivity.rs) | Das Kupfer jedes Netzes und was davon elektrisch zusammenhängt, nach dem Ratsnest von KiCad |
-| [`status`](src/status.rs) | Je Netz: Endpunkte, verbundene Endpunkte, Länge des minimalen Spannbaums, geroutete Länge gesamt und je Lage |
+| [`status`](src/status.rs) | Je Netz: Endpunkte, verbundene Endpunkte, Länge und Kanten des minimalen Spannbaums (die Linien des Ratsnests), geroutete Länge gesamt und je Lage |
 | [`violations`](src/violations.rs) | Stellen, an denen das Kupfer der Platine schon einen Abstand verletzt, gerechnet wie der DRC von KiCad |
 | [`error`](src/error.rs) | Was die Bibliothek an einer Platine zurückweist |
 
@@ -36,7 +36,7 @@ Git-Abhängigkeit auf eines ihrer eigenen Release-Tags ein,
 
 ```toml
 [dependencies]
-digger-board = { git = "https://github.com/the78mole/DiggerRouter", tag = "digger-board/v0.1.0" }
+digger-board = { git = "https://github.com/the78mole/DiggerRouter", tag = "digger-board/v0.1.1" }
 ```
 
 Cargo findet das Paket über seinen Namen im Repository. Die

@@ -609,7 +609,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: bb3a2630958f46c9b235e60b2bd70766
 UID: ARCH-025
-STATUS: Agreed
+STATUS: Implemented
 MILESTONE: Later
 TITLE: Version and release of the board library
 STATEMENT: >>>
@@ -619,7 +619,7 @@ RATIONALE: >>>
 The plugin gets a new version with every push to ``main``, also when the library does not change. A tool that includes the library needs a number that says something about the library: whether its interface broke, grew or stayed. A tag of its own lets that tool pin exactly this, and a release of its own shows which versions exist without searching the releases of the plugin.
 <<<
 COMMENT: >>>
-[Claude] Requested by the78mole on 2026-12-21 (version of its own through the tag ``digger-board/vX.Y.Z``, release of its own). How it is done is a choice of Claude and not yet confirmed: the version is the ``version`` in ``board/Cargo.toml`` and is raised by hand in the pull request that changes the library, so that the number also stands in what Cargo shows and follows the kind of change (break, addition, fix). ``tools/board_version.py`` checks in every run of the workflow that the version rose if ``board/src`` or ``board/Cargo.toml`` differ from the newest release; on ``main`` the workflow sets the tag and creates the release. ``tests/test_board_version.py`` proves the check. Still ``Agreed``: the release job runs for the first time after the merge.
+[Claude] Requested by the78mole on 2026-12-21 (version of its own through the tag ``digger-board/vX.Y.Z``, release of its own). How it is done is a choice of Claude and not yet confirmed: the version is the ``version`` in ``board/Cargo.toml`` and is raised by hand in the pull request that changes the library, so that the number also stands in what Cargo shows and follows the kind of change (break, addition, fix). ``tools/board_version.py`` checks in every run of the workflow that the version rose if ``board/src`` or ``board/Cargo.toml`` differ from the newest release; on ``main`` the workflow sets the tag and creates the release. ``tests/test_board_version.py`` proves the check. The release job ran on ``main`` on 2026-12-21 and created the tag and the release ``digger-board/v0.1.0``; 0.1.1 followed with the edges of the minimum spanning tree (issue #65). ``Implemented`` and not ``Verified``: no test in the repository runs the release job itself.
 <<<
 COMMENT: >>>
 [DE] Version und Release der Platinen-Bibliothek
@@ -628,7 +628,7 @@ Die Platinen-Bibliothek muss eine eigene Version haben, die von der Version des 
 
 Begründung: Das Plugin bekommt mit jedem Push auf ``main`` eine neue Version, auch wenn sich die Bibliothek nicht ändert. Ein Werkzeug, das die Bibliothek einbindet, braucht eine Nummer, die etwas über die Bibliothek sagt: ob ihre Schnittstelle gebrochen, gewachsen oder gleich geblieben ist. Mit einem eigenen Tag kann dieses Werkzeug genau das festhalten, und ein eigenes Release zeigt, welche Versionen es gibt, ohne die Releases des Plugins zu durchsuchen.
 
-Kommentar: [Claude] Von the78mole am 21.12.2026 gewünscht (eigene Version über das Tag ``digger-board/vX.Y.Z``, eigenes Release). Wie es umgesetzt ist, ist eine Entscheidung von Claude und noch nicht bestätigt: Die Version ist die ``version`` in ``board/Cargo.toml`` und wird von Hand im Pull Request erhöht, der die Bibliothek ändert, damit die Nummer auch in dem steht, was Cargo anzeigt, und der Art der Änderung folgt (Bruch, Ergänzung, Korrektur). ``tools/board_version.py`` prüft in jedem Lauf des Workflows, dass die Version gestiegen ist, wenn ``board/src`` oder ``board/Cargo.toml`` vom neuesten Release abweichen; auf ``main`` setzt der Workflow das Tag und legt das Release an. ``tests/test_board_version.py`` weist die Prüfung nach. Noch ``Agreed``: Der Release-Job läuft erst nach dem Merge zum ersten Mal.
+Kommentar: [Claude] Von the78mole am 21.12.2026 gewünscht (eigene Version über das Tag ``digger-board/vX.Y.Z``, eigenes Release). Wie es umgesetzt ist, ist eine Entscheidung von Claude und noch nicht bestätigt: Die Version ist die ``version`` in ``board/Cargo.toml`` und wird von Hand im Pull Request erhöht, der die Bibliothek ändert, damit die Nummer auch in dem steht, was Cargo anzeigt, und der Art der Änderung folgt (Bruch, Ergänzung, Korrektur). ``tools/board_version.py`` prüft in jedem Lauf des Workflows, dass die Version gestiegen ist, wenn ``board/src`` oder ``board/Cargo.toml`` vom neuesten Release abweichen; auf ``main`` setzt der Workflow das Tag und legt das Release an. ``tests/test_board_version.py`` weist die Prüfung nach. Der Release-Job lief am 21.12.2026 auf ``main`` und legte das Tag und das Release ``digger-board/v0.1.0`` an; 0.1.1 folgte mit den Kanten des minimalen Spannbaums (Issue #65). ``Implemented`` und nicht ``Verified``: Kein Test im Repository führt den Release-Job selbst aus.
 <<<
 RELATIONS:
 - TYPE: Parent

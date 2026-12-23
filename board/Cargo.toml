@@ -5,7 +5,7 @@ name = "digger-board"
 # the tag digger-board/v<version> and creates a release (see README.md).
 # Not published on crates.io: other projects take it as a Git dependency
 # pinned to such a tag.
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Board model of DiggerRouter: data model, exact geometry, connectivity and routing state of a PCB"
 license = "MIT"
