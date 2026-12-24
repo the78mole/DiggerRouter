@@ -1854,7 +1854,7 @@ RELATIONS:
 [REQUIREMENT]
 MID: a473502c610e4b7b87ab619c21cbba9d
 UID: RK-095
-STATUS: Proposed
+STATUS: Agreed
 MILESTONE: Later
 TITLE: Priority between the two terminals
 STATEMENT: >>>
@@ -1864,10 +1864,10 @@ RATIONALE: >>>
 What matters for the effect of the capacitor is the inductance of the whole loop, not of one side. A terminal on a net with a copper zone reaches the zone with a via directly at the pad. The other terminal depends on the short track. The order in the field lets the user decide the remaining cases.
 <<<
 ORIGIN: >>>
-Proposal by Claude on the user's question of 2026-12-24. Not from Freerouting.
+Proposal by Claude on the user's question of 2026-12-24, chosen by the user on 2026-12-24. Not from Freerouting.
 <<<
 COMMENT: >>>
-[Claude] Question of the user of 2026-12-24: which pin has priority for placement and routing? The decision is open, alternatives are the order in the field alone or always the supply pin. The same order is meant to apply to the placement (PLA-035 in pull request #42, not on main yet). In a cascade (RK-083) the order applies within each capacitor, the rank orders the capacitors among each other.
+[Claude] Question of the user of 2026-12-24: which pin has priority for placement and routing? The user chose this rule on 2026-12-24 over the order in the field alone and over always the supply pin. The same order is meant to apply to the placement (PLA-035 in pull request #42, not on main yet). In a cascade (RK-083) the order applies within each capacitor, the rank orders the capacitors among each other.
 <<<
 COMMENT: >>>
 [DE] Vorrang zwischen den beiden Anschlüssen
@@ -1876,9 +1876,9 @@ Sind Pins an beiden Netzen des Kondensators genannt, muss der Routing-Kern die S
 
 Begründung: Für die Wirkung des Kondensators zählt die Induktivität der ganzen Schleife, nicht die einer Seite. Ein Anschluss an einem Netz mit Kupferfläche erreicht die Fläche mit einem Via direkt am Pad. Der andere Anschluss ist auf die kurze Leiterbahn angewiesen. Über die Reihenfolge im Feld entscheidet der Nutzer die übrigen Fälle.
 
-Herkunft: Vorschlag von Claude zur Frage des Nutzers vom 24.12.2026. Nicht aus Freerouting.
+Herkunft: Vorschlag von Claude zur Frage des Nutzers vom 24.12.2026, vom Nutzer am 24.12.2026 gewählt. Nicht aus Freerouting.
 
-Kommentar: [Claude] Frage des Nutzers vom 24.12.2026: Welcher Pin hat Vorrang bei Platzierung und Routing? Die Entscheidung ist offen, Alternativen sind allein die Reihenfolge im Feld oder immer der Versorgungspin. Dieselbe Reihenfolge soll für die Platzierung gelten (PLA-035 im Pull Request #42, noch nicht auf main). In einer Kaskade (RK-083) gilt die Reihenfolge innerhalb jedes Kondensators, der Rang ordnet die Kondensatoren untereinander.
+Kommentar: [Claude] Frage des Nutzers vom 24.12.2026: Welcher Pin hat Vorrang bei Platzierung und Routing? Der Nutzer hat diese Regel am 24.12.2026 gewählt, statt allein der Reihenfolge im Feld oder immer des Versorgungspins. Dieselbe Reihenfolge soll für die Platzierung gelten (PLA-035 im Pull Request #42, noch nicht auf main). In einer Kaskade (RK-083) gilt die Reihenfolge innerhalb jedes Kondensators, der Rang ordnet die Kondensatoren untereinander.
 <<<
 RELATIONS:
 - TYPE: Parent
