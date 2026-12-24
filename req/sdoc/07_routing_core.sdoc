@@ -1790,6 +1790,100 @@ RELATIONS:
 - TYPE: Parent
   VALUE: UR-020
 
+[REQUIREMENT]
+MID: be80f072455b4a30b1249b9e68d1e3e7
+UID: RK-093
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Terminal of the capacitor through the net
+STATEMENT: >>>
+The field ``DR_Decouples`` shall name only pins of other components. The routing core shall determine the terminal of the capacitor that belongs to a named pin through the net: it is the pad of the capacitor that is on the same net as the named pin.
+<<<
+RATIONALE: >>>
+The net already says clearly which pad of the capacitor belongs to the named pin. The user does not have to know the pad numbers of the capacitor.
+<<<
+ORIGIN: >>>
+Statement of the user of 2026-12-24.
+<<<
+COMMENT: >>>
+[DE] Anschluss des Kondensators über das Netz
+
+Das Feld ``DR_Decouples`` darf nur Pins anderer Bauteile nennen. Der Routing-Kern muss den Anschluss des Kondensators, der zu einem genannten Pin gehört, über das Netz bestimmen: Es ist das Pad des Kondensators, das am selben Netz liegt wie der genannte Pin.
+
+Begründung: Das Netz sagt schon eindeutig, welches Pad des Kondensators zum genannten Pin gehört. Der Nutzer muss die Pad-Nummern des Kondensators nicht kennen.
+
+Herkunft: Aussage des Nutzers vom 24.12.2026.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: fcbe19f71de145a79cb74a027f5d0fd1
+UID: RK-094
+STATUS: Proposed
+MILESTONE: Later
+TITLE: Targets on both nets of the capacitor
+STATEMENT: >>>
+The field shall be able to name pins on both nets of the capacitor, for example the supply pin and the ground pin of a device (``U3.7, U3.8``). The routing core shall assign every named pin to a terminal of the capacitor according to RK-093. If a pin is named for a terminal, the routing core shall connect this terminal on a short path to this pin. Without a named pin on the ground side, RK-086 applies.
+<<<
+RATIONALE: >>>
+With both pins named, the user fixes the whole current loop: from the capacitor to the supply pin, through the device and from its ground pin back to the capacitor.
+<<<
+ORIGIN: >>>
+Proposal by Claude on the user's question of 2026-12-24. Not from Freerouting.
+<<<
+COMMENT: >>>
+[Claude] Open: if the field names only a component without a pin (RK-081), does the capacitor then also apply to the pins of this component on its second net? Proposal: yes, and on each side the nearest pin counts for the short path.
+<<<
+COMMENT: >>>
+[DE] Ziele an beiden Netzen des Kondensators
+
+Das Feld muss Pins an beiden Netzen des Kondensators nennen können, zum Beispiel den Versorgungspin und den Massepin eines Bausteins (``U3.7, U3.8``). Der Routing-Kern muss jeden genannten Pin nach RK-093 einem Anschluss des Kondensators zuordnen. Ist für einen Anschluss ein Pin genannt, muss der Routing-Kern diesen Anschluss auf kurzem Weg mit diesem Pin verbinden. Ohne genannten Pin auf der Masseseite gilt RK-086.
+
+Begründung: Mit beiden Pins legt der Nutzer die ganze Stromschleife fest: vom Kondensator zum Versorgungspin, durch den Baustein und von dessen Massepin zurück zum Kondensator.
+
+Herkunft: Vorschlag von Claude zur Frage des Nutzers vom 24.12.2026. Nicht aus Freerouting.
+
+Kommentar: [Claude] Offen: Nennt das Feld nur ein Bauteil ohne Pin (RK-081), gilt der Kondensator dann auch für die Pins dieses Bauteils an seinem zweiten Netz? Vorschlag: ja, und auf jeder Seite zählt der nächstgelegene Pin für den kurzen Weg.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
+[REQUIREMENT]
+MID: a473502c610e4b7b87ab619c21cbba9d
+UID: RK-095
+STATUS: Agreed
+MILESTONE: Later
+TITLE: Priority between the two terminals
+STATEMENT: >>>
+If pins are named on both nets of the capacitor, the routing core shall keep the sum of both paths as short as possible. If both paths cannot be short at the same time, the terminal has priority whose net has no copper zone at the capacitor. If both nets or neither of them have a copper zone there, the pin named first in the field has priority.
+<<<
+RATIONALE: >>>
+What matters for the effect of the capacitor is the inductance of the whole loop, not of one side. A terminal on a net with a copper zone reaches the zone with a via directly at the pad. The other terminal depends on the short track. The order in the field lets the user decide the remaining cases.
+<<<
+ORIGIN: >>>
+Proposal by Claude on the user's question of 2026-12-24, chosen by the user on 2026-12-24. Not from Freerouting.
+<<<
+COMMENT: >>>
+[Claude] Question of the user of 2026-12-24: which pin has priority for placement and routing? The user chose this rule on 2026-12-24 over the order in the field alone and over always the supply pin. The same order is meant to apply to the placement (PLA-035 in pull request #42, not on main yet). In a cascade (RK-083) the order applies within each capacitor, the rank orders the capacitors among each other.
+<<<
+COMMENT: >>>
+[DE] Vorrang zwischen den beiden Anschlüssen
+
+Sind Pins an beiden Netzen des Kondensators genannt, muss der Routing-Kern die Summe beider Wege so kurz wie möglich halten. Können nicht beide Wege zugleich kurz sein, hat der Anschluss Vorrang, dessen Netz am Kondensator keine Kupferfläche hat. Haben dort beide Netze oder keines eine Kupferfläche, hat der im Feld zuerst genannte Pin Vorrang.
+
+Begründung: Für die Wirkung des Kondensators zählt die Induktivität der ganzen Schleife, nicht die einer Seite. Ein Anschluss an einem Netz mit Kupferfläche erreicht die Fläche mit einem Via direkt am Pad. Der andere Anschluss ist auf die kurze Leiterbahn angewiesen. Über die Reihenfolge im Feld entscheidet der Nutzer die übrigen Fälle.
+
+Herkunft: Vorschlag von Claude zur Frage des Nutzers vom 24.12.2026, vom Nutzer am 24.12.2026 gewählt. Nicht aus Freerouting.
+
+Kommentar: [Claude] Frage des Nutzers vom 24.12.2026: Welcher Pin hat Vorrang bei Platzierung und Routing? Der Nutzer hat diese Regel am 24.12.2026 gewählt, statt allein der Reihenfolge im Feld oder immer des Versorgungspins. Dieselbe Reihenfolge soll für die Platzierung gelten (PLA-035 im Pull Request #42, noch nicht auf main). In einer Kaskade (RK-083) gilt die Reihenfolge innerhalb jedes Kondensators, der Rang ordnet die Kondensatoren untereinander.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: UR-020
+
 [[/SECTION]]
 
 [[SECTION]]
