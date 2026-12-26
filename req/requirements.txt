@@ -2,4 +2,4 @@
 # The branch combines STATIC_EDITING (with apply-changes), the single-file
 # export (html-single) and CHOICE_STATISTICS_SCREEN. The commit is pinned so
 # that every run uses the same version.
-strictdoc @ git+https://github.com/the78mole/strictdoc@b323fae1e7a5178c2ca5ace32b4c12e4793999da
+strictdoc @ git+https://github.com/the78mole/strictdoc@c060fa2d9c3f98c5c5c42048a02279fb13db2d48
